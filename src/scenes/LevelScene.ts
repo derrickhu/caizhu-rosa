@@ -12,7 +12,7 @@ import { LevelCompleteOverlay } from '@/ui/LevelCompleteOverlay';
 import { LevelFailOverlay } from '@/ui/LevelFailOverlay';
 import { SpecialPieceIntroOverlay } from '@/ui/SpecialPieceIntroOverlay';
 import { LevelTutorialOverlay } from '@/ui/LevelTutorialOverlay';
-import { PropBar } from '@/ui/PropBar';
+import { PROP_BAR_TOP_OFFSET, PROP_BAR_VISUAL_HEIGHT, PropBar } from '@/ui/PropBar';
 import { PropInfoOverlay } from '@/ui/PropInfoOverlay';
 import { getLevelDef, getLevelStars, getMaxStarScore, getPassScore, TOTAL_LEVELS, type LevelDef } from '@/config/LevelConfig';
 import { LEVEL1_TUTORIAL_LAYOUT } from '@/config/Level1TutorialLayout';
@@ -20,6 +20,7 @@ import { getLevelLayout } from '@/config/LevelLayouts';
 import { getSpecialPieceIntros, hasSeenSpecialPieceIntro, markSpecialPieceIntroSeen, type SpecialPieceIntroDef } from '@/config/SpecialPieceIntroConfig';
 import { PropType } from '@/config/PropConfig';
 import { LEVEL1_TUTORIAL_KEY } from '@/config/CloudConfig';
+import { BOARD_SIZE, CELL_GAP } from '@/config/GameConfig';
 import { createBgSprite } from '@/utils/bgHelper';
 import { BallSprite } from '@/gameobjects/BallSprite';
 import { addImageSprite } from '@/utils/imageTexture';
@@ -29,6 +30,30 @@ import { AudioManager } from '@/core/AudioManager';
 import { AUDIO_ASSETS, AUDIO_VOLUME } from '@/config/AudioConfig';
 import type { Point } from '@/systems/PathFinder';
 import { analytics } from '@/analytics';
+
+type LevelPlayfieldLayout = {
+  hudW: number;
+  hudY: number;
+  previewY: number;
+  boardCellSize: number;
+  boardY: number;
+  propY: number;
+};
+
+const LEVEL_PREVIEW_TOP_OFFSET = 36;
+const LEVEL_PREVIEW_VISUAL_HEIGHT = 101;
+const LEVEL_BOARD_SIDE_PADDING = 20;
+const LEVEL_BOARD_MAX_CELL_SIZE = 72;
+const LEVEL_BOARD_MIN_CELL_SIZE = 46;
+const LEVEL_HUD_NORMAL_TOP_GAP = 58;
+const LEVEL_HUD_COMPACT_TOP_GAP = 36;
+const LEVEL_HUD_PREVIEW_NORMAL_GAP = 26;
+const LEVEL_HUD_PREVIEW_COMPACT_GAP = 8;
+const LEVEL_PREVIEW_BOARD_NORMAL_GAP = 30;
+const LEVEL_PREVIEW_BOARD_COMPACT_GAP = 14;
+const LEVEL_BOARD_PROP_NORMAL_GAP = 24;
+const LEVEL_BOARD_PROP_COMPACT_GAP = 10;
+const LEVEL_BOTTOM_MARGIN = 18;
 
 export class LevelScene implements Scene {
   readonly name = 'level';
@@ -74,10 +99,7 @@ export class LevelScene implements Scene {
     const bg = createBgSprite(SkinManager.getGameplayBackground('level'), Game.logicWidth, Game.logicHeight, 0xE8F4F8);
     this.container.addChild(bg);
 
-    const hudW = Math.min(660, Game.logicWidth - 64);
-    const hudH = Math.round(hudW * 0.385);
-    const hudY = Game.safeTop + 58;
-    const previewY = hudY + hudH + 62;
+    const layout = this._computePlayfieldLayout();
 
     // Back button
     const backBtn = this._createBackButton();
@@ -86,27 +108,31 @@ export class LevelScene implements Scene {
     this.container.addChild(backBtn);
 
     // HUD — image-backed panel matching the level prototype.
-    this._hud = new LevelHud(def, hudW);
-    this._hud.x = (Game.logicWidth - hudW) / 2;
-    this._hud.y = hudY;
+    this._hud = new LevelHud(def, layout.hudW);
+    this._hud.x = (Game.logicWidth - layout.hudW) / 2;
+    this._hud.y = layout.hudY;
     this.container.addChild(this._hud);
 
     // Preview
     this._previewPanel = new PreviewPanel({ variant: 'level' });
     this._previewPanel.x = Game.logicWidth / 2;
-    this._previewPanel.y = previewY;
+    this._previewPanel.y = layout.previewY;
     this.container.addChild(this._previewPanel);
 
     // Board — level playful theme
     this._boardView = new BoardView('level');
-    this._boardView.layout(Game.logicWidth, Game.logicHeight, Game.safeTop);
-    this._boardView.y = previewY + 144;
+    this._boardView.layout(Game.logicWidth, Game.logicHeight, Game.safeTop, {
+      sidePadding: LEVEL_BOARD_SIDE_PADDING,
+      maxCellSize: layout.boardCellSize,
+      bottomPadding: 0,
+    });
+    this._boardView.y = layout.boardY;
     this.container.addChild(this._boardView);
 
     // Prop bar at bottom
     this._propBar = new PropBar();
     this._propBar.x = Game.logicWidth / 2;
-    this._propBar.y = this._boardView.y + this._boardView.boardPixelSize + 92;
+    this._propBar.y = layout.propY;
     this.container.addChild(this._propBar);
 
     // Overlays
@@ -194,6 +220,61 @@ export class LevelScene implements Scene {
       Game.ticker.remove(this._tickerCallback);
       this._tickerCallback = null;
     }
+  }
+
+  private _computePlayfieldLayout(): LevelPlayfieldLayout {
+    const normalLayout = this._computePlayfieldLayoutVariant(false);
+    if (normalLayout.boardCellSize >= LEVEL_BOARD_MAX_CELL_SIZE) {
+      return normalLayout;
+    }
+    return this._computePlayfieldLayoutVariant(true);
+  }
+
+  private _computePlayfieldLayoutVariant(compact: boolean): LevelPlayfieldLayout {
+    const hudMaxW = compact ? 600 : 660;
+    const hudW = Math.min(hudMaxW, Game.logicWidth - 64);
+    const hudH = Math.round(hudW * 0.385);
+    const hudY = Game.safeTop + (compact ? LEVEL_HUD_COMPACT_TOP_GAP : LEVEL_HUD_NORMAL_TOP_GAP);
+    const hudPreviewGap = compact ? LEVEL_HUD_PREVIEW_COMPACT_GAP : LEVEL_HUD_PREVIEW_NORMAL_GAP;
+    const previewBoardGap = compact ? LEVEL_PREVIEW_BOARD_COMPACT_GAP : LEVEL_PREVIEW_BOARD_NORMAL_GAP;
+    const boardPropGap = compact ? LEVEL_BOARD_PROP_COMPACT_GAP : LEVEL_BOARD_PROP_NORMAL_GAP;
+
+    const previewTop = hudY + hudH + hudPreviewGap;
+    const previewY = previewTop + LEVEL_PREVIEW_TOP_OFFSET;
+    const previewBottom = previewTop + LEVEL_PREVIEW_VISUAL_HEIGHT;
+
+    const widthCellCap = Math.floor(
+      (Game.logicWidth - LEVEL_BOARD_SIDE_PADDING * 2 - CELL_GAP * (BOARD_SIZE - 1)) / BOARD_SIZE
+    );
+    const boardAreaTop = previewBottom + previewBoardGap;
+    const availableBoardVisualH =
+      Game.logicHeight - LEVEL_BOTTOM_MARGIN - PROP_BAR_VISUAL_HEIGHT - boardPropGap - boardAreaTop;
+
+    let boardCellSize = Math.min(LEVEL_BOARD_MAX_CELL_SIZE, widthCellCap);
+    while (
+      boardCellSize > LEVEL_BOARD_MIN_CELL_SIZE &&
+      this._getBoardVisualHeight(boardCellSize) > availableBoardVisualH
+    ) {
+      boardCellSize -= 1;
+    }
+
+    const boardPad = Math.round(boardCellSize * 0.52);
+    const boardPixelSize = boardCellSize * BOARD_SIZE + CELL_GAP * (BOARD_SIZE - 1);
+    const boardY = boardAreaTop + boardPad;
+    const propTop = boardAreaTop + boardPixelSize + boardPad * 2 + boardPropGap;
+
+    return {
+      hudW,
+      hudY,
+      previewY,
+      boardCellSize,
+      boardY,
+      propY: propTop + PROP_BAR_TOP_OFFSET,
+    };
+  }
+
+  private _getBoardVisualHeight(cellSize: number): number {
+    return cellSize * BOARD_SIZE + CELL_GAP * (BOARD_SIZE - 1) + Math.round(cellSize * 0.52) * 2;
   }
 
   // ─── Game State Handlers ─────────────────────────────────

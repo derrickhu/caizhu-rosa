@@ -34,7 +34,7 @@ const TOP3_HEIGHT = 300;
 // 50 名上限：与 hot-pot RankService.list(board, 50, 0) 对齐
 const WORLD_LIST_MAX = 50;
 
-const RANK_ASSET_PREFIX = 'subpkg_assets/images/';
+const RANK_ASSET_PREFIX = 'subpkg_rank/images/';
 const RANK_PODIUM_SHEET = `${RANK_ASSET_PREFIX}rank_top_podium_sheet.png`;
 const RANK_PODIUM_FRAMES = {
   top2: { x: 4, y: 88, w: 451, h: 663 },

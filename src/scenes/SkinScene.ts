@@ -10,10 +10,10 @@ import type { SkinCategory, SkinDef, OrbSkinDef, BackgroundSkinDef } from '@/con
 import { AudioManager } from '@/core/AudioManager';
 import { AUDIO_ASSETS, AUDIO_VOLUME } from '@/config/AudioConfig';
 
-const PANEL_PATH = 'subpkg_assets/images/skin_panel.png';
-const TAB_ACTIVE_PATH = 'subpkg_assets/images/skin_tab_active.png';
-const TAB_INACTIVE_PATH = 'subpkg_assets/images/skin_tab_inactive.png';
-const CARD_PATH = 'subpkg_assets/images/skin_card_empty.png';
+const PANEL_PATH = 'subpkg_skins/images/skin_panel.png';
+const TAB_ACTIVE_PATH = 'subpkg_skins/images/skin_tab_active.png';
+const TAB_INACTIVE_PATH = 'subpkg_skins/images/skin_tab_inactive.png';
+const CARD_PATH = 'subpkg_skins/images/skin_card_empty.png';
 
 /** 卡片资源原始比例（与皮肤面板美术对齐） */
 const CARD_BASE_W = 186;

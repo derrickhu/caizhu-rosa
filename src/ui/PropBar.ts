@@ -30,6 +30,8 @@ const LABEL_STYLE = new PIXI.TextStyle({
 
 /** 文案大致占两行时的内容底边（与 LABEL_STYLE.lineHeight 一致） */
 const PROP_LABEL_BLOCK_H = 2 * LABEL_STYLE.lineHeight! + 8;
+export const PROP_BAR_TOP_OFFSET = 14;
+export const PROP_BAR_VISUAL_HEIGHT = BTN_SIZE + 2 + PROP_LABEL_BLOCK_H + PROP_BAR_TOP_OFFSET * 2;
 
 export class PropBar extends PIXI.Container {
   private _buttons: Map<PropType, PropButton> = new Map();
@@ -46,7 +48,7 @@ export class PropBar extends PIXI.Container {
   private _addBackdrop(totalWidth: number): void {
     const contentBottom = BTN_SIZE + 2 + PROP_LABEL_BLOCK_H;
     const padX = 22;
-    const padY = 14;
+    const padY = PROP_BAR_TOP_OFFSET;
     const w = totalWidth + padX * 2;
     const h = contentBottom + padY * 2;
     const radius = 20;

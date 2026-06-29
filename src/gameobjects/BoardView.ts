@@ -14,6 +14,7 @@ import { Platform } from '@/core/PlatformService';
 export type BoardInteractionMode = 'normal' | 'crossClear';
 export type BoardTheme = 'classic' | 'level';
 export type BoardTutorialGate = (cell: Point) => boolean;
+export type BoardLayoutOptions = { sidePadding?: number; maxCellSize?: number; bottomPadding?: number };
 
 type BoardPoint = { x: number; y: number };
 
@@ -59,10 +60,10 @@ export class BoardView extends PIXI.Container {
     this._setupEvents();
   }
 
-  layout(logicWidth: number, logicHeight: number, safeTop: number): void {
+  layout(logicWidth: number, logicHeight: number, safeTop: number, opts?: BoardLayoutOptions): void {
     const layoutOpts = this._theme === 'classic'
-      ? { sidePadding: 10, maxCellSize: 100, bottomPadding: 130 }
-      : undefined;
+      ? { sidePadding: 10, maxCellSize: 100, bottomPadding: 130, ...opts }
+      : opts;
     const metrics = computeBoardLayout(logicWidth, logicHeight, safeTop, layoutOpts);
     this._cellSize = metrics.cellSize;
     this._boardPixelSize = metrics.boardPixelSize;
@@ -135,9 +136,9 @@ export class BoardView extends PIXI.Container {
     const boardSize = size + pad * 2;
 
     Promise.all([
-      loadImageTexture('subpkg_assets/images/level_board_base.png'),
-      loadImageTexture('subpkg_assets/images/level_board_cell_light.png'),
-      loadImageTexture('subpkg_assets/images/level_board_cell_blue.png'),
+      loadImageTexture('subpkg_level/images/level_board_base.png'),
+      loadImageTexture('subpkg_level/images/level_board_cell_light.png'),
+      loadImageTexture('subpkg_level/images/level_board_cell_blue.png'),
     ]).then(([baseTex, lightTex, blueTex]) => {
       if (this.destroyed || this._theme !== 'level') return;
       if (baseTex) {

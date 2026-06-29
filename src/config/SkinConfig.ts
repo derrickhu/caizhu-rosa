@@ -34,7 +34,7 @@ export const DEFAULT_ORB_SKIN_ID = 'glass';
 export const DEFAULT_BACKGROUND_SKIN_ID = 'default-bg';
 
 export const DEFAULT_CLASSIC_BACKGROUND = 'subpkg_assets/images/bg_classic_redesign.png';
-export const DEFAULT_LEVEL_BACKGROUND = 'subpkg_assets/images/bg_level_redesign.png';
+export const DEFAULT_LEVEL_BACKGROUND = 'subpkg_level/images/bg_level_redesign.png';
 
 export const ORB_SKINS: readonly OrbSkinDef[] = [
   {
@@ -126,8 +126,8 @@ export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [
     category: 'background',
     name: '碧蓝波纹',
     description: '到达第 4 关解锁',
-    imagePath: 'subpkg_assets/images/bg_skin_arcade_wave_1k.png',
-    previewPath: 'subpkg_assets/images/bg_skin_arcade_wave_1k.png',
+    imagePath: 'subpkg_skins/images/bg_skin_arcade_wave_1k.png',
+    previewPath: 'subpkg_skins/images/bg_skin_arcade_wave_1k.png',
     unlock: { type: 'levelReached', level: 4 },
   },
   {
@@ -135,8 +135,8 @@ export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [
     category: 'background',
     name: '星辉流线',
     description: '到达第 8 关解锁',
-    imagePath: 'subpkg_assets/images/bg_skin_starlight_stream_1k.png',
-    previewPath: 'subpkg_assets/images/bg_skin_starlight_stream_1k.png',
+    imagePath: 'subpkg_skins/images/bg_skin_starlight_stream_1k.png',
+    previewPath: 'subpkg_skins/images/bg_skin_starlight_stream_1k.png',
     unlock: { type: 'levelReached', level: 8 },
   },
   {
@@ -144,8 +144,8 @@ export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [
     category: 'background',
     name: '水晶潮汐',
     description: '经典 800 分解锁',
-    imagePath: 'subpkg_assets/images/bg_skin_crystal_tide_1k.png',
-    previewPath: 'subpkg_assets/images/bg_skin_crystal_tide_1k.png',
+    imagePath: 'subpkg_skins/images/bg_skin_crystal_tide_1k.png',
+    previewPath: 'subpkg_skins/images/bg_skin_crystal_tide_1k.png',
     unlock: { type: 'classicScore', score: 800 },
   },
   {
@@ -153,8 +153,8 @@ export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [
     category: 'background',
     name: '霓虹泡泡',
     description: '到达第 12 关解锁',
-    imagePath: 'subpkg_assets/images/bg_skin_neon_bubble_1k.png',
-    previewPath: 'subpkg_assets/images/bg_skin_neon_bubble_1k.png',
+    imagePath: 'subpkg_skins/images/bg_skin_neon_bubble_1k.png',
+    previewPath: 'subpkg_skins/images/bg_skin_neon_bubble_1k.png',
     unlock: { type: 'levelReached', level: 12 },
   },
   {
@@ -162,8 +162,8 @@ export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [
     category: 'background',
     name: '翠绿光流',
     description: '看广告解锁',
-    imagePath: 'subpkg_assets/images/bg_skin_emerald_flow_1k.png',
-    previewPath: 'subpkg_assets/images/bg_skin_emerald_flow_1k.png',
+    imagePath: 'subpkg_skins/images/bg_skin_emerald_flow_1k.png',
+    previewPath: 'subpkg_skins/images/bg_skin_emerald_flow_1k.png',
     unlock: { type: 'ad', adUnitId: SKIN_REWARDED_AD_UNIT_ID },
   },
   {
@@ -171,8 +171,8 @@ export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [
     category: 'background',
     name: '暖橙浪花',
     description: '经典 1500 分解锁',
-    imagePath: 'subpkg_assets/images/bg_skin_sunset_splash_1k.png',
-    previewPath: 'subpkg_assets/images/bg_skin_sunset_splash_1k.png',
+    imagePath: 'subpkg_skins/images/bg_skin_sunset_splash_1k.png',
+    previewPath: 'subpkg_skins/images/bg_skin_sunset_splash_1k.png',
     unlock: { type: 'classicScore', score: 1500 },
   },
   {
@@ -180,8 +180,8 @@ export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [
     category: 'background',
     name: '棱镜轨道',
     description: '看广告解锁',
-    imagePath: 'subpkg_assets/images/bg_skin_prism_orbit_1k.png',
-    previewPath: 'subpkg_assets/images/bg_skin_prism_orbit_1k.png',
+    imagePath: 'subpkg_skins/images/bg_skin_prism_orbit_1k.png',
+    previewPath: 'subpkg_skins/images/bg_skin_prism_orbit_1k.png',
     unlock: { type: 'ad', adUnitId: SKIN_REWARDED_AD_UNIT_ID },
   },
   {
@@ -189,8 +189,8 @@ export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [
     category: 'background',
     name: '极光浪影',
     description: '后续活动解锁',
-    imagePath: 'subpkg_assets/images/bg_skin_aurora_surf_1k.png',
-    previewPath: 'subpkg_assets/images/bg_skin_aurora_surf_1k.png',
+    imagePath: 'subpkg_skins/images/bg_skin_aurora_surf_1k.png',
+    previewPath: 'subpkg_skins/images/bg_skin_aurora_surf_1k.png',
     unlock: { type: 'future', label: '后续活动解锁' },
   },
   {
@@ -198,8 +198,8 @@ export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [
     category: 'background',
     name: '棉花糖云空',
     description: '看广告解锁',
-    imagePath: 'subpkg_assets/images/bg_skin_cloud_candy_2d_1k_test.png',
-    previewPath: 'subpkg_assets/images/bg_skin_cloud_candy_2d_1k_test.png',
+    imagePath: 'subpkg_skins/images/bg_skin_cloud_candy_2d_1k_test.png',
+    previewPath: 'subpkg_skins/images/bg_skin_cloud_candy_2d_1k_test.png',
     unlock: { type: 'ad', adUnitId: SKIN_REWARDED_AD_UNIT_ID },
   },
   {
@@ -207,8 +207,8 @@ export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [
     category: 'background',
     name: '暖光玩具桌',
     description: '看广告解锁',
-    imagePath: 'subpkg_assets/images/bg_skin_warm_toy_1k_test.png',
-    previewPath: 'subpkg_assets/images/bg_skin_warm_toy_1k_test.png',
+    imagePath: 'subpkg_skins/images/bg_skin_warm_toy_1k_test.png',
+    previewPath: 'subpkg_skins/images/bg_skin_warm_toy_1k_test.png',
     unlock: { type: 'ad', adUnitId: SKIN_REWARDED_AD_UNIT_ID },
   },
 ];

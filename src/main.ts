@@ -79,6 +79,11 @@ async function main(): Promise<void> {
     await loadWechatSubpackage('assets');
     await loadImageTexture('subpkg_assets/images/home_title_cz5.png');
     loadingScene.addGameTitle();
+    await Promise.all([
+      loadWechatSubpackage('level'),
+      loadWechatSubpackage('rank'),
+      loadWechatSubpackage('skins'),
+    ]);
     await loadWechatSubpackage('audio');
 
     configureWechatShare();

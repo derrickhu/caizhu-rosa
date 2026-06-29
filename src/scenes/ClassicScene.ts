@@ -9,6 +9,7 @@ import { BoardView } from '@/gameobjects/BoardView';
 import { ScorePanel } from '@/ui/ScorePanel';
 import { PreviewPanel } from '@/ui/PreviewPanel';
 import { GameOverOverlay } from '@/ui/GameOverOverlay';
+import { ClassicExitOverlay } from '@/ui/ClassicExitOverlay';
 import { BEST_SCORE_KEY } from '@/config/CloudConfig';
 import { computeBoardLayout, PLAYFIELD_VERTICAL_OFFSET } from '@/config/GameConfig';
 import { PersistService } from '@/core/PersistService';
@@ -33,6 +34,7 @@ export class ClassicScene implements Scene {
   private _scorePanel!: ScorePanel;
   private _previewPanel!: PreviewPanel;
   private _gameOverOverlay!: GameOverOverlay;
+  private _exitOverlay!: ClassicExitOverlay;
   private _backBtn!: PIXI.Container;
   private _nativeTemplateAd: any = null;
   private _nativeTemplateAdShown = false;
@@ -91,6 +93,9 @@ export class ClassicScene implements Scene {
     // Game over overlay
     this._gameOverOverlay = new GameOverOverlay();
     this.container.addChild(this._gameOverOverlay);
+
+    this._exitOverlay = new ClassicExitOverlay();
+    this.container.addChild(this._exitOverlay);
 
     // Init or resume saved game
     const resumed = ClassicSaveManager.tryResume();
@@ -209,17 +214,10 @@ export class ClassicScene implements Scene {
 
     btn.on('pointerdown', () => {
       AudioManager.play('button');
-      this._saveBestScore();
-      analytics.track('classic_quit', {
-        mode: 'classic',
-        score: BoardManager.score,
-        best_score: BoardManager.bestScore,
-        duration_ms: Date.now() - this._roundStartTs,
-        steps_used: BoardManager.stepsUsed,
-        is_new_best: BoardManager.score > this._roundStartBestScore,
-        baseline_best: this._roundStartBestScore,
+      this._exitOverlay.show({
+        onRestart: () => this._onRestart(),
+        onHome: () => this._goHome(),
       });
-      SceneManager.switchTo('home');
     });
 
     return btn;
@@ -234,6 +232,20 @@ export class ClassicScene implements Scene {
       sprite.width = w;
       sprite.height = h;
     });
+  }
+
+  private _goHome(): void {
+    this._saveBestScore();
+    analytics.track('classic_quit', {
+      mode: 'classic',
+      score: BoardManager.score,
+      best_score: BoardManager.bestScore,
+      duration_ms: Date.now() - this._roundStartTs,
+      steps_used: BoardManager.stepsUsed,
+      is_new_best: BoardManager.score > this._roundStartBestScore,
+      baseline_best: this._roundStartBestScore,
+    });
+    SceneManager.switchTo('home');
   }
 
   /** Save in-progress classic game when leaving before game over. */
@@ -260,7 +272,7 @@ export class ClassicScene implements Scene {
 
   private _showNativeTemplateAd(): void {
     this._destroyNativeTemplateAd();
-    if (!Platform.isWechat) return;
+    if (!Platform.isWechat || Platform.isSimulator) return;
     const adContext = {
       adUnitId: CLASSIC_NATIVE_TEMPLATE_AD_UNIT_ID,
       adType: 'custom',
@@ -304,18 +316,22 @@ export class ClassicScene implements Scene {
 
   private _destroyNativeTemplateAd(): void {
     if (!this._nativeTemplateAd) return;
+    const ad = this._nativeTemplateAd;
+    const wasShown = this._nativeTemplateAdShown;
+    this._nativeTemplateAd = null;
+    this._nativeTemplateAdShown = false;
     try {
-      if (this._nativeTemplateAdShown) {
+      if (wasShown) {
         analytics.trackAdClose({
           adUnitId: CLASSIC_NATIVE_TEMPLATE_AD_UNIT_ID,
           adType: 'custom',
           scene: 'classic_native_template',
         }, { result: 'hide' });
       }
-      this._nativeTemplateAd.hide?.();
-      this._nativeTemplateAd.destroy?.();
+      const hidePromise = ad.hide?.();
+      hidePromise?.catch?.(() => {});
+      const destroyPromise = ad.destroy?.();
+      destroyPromise?.catch?.(() => {});
     } catch {}
-    this._nativeTemplateAd = null;
-    this._nativeTemplateAdShown = false;
   }
 }

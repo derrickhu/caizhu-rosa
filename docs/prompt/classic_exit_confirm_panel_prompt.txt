@@ -1,0 +1,26 @@
+Generate ONE vertical game UI popup panel for the casual puzzle game 彩珠五连 (Color Ball Five in a Row) classic mode exit confirmation dialog.
+
+Canvas: portrait 3:4, single centered panel on solid pure BLACK background (#000000) with wide black margins for easy background removal.
+
+STYLE (must match 彩珠五连 classic mode UI):
+- Premium polished 2.5D casual mobile game UI, glossy glass-marble bubble fantasy theme
+- Main panel: smooth blue-purple gradient rounded rectangle (royal blue to deep violet), soft cyan highlight on top inner edge, subtle drop shadow
+- Small decorative glossy marble beads at corners (red, yellow, blue, green) — minimal, not cluttered
+- Clean, readable, friendly Chinese mobile game popup — NOT wooden, NOT fruit-themed, NOT ornate gold frame
+
+TEXT TO INCLUDE in image (Simplified Chinese, baked into art, crisp readable, bold rounded POP style with dark stroke):
+- Top title centered: "确认离开"
+- Three large glossy capsule buttons stacked vertically with even spacing:
+  1. Top button ORANGE-AMBER gradient: "重来一局" (white bold text, dark brown stroke)
+  2. Middle button SKY BLUE gradient: "返回首页" (white bold text, dark blue stroke)
+  3. Bottom button GOLDEN YELLOW-GREEN gradient: "继续游戏" (white bold text, dark green stroke)
+
+Button layout:
+- All three buttons same width (~75% of panel width), same height, fully rounded pill shape
+- Equal vertical gaps between buttons
+- Title sits above top button with comfortable padding
+
+Hard constraints:
+- Include ONLY the specified Chinese text above — no extra labels, no English, no numbers, no watermark
+- Single panel only, no mock phone frame, no game screenshot behind
+- High resolution, crisp edges, production-ready game asset

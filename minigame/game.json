@@ -16,6 +16,18 @@
     {
       "name": "assets",
       "root": "subpkg_assets/"
+    },
+    {
+      "name": "level",
+      "root": "subpkg_level/"
+    },
+    {
+      "name": "rank",
+      "root": "subpkg_rank/"
+    },
+    {
+      "name": "skins",
+      "root": "subpkg_skins/"
     }
   ]
 }
