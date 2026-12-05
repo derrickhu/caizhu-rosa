@@ -3,6 +3,7 @@ import { BALL_PALETTE } from '@/config/GameConfig';
 import { getPieceColor, type Piece } from '@/config/PieceConfig';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { getOrbTexture } from '@/utils/orbLoader';
+import { getWorkshopBeadTexture } from '@/utils/workshopBeadLoader';
 import { addImageSprite } from '@/utils/imageTexture';
 
 const RAINBOW: [number, number, number][] = [
@@ -16,8 +17,11 @@ const RAINBOW: [number, number, number][] = [
 export class BallSprite extends PIXI.Container {
   /** Set to false to use programmatic Graphics drawing instead of orb textures */
   static useTextures = true;
+  /** When true (B-line workshop levels using default skin), renders bespoke artisan gemstone beads */
+  static useWorkshopBeads = false;
 
   private _gfx: PIXI.Graphics;
+  private _selectRing: PIXI.Graphics;
   private _sprite: PIXI.Sprite | null = null;
   private _piece: Piece;
   private _radius: number;
@@ -31,9 +35,14 @@ export class BallSprite extends PIXI.Container {
     this._piece = piece;
     this._radius = radius;
 
+    this._selectRing = new PIXI.Graphics();
+    this._selectRing.visible = false;
+    this.addChild(this._selectRing);
+
     this._inner = new PIXI.Container();
     this.addChild(this._inner);
 
+    this._inner.sortableChildren = true;
     this._gfx = new PIXI.Graphics();
     this._inner.addChild(this._gfx);
 
@@ -62,10 +71,15 @@ export class BallSprite extends PIXI.Container {
     } else if (this._piece.kind === 'block') {
       this._drawBlock(this._gfx);
       this._drawImageSprite('subpkg_assets/images/special_block.png', drawVersion);
+      if (this._piece.layers > 1) {
+        this._addLayerBadge(this._piece.layers, 'block');
+      }
     } else {
       const color = getPieceColor(this._piece);
       if (color === null) return;
-      const tex = BallSprite.useTextures ? getOrbTexture(color) : null;
+      const tex = BallSprite.useTextures
+        ? ((BallSprite.useWorkshopBeads ? getWorkshopBeadTexture(color) : null) ?? getOrbTexture(color))
+        : null;
       if (tex) {
         this._drawOrbSprite(tex);
       } else {
@@ -77,15 +91,23 @@ export class BallSprite extends PIXI.Container {
       } else if (this._piece.kind === 'chain') {
         this._drawChainOverlay(this._gfx, this._piece.layers);
         this._drawImageSprite('subpkg_assets/images/special_chain_overlay.png', drawVersion);
+        if (this._piece.layers > 1) {
+          this._addLayerBadge(this._piece.layers, 'chain');
+        }
       } else if (this._piece.kind === 'bomb') {
         this._drawBombBadgeSprite(drawVersion);
       }
     }
   }
 
-  /** Use the orb image texture */
+  /** Use the orb image texture with subtle ground contact shadow for crisp board separation */
   private _drawOrbSprite(tex: PIXI.Texture): void {
     const r = this._radius;
+
+    // Grounding contact shadow so light-colored orbs (yellow/cyan) pop cleanly on bright tiles
+    this._gfx.beginFill(0x162447, 0.24);
+    this._gfx.drawEllipse(0, r * 0.68, r * 0.74, r * 0.28);
+    this._gfx.endFill();
 
     const sprite = new PIXI.Sprite(tex);
     const displaySize = r * 2;
@@ -94,6 +116,24 @@ export class BallSprite extends PIXI.Container {
     sprite.anchor.set(0.5, 0.5);
     this._inner.addChild(sprite);
     this._sprite = sprite;
+
+    this._redrawSelectRing();
+  }
+
+  private _redrawSelectRing(): void {
+    const r = this._radius;
+    const color = getPieceColor(this._piece);
+    const palette = color === null ? null : BALL_PALETTE[color];
+    const ringColor = palette ? palette[0] : 0xFDE047;
+    this._selectRing.clear();
+    this._selectRing.beginFill(ringColor, 0.18);
+    this._selectRing.drawCircle(0, 0, r * 1.12);
+    this._selectRing.endFill();
+    this._selectRing.lineStyle(3.5, 0xFFFFFF, 0.92);
+    this._selectRing.drawCircle(0, 0, r * 1.05);
+    this._selectRing.lineStyle(2, ringColor, 0.95);
+    this._selectRing.drawCircle(0, 0, r * 1.13);
+    this._selectRing.lineStyle(0);
   }
 
   private _drawImageSprite(path: string, drawVersion: number): void {
@@ -108,6 +148,53 @@ export class BallSprite extends PIXI.Container {
       sprite.height = r * 2.12;
       sprite.anchor.set(0.5, 0.5);
     });
+  }
+
+  /** Crisp top-layer reinforcement badge (`×2`) for 2-layer gold chains & armored stones */
+  private _addLayerBadge(layers: number, kind: 'chain' | 'block'): void {
+    const r = this._radius;
+    const badge = new PIXI.Container();
+    badge.zIndex = 20;
+
+    const rim = new PIXI.Graphics();
+    if (kind === 'block') {
+      // Bright steel double-armor frame around reinforced block
+      rim.lineStyle(3, 0xE2E8F0, 0.92);
+      rim.drawRoundedRect(-r * 0.88, -r * 0.82, r * 1.76, r * 1.64, r * 0.24);
+      rim.lineStyle(1.5, 0x334155, 0.85);
+      rim.drawRoundedRect(-r * 0.95, -r * 0.89, r * 1.90, r * 1.78, r * 0.26);
+    } else {
+      // Crossed secondary bright-gold chain highlight on top of chain sprite
+      rim.lineStyle(3.5, 0xFDE047, 0.92);
+      rim.moveTo(-r * 0.66, -r * 0.60);
+      rim.lineTo(r * 0.66, r * 0.60);
+      rim.moveTo(r * 0.66, -r * 0.60);
+      rim.lineTo(-r * 0.66, r * 0.60);
+    }
+    badge.addChild(rim);
+
+    const pillR = Math.max(10, Math.round(r * 0.38));
+    const px = r * 0.56;
+    const py = -r * 0.54;
+    const pill = new PIXI.Graphics();
+    pill.lineStyle(2, 0xFFFFFF, 0.98);
+    pill.beginFill(kind === 'chain' ? 0xEA580C : 0x334155, 0.96);
+    pill.drawCircle(px, py, pillR);
+    pill.endFill();
+    badge.addChild(pill);
+
+    const label = new PIXI.Text(`×${layers}`, new PIXI.TextStyle({
+      fontSize: Math.max(11, Math.round(r * 0.42)),
+      fill: 0xFFFFFF,
+      fontWeight: 'bold',
+      fontFamily: 'Arial',
+    }));
+    label.anchor.set(0.5, 0.5);
+    label.x = px;
+    label.y = py;
+    badge.addChild(label);
+
+    this._inner.addChild(badge);
   }
 
   private _drawBombBadgeSprite(drawVersion: number): void {
@@ -299,8 +386,11 @@ export class BallSprite extends PIXI.Container {
     }
 
     if (selected) {
+      this._redrawSelectRing();
+      this._selectRing.visible = true;
       this._startBounce();
     } else {
+      this._selectRing.visible = false;
       this._inner.y = 0;
     }
   }

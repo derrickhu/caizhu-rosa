@@ -89,7 +89,7 @@ export function isLineParticipant(piece: Piece | null): boolean {
 }
 
 export function pieceMatchesColor(piece: Piece | null, color: number): boolean {
-  if (!isLineParticipant(piece)) return false;
+  if (!piece || !isLineParticipant(piece)) return false;
   if (piece.kind === 'wild') return true;
   return getPieceColor(piece) === color;
 }
@@ -127,10 +127,14 @@ export function damagePieceByExplosion(piece: Piece): CellValue {
   return damagePieceByLine(piece);
 }
 
-export function rollSpawnPiece(colorCount: number, chances: SpecialPieceChances = {}): Piece {
-  const color = Math.floor(Math.random() * colorCount);
+export function rollSpawnPiece(
+  colorCount: number,
+  chances: SpecialPieceChances = {},
+  rng: () => number = Math.random,
+): Piece {
+  const color = Math.floor(rng() * colorCount);
   let cursor = 0;
-  const rand = Math.random();
+  const rand = rng();
 
   cursor += chances.wildBallChance ?? 0;
   if (rand < cursor) return { kind: 'wild' };
@@ -150,8 +154,12 @@ export function rollSpawnPiece(colorCount: number, chances: SpecialPieceChances 
   return createNormalPiece(color);
 }
 
-export function createSpecialPiece(kind: PieceSpawnKind, colorCount: number): Piece {
-  const color = Math.floor(Math.random() * colorCount);
+export function createSpecialPiece(
+  kind: PieceSpawnKind,
+  colorCount: number,
+  rng: () => number = Math.random,
+): Piece {
+  const color = Math.floor(rng() * colorCount);
   switch (kind) {
     case 'wild':
       return { kind: 'wild' };

@@ -1,0 +1,9 @@
+Luxury Chinese artisan gemstone bracelet bead sprite sheet for a mobile puzzle game, arranged as EXACTLY SEVEN equally-spaced spherical gemstone beads in ONE single straight horizontal row from left to right, isolated on a pure flat solid white (#FFFFFF) background with generous empty white space between each bead and around all margins, NO drop shadows on the white background, NO text, NO numbers, NO connecting string. Every single bead MUST be the exact same circular diameter and share the exact same upper-left studio specular lighting angle, rendered like a luminous ¥500 boutique gemstone bracelet bead with subtle carved gold filigree bead-cap accents at its poles and rich internal gem depth:
+1 (Far Left - Red): Rich translucent ruby-red carnelian agate bead with silky red mineral glow and subtle gold lotus rim highlight.
+2 (Yellow): Warm glowing honey-gold beeswax amber bead with luminous golden swirl inside and fine metallic gold shimmer.
+3 (Blue): Deep sapphire-azure faceted crystal bead with brilliant starry inner cyan-white light refraction.
+4 (Green): Imperial translucent emerald jade bead with luscious glossy jade depth and soft glowing green heart.
+5 (Purple): Royal violet faceted amethyst gemstone bead with dreamy lavender crystalline facets.
+6 (Orange): Fiery tangerine-citrine faceted sunstone bead with sparkling golden-orange warmth.
+7 (Far Right - Cyan): Luminous aqua-turquoise chalcedony bead with delicate glowing golden mineral veins.
+Ultra-crisp circular silhouettes, high color contrast between all 7 beads so each reads unmistakably at 60px mobile board size. Pure #FFFFFF white background.

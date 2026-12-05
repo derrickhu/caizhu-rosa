@@ -1,3 +1,5 @@
+import { AD_UNITS } from '@/config/AdConfig';
+
 export type SkinCategory = 'orb' | 'background';
 
 export type UnlockCondition =
@@ -28,7 +30,7 @@ export interface BackgroundSkinDef extends BaseSkinDef {
 
 export type SkinDef = OrbSkinDef | BackgroundSkinDef;
 
-export const SKIN_REWARDED_AD_UNIT_ID = 'adunit-d75361ec8061cdff';
+export const SKIN_REWARDED_AD_UNIT_ID = AD_UNITS.rewardMeta;
 
 export const DEFAULT_ORB_SKIN_ID = 'glass';
 export const DEFAULT_BACKGROUND_SKIN_ID = 'default-bg';
@@ -105,9 +107,9 @@ export const ORB_SKINS: readonly OrbSkinDef[] = [
     id: 'lava',
     category: 'orb',
     name: '熔岩能量',
-    description: '后续活动解锁',
+    description: '通关到第 60 关解锁',
     sheetRow: 8,
-    unlock: { type: 'future', label: '后续活动解锁' },
+    unlock: { type: 'levelReached', level: 60 },
   },
 ];
 
@@ -188,10 +190,10 @@ export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [
     id: 'aurora-surf',
     category: 'background',
     name: '极光浪影',
-    description: '后续活动解锁',
+    description: '到达第 90 关解锁',
     imagePath: 'subpkg_skins/images/bg_skin_aurora_surf_1k.png',
     previewPath: 'subpkg_skins/images/bg_skin_aurora_surf_1k.png',
-    unlock: { type: 'future', label: '后续活动解锁' },
+    unlock: { type: 'levelReached', level: 90 },
   },
   {
     id: 'cloud-candy-dream',

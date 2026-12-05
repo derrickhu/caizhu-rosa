@@ -1,0 +1,11 @@
+Style: Top-grossing casual mobile puzzle game 3D glossy crystal & jewel UI icon sprite sheet (matching Royal Match / Candy Crush / glossy glass marble aesthetic), rich 3D specular highlights, translucent glass depth, soft inner luminescence, polished metallic warm-gold beveled rounded-square icon frames with bright upper-left highlight and soft warm drop shine. NO flat cartoon black outlines, NO thick comic ink lines, NO text, NO letters, NO numbers, NO watermarks.
+
+Layout: Exactly THREE separate matching square game power-up icons arranged cleanly in ONE horizontal row (left, center, right) with generous empty pure white spacing between the three icons and around all outer margins, isolated on a completely flat pure solid white (#FFFFFF) background with no cast shadows on the white background. All three icons share the EXACT same outer golden beveled rounded-square frame size, shape, corner radius, and top-left lighting angle.
+
+Icon 1 (Left — Color Blast / 定点吸色): Inside a deep ruby-crimson luminous glass recessed tile, a large brilliant glowing ruby-red 3D crystal marble at center radiating a dynamic golden-white energy shockwave burst with 5 tiny sparkling ruby crystal droplets swirling outward and shimmering starlight sparks.
+
+Icon 2 (Center — Cross Clear / 十字清障): Inside a sleek deep royal-indigo recessed 4x4 miniature crystal grid tray dotted with tiny glossy colored glass pearls (red, gold, blue, green, purple) in the four quadrants, a blazing translucent electric cyan-white plasma cross laser beam slicing straight vertically and horizontally across the center with glowing energy halo and crystalline shatter sparkles at the intersection.
+
+Icon 3 (Right — Rainbow Transmute / 彩虹点金): Inside a dreamy deep amethyst-to-sky-blue glowing recessed tile, a breathtaking glossy swirling 3D rainbow crystal prism marble (vivid red, orange, yellow, green, blue, violet glass ribbons inside a crystalline sphere) emitting a sweeping iridescent rainbow stardust arc and bright golden four-point magic sparkles.
+
+Quality: Ultra-crisp edges, high contrast silhouette readable at 55px mobile icon size, cohesive color temperature and glossy 3D shading across all three icons. Pure solid #FFFFFF white background outside the three golden icon frames.

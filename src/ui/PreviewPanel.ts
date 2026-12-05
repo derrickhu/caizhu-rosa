@@ -2,7 +2,6 @@ import * as PIXI from 'pixi.js';
 import { BALLS_PER_TURN } from '@/config/GameConfig';
 import { EventBus } from '@/core/EventBus';
 import { BallSprite } from '@/gameobjects/BallSprite';
-import { addImageSprite } from '@/utils/imageTexture';
 import type { Piece } from '@/config/PieceConfig';
 
 export type PreviewPanelVariant = 'classic' | 'level';
@@ -11,25 +10,42 @@ export class PreviewPanel extends PIXI.Container {
   private _label: PIXI.Text;
   private _slots: PIXI.Container[] = [];
   private _dotRadius = 14;
+  private _variant: PreviewPanelVariant;
 
   constructor(options?: { variant?: PreviewPanelVariant }) {
     super();
 
-    const variant = options?.variant ?? 'classic';
-    this._dotRadius = variant === 'classic' ? 23 : 34;
-    const labelStyle = variant === 'level'
+    this._variant = options?.variant ?? 'classic';
+    const isLevel = this._variant === 'level';
+    this._dotRadius = isLevel ? 18 : 23;
+
+    if (isLevel) {
+      // Compact airy 2D mint-aqua & creamy-white candy capsule matching the pastel 2D HUD
+      const w = 376;
+      const h = 46;
+      const bg = new PIXI.Graphics();
+      bg.beginFill(0x1E6A9E, 0.14);
+      bg.drawRoundedRect(-w / 2, -h / 2 + 3, w, h, h / 2);
+      bg.endFill();
+
+      bg.lineStyle(3, 0x5AD2D6, 0.96);
+      bg.beginFill(0xFFFDF8, 0.95);
+      bg.drawRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+      bg.endFill();
+
+      bg.lineStyle(0);
+      bg.beginFill(0xE0F2FE, 0.55);
+      bg.drawRoundedRect(-w / 2 + 12, -h / 2 + 4, w - 24, 11, 5.5);
+      bg.endFill();
+      this.addChild(bg);
+    }
+
+    const labelStyle = isLevel
       ? new PIXI.TextStyle({
-          fontSize: 28,
-          fill: 0xFFFFFF,
-          fontFamily: 'Arial',
+          fontSize: 19,
+          fill: 0x0E7490,
+          fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
           fontWeight: 'bold',
-          stroke: 0x0F172A,
-          strokeThickness: 4,
-          dropShadow: true,
-          dropShadowColor: 0x000000,
-          dropShadowBlur: 6,
-          dropShadowDistance: 1,
-          dropShadowAlpha: 0.45,
         })
       : new PIXI.TextStyle({
           fontSize: 30,
@@ -40,44 +56,46 @@ export class PreviewPanel extends PIXI.Container {
           strokeThickness: 4,
         });
 
-    if (variant === 'level') {
-      const bannerHolder = new PIXI.Container();
-      this.addChild(bannerHolder);
-      addImageSprite(bannerHolder, 'subpkg_level/images/level_next_banner.png', (sprite) => {
-        sprite.x = -280;
-        sprite.y = -36;
-        sprite.width = 560;
-        sprite.height = 101;
-      });
-    }
-
-    this._label = new PIXI.Text(variant === 'classic' ? '下次' : '下一步', labelStyle);
+    this._label = new PIXI.Text(isLevel ? '下回合落珠' : '下次', labelStyle);
     this._label.anchor.set(0.5, 0.5);
-    this._label.x = variant === 'classic' ? 0 : -212;
-    this._label.y = variant === 'classic' ? 8 : 14;
+    this._label.x = isLevel ? -96 : 0;
+    this._label.y = isLevel ? 0 : 8;
     this.addChild(this._label);
 
     for (let i = 0; i < BALLS_PER_TURN; i++) {
       const slot = new PIXI.Container();
-      slot.x = variant === 'classic' ? -58 + i * 58 : -74 + i * 112;
-      slot.y = variant === 'classic' ? 70 : 14;
+      slot.x = isLevel ? (18 + i * 52) : (-58 + i * 58);
+      slot.y = isLevel ? 0 : 70;
       this.addChild(slot);
       this._slots.push(slot);
     }
 
-    EventBus.on('board:nextColors', (pieces: Piece[]) => {
-      this.setColors(pieces);
-    });
+    EventBus.on('board:nextColors', this._onNextColors);
   }
 
+  private _onNextColors = (pieces: Piece[]) => {
+    this.setColors(pieces);
+  };
+
   setColors(pieces: Piece[]): void {
+    const isLevel = this._variant === 'level';
+    const visibleCount = Math.min(pieces.length, this._slots.length);
     for (let i = 0; i < this._slots.length; i++) {
       const slot = this._slots[i];
       slot.removeChildren();
+      if (i >= visibleCount) continue;
 
-      if (i >= pieces.length) continue;
-      const r = this._dotRadius;
-      slot.addChild(new BallSprite(pieces[i], r));
+      if (isLevel) {
+        const step = 52;
+        const startX = visibleCount === 2 ? 42 : 18;
+        slot.x = startX + i * step;
+      }
+      slot.addChild(new BallSprite(pieces[i], this._dotRadius));
     }
+  }
+
+  destroy(options?: Parameters<PIXI.Container['destroy']>[0]): void {
+    EventBus.off('board:nextColors', this._onNextColors);
+    super.destroy(options);
   }
 }

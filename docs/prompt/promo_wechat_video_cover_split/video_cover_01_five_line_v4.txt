@@ -1,0 +1,15 @@
+9:16 vertical WeChat Mini Game video cover key art. Full-bleed advertising illustration, NOT a UI screenshot.
+
+Art style: premium polished 2.5D casual mobile game key art, glossy toy-like glass marbles, high saturation, soft volume, sparkles, readable at thumbnail size. Cyan-to-lilac ocean bubble fantasy background. Not photoreal.
+
+Hero gameplay: a large 9x9 cream puzzle board floating in open space with only a thin rounded lavender board rim. EXACTLY five glossy red glass marbles in one horizontal center line, exploding with a bright gold connection beam and clearing sparkles. Leave empty cells immediately left and right of that five so the count is obvious. Around them a lively mid-game scatter of yellow, blue, green, purple, orange, cyan marbles — not empty, not overcrowded.
+
+Foreground: a few oversized glossy marbles near the bottom corners with motion sparkles, framing the board.
+
+TOP 22%: clean soft sky and faint bubbles only. No board, no icons, no plaques. Empty room for an external title logo later.
+
+Hard bans:
+NO device frame, NO phone mockup, NO poster card, NO rounded outer border, NO white panel around the scene.
+NO HUD, NO next-piece tray, NO three-preview dots, NO back arrow, NO buttons, NO score bar.
+NO text, NO letters, NO Chinese, NO numbers, NO logo, NO watermark, NO QR code.
+NO empty unused board. NO six-in-a-row. NO four-in-a-row.

@@ -1,7 +1,7 @@
 declare const wx: any;
 declare const tt: any;
 
-const _api = typeof wx !== 'undefined' ? wx : typeof tt !== 'undefined' ? tt : null;
+const _api = typeof tt !== 'undefined' ? tt : typeof wx !== 'undefined' ? wx : null;
 const THROTTLE_MS = 50;
 const MUSIC_MUTED_KEY = 'caizhu_audio_music_muted';
 const SFX_MUTED_KEY = 'caizhu_audio_sfx_muted';
@@ -85,6 +85,23 @@ class AudioManagerClass {
     } else if (this._bgm && this._bgmPending) {
       try { this._bgm.play(); } catch {}
       this._bgmPending = null;
+    }
+  }
+
+  private _bgmPausedForAd = false;
+
+  pauseBGMForAd(): void {
+    if (this._bgm && !this._musicMuted) {
+      this._bgmPausedForAd = true;
+      try { this._bgm.pause(); } catch {}
+    }
+  }
+
+  resumeBGMFromAd(): void {
+    if (!this._bgmPausedForAd) return;
+    this._bgmPausedForAd = false;
+    if (this._bgm && !this._musicMuted) {
+      try { this._bgm.play(); } catch {}
     }
   }
 

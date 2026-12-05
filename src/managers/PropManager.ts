@@ -14,6 +14,11 @@ interface PropUseContext {
   mode?: string;
 }
 
+export type PropUseGrantResult = {
+  granted: boolean;
+  source: 'stock' | 'ad' | 'none';
+};
+
 class PropManagerClass {
   private _inventory: PropInventory = {};
   private _sessionUsage: Record<string, number> = {};
@@ -39,16 +44,20 @@ class PropManagerClass {
     EventBus.emit('prop:sessionReset');
   }
 
-  /** Get current stock of a prop */
+  /** Get current free stock of a prop */
   getStock(type: PropType): number {
-    void type;
-    return 0;
+    return Math.max(0, Math.floor(Number(this._inventory[type] || 0)));
   }
 
-  /** Direct stock usage is disabled; props are ad-gated every game. */
+  /** Remaining uses in the current game session */
+  getRemainingSessionUses(type: PropType): number {
+    const used = this._sessionUsage[type] ?? 0;
+    return Math.max(0, PROP_DEFS[type].maxPerGame - used);
+  }
+
+  /** Whether free stock can be used right now */
   canUse(type: PropType): boolean {
-    void type;
-    return false;
+    return this.getStock(type) > 0 && this.canRequestUse(type);
   }
 
   /** Check whether the prop can still be requested in this game session. */
@@ -56,39 +65,55 @@ class PropManagerClass {
     return (this._sessionUsage[type] ?? 0) < PROP_DEFS[type].maxPerGame;
   }
 
-  /** Consume one use of a prop. Returns true if successful. */
+  /** Consume one free stock use of a prop. Returns true if successful. */
   use(type: PropType): boolean {
     if (!this.canUse(type)) return false;
-    this._inventory[type] = (this._inventory[type] ?? 0) - 1;
+    this._inventory[type] = this.getStock(type) - 1;
     this._sessionUsage[type] = (this._sessionUsage[type] ?? 0) + 1;
     this._save();
+    EventBus.emit('prop:stockChanged', type, this.getStock(type));
     EventBus.emit('prop:used', type);
     return true;
   }
 
-  /** Add stock (after watching ad or as reward) */
+  /** Add free stock (starter gift, milestone reward, or cancelled interactive prop refund) */
   addStock(type: PropType, count: number = 1): void {
-    this._inventory[type] = (this._inventory[type] ?? 0) + count;
+    if (count <= 0) return;
+    this._inventory[type] = this.getStock(type) + count;
     this._save();
-    EventBus.emit('prop:stockChanged', type, this._inventory[type]);
+    EventBus.emit('prop:stockChanged', type, this.getStock(type));
   }
 
-  /** Request to use a prop with ad fallback.
-   *  Every use requires a rewarded ad, and each prop is limited per game. */
-  async requestUse(type: PropType, context: PropUseContext = {}): Promise<boolean> {
+  /** Refund 1 use if player cancels an interactive targeting prop before firing it */
+  refundCancelledUse(type: PropType): void {
+    const used = this._sessionUsage[type] ?? 0;
+    if (used > 0) {
+      this._sessionUsage[type] = used - 1;
+    }
+    this.addStock(type, 1);
+    EventBus.emit('prop:sessionReset');
+  }
+
+  /** Request to use a prop: consumes free stock first; otherwise uses a rewarded video ad. */
+  async requestUse(type: PropType, context: PropUseContext = {}): Promise<PropUseGrantResult> {
     if (!this.canRequestUse(type)) {
-      Platform.showToast('本局该道具已使用');
-      return false;
+      Platform.showToast('本局该道具次数已用完');
+      return { granted: false, source: 'none' };
+    }
+
+    if (this.getStock(type) > 0) {
+      const ok = this.use(type);
+      return { granted: ok, source: ok ? 'stock' : 'none' };
     }
 
     const adGranted = await this._showRewardedAd(type, context);
     if (adGranted) {
       this._sessionUsage[type] = (this._sessionUsage[type] ?? 0) + 1;
       EventBus.emit('prop:used', type);
-      return true;
+      return { granted: true, source: 'ad' };
     }
 
-    return false;
+    return { granted: false, source: 'none' };
   }
 
   private async _showRewardedAd(type: PropType, context: PropUseContext): Promise<boolean> {
@@ -115,15 +140,21 @@ class PropManagerClass {
   gmRestockAll(count: number = 99): void {
     for (const type of Object.values(PropType)) {
       this._inventory[type] = count;
-      EventBus.emit('prop:stockChanged', type, this._inventory[type]);
+      EventBus.emit('prop:stockChanged', type, this.getStock(type));
     }
     this._save();
   }
 
-  /** Starter gifts are disabled; props are now always ad-gated. */
+  /** 新手赠送每种道具各 1 次免费体验（V3 一次性发放，让玩家先感知道具价值） */
   grantStarterPack(): void {
+    if (this._inventory['_starterGrantedV3']) return;
     this._inventory['_starterGranted'] = 1;
     this._inventory['_starterGrantedV2'] = 1;
+    this._inventory['_starterGrantedV3'] = 1;
+    for (const type of Object.values(PropType)) {
+      this._inventory[type] = this.getStock(type) + 1;
+      EventBus.emit('prop:stockChanged', type, this.getStock(type));
+    }
     this._save();
   }
 

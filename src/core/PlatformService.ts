@@ -33,12 +33,12 @@ class PlatformServiceClass {
   private _api: any;
 
   constructor() {
-    if (typeof wx !== 'undefined') {
-      this._api = wx;
-      this.name = 'wechat';
-    } else if (typeof tt !== 'undefined') {
+    if (typeof tt !== 'undefined') {
       this._api = tt;
       this.name = 'douyin';
+    } else if (typeof wx !== 'undefined') {
+      this._api = wx;
+      this.name = 'wechat';
     } else {
       this._api = null;
       this.name = 'unknown';
@@ -93,7 +93,12 @@ class PlatformServiceClass {
   }
 
   createRewardedVideoAd(adUnitId: string): any {
-    try { return this._api?.createRewardedVideoAd?.({ adUnitId }); } catch { return null; }
+    try {
+      const opts = this.isWechat ? { adUnitId, multiton: true } : { adUnitId };
+      return this._api?.createRewardedVideoAd?.(opts);
+    } catch {
+      return null;
+    }
   }
 
   createBannerAd(adUnitId: string, style: any): any {
@@ -104,7 +109,7 @@ class PlatformServiceClass {
     try { return this._api?.createInterstitialAd?.({ adUnitId }); } catch { return null; }
   }
 
-  createCustomAd(adUnitId: string, style: any, adIntervals = 30): any {
+  createCustomAd(adUnitId: string, style: any, adIntervals = 120): any {
     try {
       return this._api?.createCustomAd?.({
         adUnitId,

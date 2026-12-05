@@ -9,6 +9,8 @@ import { SettingsOverlay } from '@/ui/SettingsOverlay';
 import { AudioManager } from '@/core/AudioManager';
 import { AUDIO_ASSETS, AUDIO_VOLUME } from '@/config/AudioConfig';
 import { analytics } from '@/analytics';
+import { DailyChallengeManager } from '@/managers/DailyChallengeManager';
+import { SkinManager } from '@/managers/SkinManager';
 
 export class HomeScene implements Scene {
   readonly name = 'home';
@@ -28,45 +30,194 @@ export class HomeScene implements Scene {
     const bg = createBgSprite('subpkg_assets/images/home_bg_clean.png', W, H, 0x39C7F3);
     this.container.addChild(bg);
 
-    this._addImage('subpkg_assets/images/home_title_cz5.png', W / 2, H * 0.25, W * 0.76);
-    this._addImage('subpkg_assets/images/home_btn_start.png', W / 2, H * 0.46, W * 0.58);
-    this._addImage('subpkg_assets/images/home_btn_classic.png', W / 2, H * 0.57, W * 0.47);
-    this._addImage('subpkg_assets/images/home_btn_rank.png', W * 0.29, H * 0.72, W * 0.34);
-    this._addImage('subpkg_assets/images/home_btn_skin.png', W * 0.71, H * 0.72, W * 0.34);
-    this._addImage('subpkg_assets/images/home_btn_settings.png', W * 0.29, H * 0.84, W * 0.34);
-    this._addImage('subpkg_assets/images/home_btn_rewards.png', W * 0.71, H * 0.84, W * 0.34);
+    this._addImage('subpkg_assets/images/home_title_cz5.png', W / 2, Math.max(Game.safeTop + 148, H * 0.215), W * 0.80);
+    this._addImage('subpkg_assets/images/home_btn_start.png', W / 2, H * 0.415, W * 0.58);
+    this._addWorkshopNewBadge(W * 0.73, H * 0.376);
+    this._addImage('subpkg_assets/images/home_btn_classic.png', W / 2, H * 0.52, W * 0.47);
+    this._createDailyChallengeButton(W / 2, H * 0.625, W * 0.54);
+    this._addImage('subpkg_assets/images/home_btn_rank.png', W * 0.29, H * 0.74, W * 0.34);
+    this._addImage('subpkg_assets/images/home_btn_skin.png', W * 0.71, H * 0.74, W * 0.34);
+    this._addImage('subpkg_assets/images/home_btn_settings.png', W * 0.29, H * 0.855, W * 0.34);
+    this._addImage('subpkg_assets/images/home_btn_rewards.png', W * 0.71, H * 0.855, W * 0.34);
 
-    this._createHotspot(W * 0.21, H * 0.415, W * 0.79, H * 0.505, () => {
+    if (SkinManager.hasLockedAdSkins()) {
+      this._addSkinPromoBadge(W * 0.84, H * 0.708);
+    }
+
+    this._createHotspot(W * 0.21, H * 0.37, W * 0.79, H * 0.46, () => {
       this._trackModeEnter('level');
       SceneManager.switchTo('levelSelect');
     });
-    this._createHotspot(W * 0.26, H * 0.525, W * 0.74, H * 0.615, () => {
+    this._createHotspot(W * 0.26, H * 0.475, W * 0.74, H * 0.565, () => {
+      DailyChallengeManager.setActiveMode('classic');
       this._trackModeEnter('classic');
       SceneManager.switchTo('classic');
     });
-    this._createHotspot(W * 0.09, H * 0.665, W * 0.49, H * 0.78, () => {
+    this._createHotspot(W * 0.09, H * 0.685, W * 0.49, H * 0.795, () => {
       this._trackModeEnter('rank');
       SceneManager.switchTo('rank');
     });
-    this._createHotspot(W * 0.51, H * 0.665, W * 0.91, H * 0.78, () => {
+    this._createHotspot(W * 0.51, H * 0.685, W * 0.91, H * 0.795, () => {
+      SkinManager.returnScene = 'home';
       this._trackModeEnter('skin');
       SceneManager.switchTo('skin');
     });
-    this._createHotspot(W * 0.09, H * 0.785, W * 0.49, H * 0.90, () => {
+    this._createHotspot(W * 0.09, H * 0.80, W * 0.49, H * 0.91, () => {
       this._trackModeEnter('settings');
       this._openSettingsOverlay();
     });
-    this._createHotspot(W * 0.51, H * 0.785, W * 0.91, H * 0.90, () => {
+    this._createHotspot(W * 0.51, H * 0.80, W * 0.91, H * 0.91, () => {
       this._trackModeEnter('game_club');
       this._handleRewardsTap();
     });
-    this._createGameClubButton(W * 0.51, H * 0.785, W * 0.91, H * 0.90);
+    this._createGameClubButton(W * 0.51, H * 0.80, W * 0.91, H * 0.91);
 
     this._maybeAddGmEntry();
   }
 
   onExit(): void {
     this._destroyGameClubButton();
+  }
+
+  private _createDailyChallengeButton(cx: number, cy: number, width: number): void {
+    const h = 112;
+    const btn = new PIXI.Container();
+    btn.x = cx;
+    btn.y = cy;
+    btn.eventMode = 'static';
+    btn.cursor = 'pointer';
+    btn.hitArea = new PIXI.RoundedRectangle(-width / 2, -h / 2, width, h, h / 2);
+
+    // 与「开始闯关」「经典模式」完全统一的糖果胶囊美术资产
+    const imgHolder = new PIXI.Container();
+    btn.addChild(imgHolder);
+    addImageSprite(imgHolder, 'subpkg_assets/images/home_btn_daily.png', (sprite) => {
+      sprite.anchor.set(0.5, 0.5);
+      sprite.width = width;
+      sprite.height = width * (sprite.texture.height / sprite.texture.width);
+    });
+
+    const isFree = DailyChallengeManager.isFreeAttemptAvailable;
+    const done = DailyChallengeManager.completedToday;
+    const best = DailyChallengeManager.bestScoreToday;
+    const streak = DailyChallengeManager.streakDays;
+
+    const title = new PIXI.Text('每日巅峰赛', new PIXI.TextStyle({
+      fontSize: 32,
+      fill: 0xFFFFFF,
+      stroke: 0x5A2104,
+      strokeThickness: 6,
+      fontWeight: 'bold',
+      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
+      dropShadow: true,
+      dropShadowColor: 0x3A1302,
+      dropShadowBlur: 2,
+      dropShadowDistance: 2,
+      dropShadowAlpha: 0.4,
+    }));
+    title.anchor.set(0.5, 0.5);
+    title.y = -11;
+    btn.addChild(title);
+
+    const subText = isFree
+      ? '全服同盘公平赛 · 首局免费'
+      : done
+        ? `今日达标(${best}分) · 连签${streak}天`
+        : `今日最高 ${best} 分 · 看广告重挑`;
+    const sub = new PIXI.Text(subText, new PIXI.TextStyle({
+      fontSize: 16,
+      fill: 0xFEF9C3,
+      stroke: 0x5A2104,
+      strokeThickness: 3.5,
+      fontWeight: 'bold',
+      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
+    }));
+    sub.anchor.set(0.5, 0.5);
+    sub.y = 22;
+    btn.addChild(sub);
+
+    // Top-right corner tag matching ivory rim
+    const tagW = isFree ? 64 : 70;
+    const tagBg = new PIXI.Graphics();
+    tagBg.lineStyle(2.5, 0xFFF7E4, 0.96);
+    tagBg.beginFill(isFree ? 0x16A34A : 0x2563EB, 0.98);
+    tagBg.drawRoundedRect(width / 2 - tagW - 10, -h / 2 - 2, tagW, 28, 14);
+    tagBg.endFill();
+    btn.addChild(tagBg);
+
+    const tagText = new PIXI.Text(isFree ? '免费' : '▶重挑', new PIXI.TextStyle({
+      fontSize: 15,
+      fill: 0xFFFFFF,
+      fontWeight: 'bold',
+      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
+    }));
+    tagText.anchor.set(0.5, 0.5);
+    tagText.x = width / 2 - tagW / 2 - 10;
+    tagText.y = -h / 2 + 12;
+    btn.addChild(tagText);
+
+    btn.on('pointerdown', () => {
+      AudioManager.play('button');
+      btn.scale.set(0.95);
+      this._trackModeEnter('daily');
+      void this._enterDailyChallenge();
+    });
+    btn.on('pointerup', () => btn.scale.set(1));
+    btn.on('pointerupoutside', () => btn.scale.set(1));
+    this.container.addChild(btn);
+  }
+
+  private async _enterDailyChallenge(): Promise<void> {
+    const allowed = await DailyChallengeManager.requestPlayEntry('home');
+    if (!allowed) return;
+    DailyChallengeManager.setActiveMode('daily');
+    SceneManager.switchTo('classic');
+  }
+
+  private _addWorkshopNewBadge(x: number, y: number): void {
+    const badge = new PIXI.Container();
+    badge.x = x;
+    badge.y = y;
+
+    const g = new PIXI.Graphics();
+    g.lineStyle(2.5, 0xFEF08A, 0.96);
+    g.beginFill(0xDC2626, 0.96);
+    g.drawRoundedRect(-56, -15, 112, 30, 15);
+    g.endFill();
+    badge.addChild(g);
+
+    const txt = new PIXI.Text('4连穿串·新', new PIXI.TextStyle({
+      fontSize: 15,
+      fill: 0xFEF08A,
+      fontWeight: 'bold',
+      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
+    }));
+    txt.anchor.set(0.5, 0.5);
+    badge.addChild(txt);
+    this.container.addChild(badge);
+  }
+
+  private _addSkinPromoBadge(x: number, y: number): void {
+    const badge = new PIXI.Container();
+    badge.x = x;
+    badge.y = y;
+
+    const g = new PIXI.Graphics();
+    g.lineStyle(2, 0xFEF08A, 0.95);
+    g.beginFill(0xEF4444, 0.96);
+    g.drawRoundedRect(-36, -13, 72, 26, 13);
+    g.endFill();
+    badge.addChild(g);
+
+    const text = new PIXI.Text('▶领皮肤', new PIXI.TextStyle({
+      fontSize: 14,
+      fill: 0xFFFFFF,
+      fontWeight: 'bold',
+      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
+    }));
+    text.anchor.set(0.5, 0.5);
+    badge.addChild(text);
+    this.container.addChild(badge);
   }
 
   private _addImage(path: string, x: number, y: number, width: number): void {
@@ -202,7 +353,7 @@ export class HomeScene implements Scene {
       this._settingsOverlay = new SettingsOverlay(() => {
         const W = Game.logicWidth;
         const H = Game.logicHeight;
-        this._createGameClubButton(W * 0.51, H * 0.785, W * 0.91, H * 0.90);
+        this._createGameClubButton(W * 0.51, H * 0.80, W * 0.91, H * 0.91);
       });
       this.container.addChild(this._settingsOverlay);
     } else {

@@ -1,0 +1,13 @@
+9:16 vertical WeChat Mini Game video cover key art for a casual marble puzzle, showing power-up clearing.
+
+Art style: premium polished 2.5D casual mobile game advertising key art, vibrant cartoon, glossy toy-like glass marbles, cream puzzle board with rounded lavender-purple frame, high saturation, soft bevels, energetic lighting, crisp silhouettes, readable at thumbnail size. Cyan-to-violet ocean bubble fantasy background, sparkles, confetti, soft shadows. Not photoreal, not a UI screenshot, not painterly.
+
+Composition (full-bleed 9:16, designed for later logo overlay):
+- TOP 22%: keep this band clean and simple — only soft sky, faint bubbles, and bokeh. No icons, no board, no plaques. Empty breathing room for an external title logo.
+- MIDDLE: a large 9x9 cream board as the stage. Hero moment: a rainbow swirl wild marble in the board center fires a bright gold-white CROSS-SHAPED beam that clears one full row and one full column. A glossy red bomb marble detonates nearby, popping a cluster of same-color red orbs into sparkles. Colorful glass marbles (blue, green, purple, orange, cyan, yellow) fly outward from the cleared lines.
+- AROUND THE BOARD (not covering the top band): three oversized power-up objects as polished game items, no labels — a round red bomb, a rainbow swirl marble, and a tiny plus-shaped beam glyph made of light (not a UI button).
+- FOREGROUND / BOTTOM: bursting marbles, star particles, and rainbow ribbons framing the board.
+
+Gameplay hooks that must read instantly: bomb clears same color, cross beam clears a row and column, rainbow wild marble can finish a five-in-a-row.
+
+Hard bans: NO text, NO letters, NO Chinese characters, NO numbers, NO logo, NO watermark, NO UI screenshot, NO labeled icons, NO back arrow, NO score HUD, NO buttons, NO captions, NO speech bubbles, NO ad badges, NO QR code, NO black or white borders, NO empty unused board.

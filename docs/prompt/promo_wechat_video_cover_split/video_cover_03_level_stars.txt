@@ -1,0 +1,14 @@
+9:16 vertical WeChat Mini Game video cover key art for a casual marble puzzle LEVEL-CHALLENGE mode.
+
+Art style: premium polished 2.5D casual mobile game advertising key art, vibrant cartoon, glossy toy-like glass marbles, cream 9x9 puzzle board with rounded lavender-purple frame, high saturation, soft bevels, bright cyan-coral ocean lighting, crisp silhouettes, readable at thumbnail size. Soft mint-to-sky gradient with peach warmth in the corners, floating bubbles and sparkles. Not photoreal, not a UI screenshot, not painterly.
+
+Composition (full-bleed 9:16, designed for later logo overlay):
+- TOP 22%: keep this band clean and simple — only soft sky, faint bubbles, and bokeh. No HUD bars, no numbers, no plaques. Empty breathing room for an external title logo.
+- UPPER-MIDDLE (below the clean band): three large glowing gold stars in a gentle arc (graphic stars only, no digits), plus a cute shiny hourglass icon suggesting remaining moves — icons only, no labels.
+- CENTER: a large slightly tilted 9x9 cream board with a clever mid-game layout: mixed red, yellow, blue, green, purple marbles, and EXACTLY five glossy green marbles about to complete a diagonal five-in-a-row with a bright connection glow. One rainbow swirl marble sits as a helpful wild piece.
+- JUST ABOVE THE BOARD: a small floating queue of the next three incoming marbles (blue, orange, red) with no tray text.
+- FOREGROUND / BOTTOM: a few oversized glossy marbles and tiny gold coin sparkles, celebratory but uncluttered.
+
+Gameplay hooks that must read instantly: level challenge with star goals, limited moves, plan the next three marbles, connect five to clear.
+
+Hard bans: NO text, NO letters, NO Chinese characters, NO numbers, NO logo, NO watermark, NO UI screenshot, NO score digits, NO "20", NO back arrow, NO buttons, NO captions, NO speech bubbles, NO ad badges, NO QR code, NO black or white borders, NO empty unused board.

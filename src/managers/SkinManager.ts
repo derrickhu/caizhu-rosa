@@ -1,8 +1,10 @@
 import { SKIN_STATE_KEY } from '@/config/CloudConfig';
 import { Platform } from '@/core/PlatformService';
 import { PersistService } from '@/core/PersistService';
+import { showRewardedAd } from '@/utils/rewardedAd';
 import { LevelManager } from './LevelManager';
 import { RankManager } from './RankManager';
+import { WorkshopManager } from './WorkshopManager';
 import {
   BACKGROUND_SKINS,
   DEFAULT_BACKGROUND_SKIN_ID,
@@ -34,8 +36,7 @@ class SkinManagerClass {
   };
 
   private _gmAllUnlocked = false;
-
-  private _adResolve: ((granted: boolean) => void) | null = null;
+  returnScene = 'home';
 
   constructor() {
     PersistService.subscribeCloudImport((info) => {
@@ -93,6 +94,7 @@ class SkinManagerClass {
 
   isUnlocked(skin: SkinDef): boolean {
     if (this._gmAllUnlocked) return true;
+    if (WorkshopManager.isSkinUnlockedByShelf(skin.id)) return true;
     const condition = skin.unlock;
     switch (condition.type) {
       case 'default':
@@ -124,6 +126,12 @@ class SkinManagerClass {
 
   private _loadGmFlag(): void {
     this._gmAllUnlocked = Platform.getStorageSync(GM_SKIN_UNLOCK_KEY) === '1';
+  }
+
+  hasLockedAdSkins(): boolean {
+    return [...ORB_SKINS, ...BACKGROUND_SKINS].some(
+      (skin) => skin.unlock.type === 'ad' && !this.isUnlocked(skin),
+    );
   }
 
   getUnlockText(skin: SkinDef): string {
@@ -160,7 +168,7 @@ class SkinManagerClass {
     if (!skin || skin.unlock.type !== 'ad') return false;
     if (this.isUnlocked(skin)) return true;
 
-    const granted = await this._showRewardedAd(skin.unlock);
+    const granted = await this._showRewardedAd(skin, skin.unlock);
     if (!granted) return false;
 
     this._state.adUnlockedIds = Array.from(new Set([...this._state.adUnlockedIds, id]));
@@ -203,50 +211,29 @@ class SkinManagerClass {
     PersistService.writeJSON(SKIN_STATE_KEY, this._state);
   }
 
-  private _showRewardedAd(condition: Extract<UnlockCondition, { type: 'ad' }>): Promise<boolean> {
-    return new Promise((resolve) => {
-      const ad = Platform.createRewardedVideoAd(condition.adUnitId);
-      if (!ad) {
-        Platform.showToast('开发模式：已解锁皮肤');
-        resolve(true);
-        return;
-      }
-
-      ad.offClose?.(this._onAdClose);
-      ad.offError?.(this._onAdError);
-      ad.onClose(this._onAdClose);
-      ad.onError(this._onAdError);
-
-      this._adResolve = resolve;
-      ad.show().catch(() => {
-        ad.load().then(() => ad.show()).catch(() => {
-          this._adResolve = null;
-          Platform.showToast('广告暂时不可用');
-          resolve(false);
-        });
-      });
+  private async _showRewardedAd(
+    skin: SkinDef,
+    condition: Extract<UnlockCondition, { type: 'ad' }>,
+  ): Promise<boolean> {
+    const result = await showRewardedAd(condition.adUnitId, {
+      scene: 'skin_unlock',
+      extra: {
+        skin_id: skin.id,
+        skin_category: skin.category,
+      },
     });
-  }
-
-  private _onAdClose = (res: any) => {
-    const resolve = this._adResolve;
-    this._adResolve = null;
-    if (!resolve) return;
-    if (res && res.isEnded) {
-      resolve(true);
-    } else {
-      Platform.showToast('需要看完广告才能解锁皮肤');
-      resolve(false);
+    if (result === 'completed') return true;
+    if (result === 'unavailable' && Platform.isSimulator) {
+      Platform.showToast('开发模式：已解锁皮肤');
+      return true;
     }
-  };
-
-  private _onAdError = () => {
-    const resolve = this._adResolve;
-    this._adResolve = null;
-    if (!resolve) return;
-    Platform.showToast('广告加载失败');
-    resolve(false);
-  };
+    if (result === 'skipped') {
+      Platform.showToast('需要看完广告才能解锁皮肤');
+    } else {
+      Platform.showToast('广告暂时不可用');
+    }
+    return false;
+  }
 }
 
 const _global: any = typeof GameGlobal !== 'undefined' ? (globalThis as any).GameGlobal

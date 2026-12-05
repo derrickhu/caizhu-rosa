@@ -1,4 +1,5 @@
 import { analytics, type AnalyticsAdContext } from '@/analytics';
+import { AudioManager } from '@/core/AudioManager';
 import { Platform } from '@/core/PlatformService';
 
 export type RewardedAdResult = 'completed' | 'skipped' | 'unavailable' | 'error';
@@ -46,6 +47,7 @@ function finishPending(adUnitId: string, result: RewardedAdResult): void {
   pendingContext = null;
   pendingAdUnitId = null;
   pendingShowResolved = false;
+  AudioManager.resumeBGMFromAd();
 
   if (context) {
     analytics.trackAdClose(context, {
@@ -123,6 +125,7 @@ export async function showRewardedAd(adUnitId: string, context: RewardedAdContex
 
   return new Promise<RewardedAdResult>((resolve) => {
     pendingResolve = resolve;
+    AudioManager.pauseBGMForAd();
     ad.show?.()
       .then(() => {
         if (pendingAdUnitId === adUnitId) {

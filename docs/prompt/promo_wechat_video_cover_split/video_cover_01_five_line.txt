@@ -1,0 +1,15 @@
+9:16 vertical WeChat Mini Game video cover key art for a casual marble line-matching puzzle game.
+
+Art style: premium polished 2.5D casual mobile game advertising key art, vibrant cartoon, glossy toy-like glass marbles, cream 9x9 puzzle board with rounded lavender-purple frame, high saturation, soft bevels, warm rim light, crisp silhouettes, readable at thumbnail size. Match the look of a colorful glass-orb puzzle: red, yellow, blue, green, purple, orange, cyan marbles with bright specular highlights. Cyan-to-purple ocean bubble fantasy background with floating soap bubbles and sparkles. Not photoreal, not a UI screenshot, not painterly.
+
+Composition (full-bleed 9:16, designed for later logo overlay):
+- TOP 22%: keep this band clean and simple — only soft cyan-lilac sky, faint bubbles, and bokeh. No board, no giant marbles, no effects, no plaques. Empty breathing room for an external title logo.
+- MIDDLE: a large slightly perspective-tilted 9x9 cream board with rounded cells. Hero moment: EXACTLY FIVE glossy purple glass marbles in ONE horizontal center line — five only, never four, never six. Leave empty cream cells immediately left and right of that five-in-a-row so the count is obvious. Glow with a white-gold connection beam, lens flare, and clearing sparkles. Around them, a believable mid-game scatter of other colored marbles (not empty, not overcrowded). No extra purple marble touching that line.
+- ABOVE THE BOARD (still below the clean top band): a small floating trio of next-turn preview marbles (red, cyan, yellow) without any tray label or HUD panel.
+- FOREGROUND / BOTTOM: a few oversized glossy marbles (red, yellow, blue, green) near the lower corners with motion and sparkles, framing the board.
+
+Gameplay hooks that must read instantly: place marbles on a square board, connect five same-color orbs in a straight line, next three marbles incoming.
+
+Use the reference image ONLY for the board-and-marble look and for the five-in-a-row count. Rebuild it as a cleaner video-cover key art: keep EXACTLY five purple marbles in the glowing horizontal line, delete the sixth if the board wants to add one, and DELETE every Chinese character, ribbon, and caption from the reference.
+
+Hard bans: NO text, NO letters, NO Chinese characters, NO numbers, NO logo, NO watermark, NO UI screenshot, NO back arrow, NO score HUD, NO buttons, NO captions, NO speech bubbles, NO ad badges, NO QR code, NO black or white borders, NO empty unused board, NO six-in-a-row, NO four-in-a-row as the hero line.

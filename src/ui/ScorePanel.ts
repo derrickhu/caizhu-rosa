@@ -60,9 +60,17 @@ export class ScorePanel extends PIXI.Container {
     this._bestValue.y = 70;
     this.addChild(this._bestValue);
 
-    EventBus.on('ui:scoreChanged', (_total: number, delta: number) => {
+    EventBus.on('ui:scoreChanged', this._onScoreChanged);
+  }
+
+  private _onScoreChanged = (_total: number, delta: number) => {
+    if (delta > 0) {
       this._animateScoreChange(delta);
-    });
+    }
+  };
+
+  setBestLabel(label: string): void {
+    this._bestLabel.text = label;
   }
 
   setScore(score: number): void {
@@ -71,6 +79,11 @@ export class ScorePanel extends PIXI.Container {
 
   setBestScore(score: number): void {
     this._bestValue.text = String(score);
+  }
+
+  destroy(options?: Parameters<PIXI.Container['destroy']>[0]): void {
+    EventBus.off('ui:scoreChanged', this._onScoreChanged);
+    super.destroy(options);
   }
 
   private _animateScoreChange(delta: number): void {

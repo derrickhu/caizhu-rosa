@@ -205,7 +205,9 @@ export class SkinScene implements Scene {
 
     btn.on('pointerdown', () => {
       AudioManager.play('button');
-      SceneManager.switchTo('home');
+      const target = SkinManager.returnScene || 'home';
+      SkinManager.returnScene = 'home';
+      SceneManager.switchTo(target);
     });
     this.container.addChild(btn);
   }
@@ -444,16 +446,35 @@ export class SkinScene implements Scene {
     name.y = nameY;
     card.addChild(name);
 
+    const isAdLocked = !unlocked && skin.unlock.type === 'ad';
     const statusText = SkinManager.isSelected(skin)
       ? '使用中'
-      : unlocked ? '点击使用' : SkinManager.getUnlockText(skin);
+      : unlocked
+        ? '点击使用'
+        : isAdLocked ? '▶ 广告解锁' : SkinManager.getUnlockText(skin);
+
+    if (isAdLocked) {
+      const pillW = Math.min(w - 24, 138);
+      const pillH = 34;
+      const pill = new PIXI.Graphics();
+      pill.lineStyle(2, 0xFEF08A, 0.95);
+      pill.beginFill(0xEA580C, 0.96);
+      pill.drawRoundedRect((w - pillW) / 2, statusY - 4, pillW, pillH, 17);
+      pill.endFill();
+      card.addChild(pill);
+    }
+
     const status = new PIXI.Text(statusText, new PIXI.TextStyle({
-      fontSize: 18,
-      fill: SkinManager.isSelected(skin) ? 0x31B51F : unlocked ? 0x1D6CBB : 0x6A7788,
-      stroke: 0xFFFFFF,
+      fontSize: isAdLocked ? 18 : 18,
+      fill: SkinManager.isSelected(skin)
+        ? 0x31B51F
+        : unlocked
+          ? 0x1D6CBB
+          : isAdLocked ? 0xFFFFFF : 0x6A7788,
+      stroke: isAdLocked ? 0x7C2D12 : 0xFFFFFF,
       strokeThickness: 3,
       fontWeight: 'bold',
-      fontFamily: 'Arial',
+      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
       align: 'center',
       wordWrap: true,
       wordWrapWidth: w - 22,
@@ -461,7 +482,7 @@ export class SkinScene implements Scene {
     }));
     status.anchor.set(0.5, 0);
     status.x = w / 2;
-    status.y = statusY;
+    status.y = isAdLocked ? statusY + 2 : statusY;
     card.addChild(status);
   }
 
@@ -478,29 +499,33 @@ export class SkinScene implements Scene {
     }
 
     if (!SkinManager.isUnlocked(skin)) {
+      // Subtle tint so players can still clearly admire the locked orb/background art
       const cover = new PIXI.Graphics();
-      cover.beginFill(0x0A2452, 0.45);
+      cover.beginFill(0x0A2452, 0.16);
       const cx = Math.round(16 * sx);
       const cy = Math.round(14 * sy);
       const cw = w - Math.round(32 * sx);
-      const ch = Math.round(108 * sy);
+      const ch = Math.round(104 * sy);
       cover.drawRoundedRect(cx, cy, cw, ch, Math.round(14 * sx));
       cover.endFill();
       card.addChild(cover);
 
+      // Compact top-right corner lock badge instead of blocking center preview
       const lock = new PIXI.Graphics();
-      lock.lineStyle(6, 0xE9F4FF, 1);
-      lock.arc(0, -8, 20 * sx, Math.PI, Math.PI * 2);
-      lock.beginFill(0xDCEBFA, 1);
-      lock.drawRoundedRect(-26 * sx, -6 * sy, 52 * sx, 38 * sy, 8 * sx);
+      const badgeR = Math.max(12, 16 * sx);
+      lock.lineStyle(2.5, 0xFFFFFF, 0.95);
+      lock.beginFill(skin.unlock.type === 'ad' ? 0xEA580C : 0x475569, 0.94);
+      lock.drawCircle(0, 0, badgeR);
       lock.endFill();
+
+      lock.lineStyle(2.2, 0xFFFFFF, 1);
+      lock.arc(0, -3 * sy, 4.5 * sx, Math.PI, Math.PI * 2);
       lock.lineStyle(0);
-      lock.beginFill(0x6D7F98, 1);
-      lock.drawCircle(0, 10 * sy, 5 * sx);
-      lock.drawRect(-2 * sx, 11 * sy, 4 * sx, 11 * sy);
+      lock.beginFill(0xFFFFFF, 1);
+      lock.drawRoundedRect(-6.5 * sx, -2 * sy, 13 * sx, 9.5 * sy, 2.5 * sx);
       lock.endFill();
-      lock.x = w / 2;
-      lock.y = 72 * sy;
+      lock.x = w - Math.round(30 * sx);
+      lock.y = Math.round(28 * sy);
       card.addChild(lock);
     }
   }

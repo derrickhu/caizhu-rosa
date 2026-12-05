@@ -2,6 +2,7 @@ import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { PropType, PROP_DEFS } from '@/config/PropConfig';
+import { PropManager } from '@/managers/PropManager';
 import { addImageSprite } from '@/utils/imageTexture';
 
 /** 确认按钮图最大显示区域（等比缩放） */
@@ -69,7 +70,7 @@ export class PropInfoOverlay extends PIXI.Container {
   private _titleText: PIXI.Text;
   private _descText: PIXI.Text;
   private _statusText: PIXI.Text;
-  private _confirmText: PIXI.Text;
+  private _confirmText!: PIXI.Text;
   private _activeType: PropType | null = null;
   private _onConfirm: (() => void) | null = null;
 
@@ -112,10 +113,14 @@ export class PropInfoOverlay extends PIXI.Container {
   show(type: PropType, canRequestUse: boolean, onConfirm: () => void): void {
     this._activeType = type;
     this._onConfirm = onConfirm;
+    const stock = PropManager.getStock(type);
+    const remaining = PropManager.getRemainingSessionUses(type);
     this._titleText.text = PROP_DEFS[type].name;
     this._descText.text = getPropDescription(type);
-    this._statusText.text = this._getStatusText(type, canRequestUse);
-    this._confirmText.text = canRequestUse ? '看广告使用' : '本局已使用';
+    this._statusText.text = this._getStatusText(type, canRequestUse, stock, remaining);
+    this._confirmText.text = !canRequestUse
+      ? '本局次数已用完'
+      : stock > 0 ? '免费使用' : '看广告使用';
     this._showPanelAsset(type);
 
     this._panel.x = Game.logicWidth / 2;
@@ -180,12 +185,20 @@ export class PropInfoOverlay extends PIXI.Container {
     this._panel.addChild(btn);
   }
 
-  private _getStatusText(type: PropType, canRequestUse: boolean): string {
+  private _getStatusText(
+    type: PropType,
+    canRequestUse: boolean,
+    stock: number,
+    remaining: number,
+  ): string {
     const limit = PROP_DEFS[type].maxPerGame;
-    if (canRequestUse) {
-      return '每局限用一次，看完广告后立即使用';
+    if (!canRequestUse) {
+      return `本局已用完（上限 ${limit} 次）`;
     }
-    return `本局已使用 ${limit} 次`;
+    if (stock > 0) {
+      return `免费库存 ×${stock} · 本局还可用 ${remaining} 次`;
+    }
+    return `看完广告立即生效 · 本局还可用 ${remaining} 次`;
   }
 }
 
@@ -202,10 +215,10 @@ function fitSpriteToMax(sprite: PIXI.Sprite, maxW: number, maxH: number): void {
 function getPropDescription(type: PropType): string {
   switch (type) {
     case PropType.ColorBlast:
-      return '随机选中棋盘上一种颜色，并消除该颜色的全部珠子';
+      return '点选棋盘上任意一颗彩珠，消除全盘同色珠子（每颗 +2 分）';
     case PropType.CrossClear:
-      return '点击任意格子，消除它所在横排和竖排的所有珠子';
+      return '点选任意格子，清空横排与竖排所有珠子及障碍（每颗 +2 分）';
     case PropType.WildNext:
-      return '把下一轮待出现珠子变成万能珠，更容易接出五连';
+      return '点选棋盘任意珠子，立即变为万能彩虹珠并触发连线消除';
   }
 }
