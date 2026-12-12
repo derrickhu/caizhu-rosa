@@ -60,11 +60,61 @@ function errorToParams(error: unknown, extra: AnalyticsParams = {}): AnalyticsPa
   };
 }
 
+function readLaunchAttributionParams(): AnalyticsParams {
+  const opt = Platform.getLaunchOptionsSync();
+  if (!opt || typeof opt !== 'object') return {};
+  const out: AnalyticsParams = {};
+  if (opt.scene != null && String(opt.scene).trim() !== '') {
+    out.launch_scene = String(opt.scene).trim();
+  }
+  const q = opt.query && typeof opt.query === 'object' ? (opt.query as Record<string, unknown>) : {};
+  const keys = [
+    'gdt_vid',
+    'click_id',
+    'utm_source',
+    'utm_campaign',
+    'utm_content',
+    'channel',
+    'campaign_id',
+    'adgroup_id',
+    'creative_id',
+    'from_game',
+    'cps_id',
+    'creator_id',
+    'kol_id',
+    'inviter_id',
+    'from_uid',
+    'share_uid',
+  ];
+  for (const k of keys) {
+    const v = q[k];
+    if (v != null && String(v).trim() !== '') {
+      out[k] = String(v).trim();
+    }
+  }
+  const refAppId = opt.referrerInfo?.appId;
+  if (refAppId != null && String(refAppId).trim() !== '') {
+    out.referrer_app_id = String(refAppId).trim();
+  }
+  return out;
+}
+
 export const analytics = {
   track,
 
   trackSessionStart(params: AnalyticsParams): void {
-    track(EVENT_NAMES.SESSION_START, params);
+    const launchParams = readLaunchAttributionParams();
+    if (launchParams.launch_scene || launchParams.gdt_vid || launchParams.click_id || launchParams.from_game || launchParams.cps_id || launchParams.creator_id || launchParams.inviter_id) {
+      track('attribution_touchpoint', {
+        ...launchParams,
+        touch_source: 'launch',
+        is_first_touch: true,
+      });
+    }
+    track(EVENT_NAMES.SESSION_START, {
+      ...launchParams,
+      ...params,
+    });
   },
 
   trackSessionEnd(reasonOrParams?: string | AnalyticsParams): void {

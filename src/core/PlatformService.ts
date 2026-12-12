@@ -84,6 +84,10 @@ class PlatformServiceClass {
     try { return this._api?.getSystemInfoSync?.() || null; } catch { return null; }
   }
 
+  getLaunchOptionsSync(): any {
+    try { return this._api?.getLaunchOptionsSync?.() || null; } catch { return null; }
+  }
+
   getMenuButtonBoundingClientRect(): any {
     try { return this._api?.getMenuButtonBoundingClientRect?.() || null; } catch { return null; }
   }
