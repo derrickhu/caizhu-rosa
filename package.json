@@ -8,7 +8,7 @@
   },
   "description": "彩珠五连 - 微信小游戏",
   "dependencies": {
-    "@gp/analytics-sdk": "file:../game-analysis/packages/analytics-sdk",
+    "@gp/publish-sdk": "file:../publish_sdk/packages/sdk-ts",
     "@pixi/unsafe-eval": "^7.3.2",
     "pixi.js": "^7.3.2"
   },

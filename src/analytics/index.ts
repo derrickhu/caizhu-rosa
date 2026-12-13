@@ -1,8 +1,14 @@
-import { Analytics, EVENT_NAMES, type DeviceInfo, type EventParamValue, type PlatformName } from '@gp/analytics-sdk';
+import {
+  PublishAnalyticsClient,
+  type MiniGameLaunchOptionsSnapshot,
+} from '@gp/publish-sdk';
 
 import { BACKEND_BASE_URL, GAME_KEY } from '@/config/CloudConfig';
 import { Platform } from '@/core/PlatformService';
 
+declare const __APP_VERSION__: string | undefined;
+
+type EventParamValue = string | number | boolean | null | undefined;
 type AnalyticsParams = Record<string, EventParamValue>;
 
 export interface AnalyticsAdContext {
@@ -30,221 +36,200 @@ type TutorialEvent = {
   extra?: Record<string, string | number | boolean>;
 };
 
+const client = new PublishAnalyticsClient();
+
 function track(eventName: string, params: AnalyticsParams = {}): void {
-  Analytics.track(eventName, params);
+  client.track(eventName, params);
 }
 
-function flattenExtra(params: AnalyticsParams, extra?: Record<string, string | number | boolean>): AnalyticsParams {
+function flattenExtra(
+  params: Record<string, unknown>,
+  extra?: Record<string, string | number | boolean>,
+): Record<string, unknown> {
   if (!extra) return params;
   return { ...params, ...extra };
 }
 
-function adParams(context: AnalyticsAdContext, extra: AnalyticsParams = {}): AnalyticsParams {
+function adExtra(context: AnalyticsAdContext, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return flattenExtra({
-    ad_unit_id: context.adUnitId,
-    scene: context.scene,
-    ad_type: context.adType,
     level_id: context.levelId == null ? null : String(context.levelId),
     ...extra,
   }, context.extra);
 }
 
-function errorToParams(error: unknown, extra: AnalyticsParams = {}): AnalyticsParams {
-  const err = error as { name?: string; message?: string; stack?: string; errMsg?: string; errCode?: number };
-  return {
-    error_name: String(err?.name || 'Error'),
-    error_message: String(err?.message || err?.errMsg || error || 'unknown'),
-    error_code: err?.errCode == null ? null : Number(err.errCode),
-    stack: err?.stack ? String(err.stack).slice(0, 500) : null,
-    ...extra,
-  };
-}
-
-function readLaunchAttributionParams(): AnalyticsParams {
-  const opt = Platform.getLaunchOptionsSync();
-  if (!opt || typeof opt !== 'object') return {};
-  const out: AnalyticsParams = {};
-  if (opt.scene != null && String(opt.scene).trim() !== '') {
-    out.launch_scene = String(opt.scene).trim();
-  }
-  const q = opt.query && typeof opt.query === 'object' ? (opt.query as Record<string, unknown>) : {};
-  const keys = [
-    'gdt_vid',
-    'click_id',
-    'utm_source',
-    'utm_campaign',
-    'utm_content',
-    'channel',
-    'campaign_id',
-    'adgroup_id',
-    'creative_id',
-    'from_game',
-    'cps_id',
-    'creator_id',
-    'kol_id',
-    'inviter_id',
-    'from_uid',
-    'share_uid',
-  ];
-  for (const k of keys) {
-    const v = q[k];
-    if (v != null && String(v).trim() !== '') {
-      out[k] = String(v).trim();
-    }
-  }
-  const refAppId = opt.referrerInfo?.appId;
-  if (refAppId != null && String(refAppId).trim() !== '') {
-    out.referrer_app_id = String(refAppId).trim();
-  }
-  return out;
-}
-
 export const analytics = {
   track,
 
+  flush(): Promise<boolean> {
+    return client.flush();
+  },
+
   trackSessionStart(params: AnalyticsParams): void {
-    const launchParams = readLaunchAttributionParams();
-    if (launchParams.launch_scene || launchParams.gdt_vid || launchParams.click_id || launchParams.from_game || launchParams.cps_id || launchParams.creator_id || launchParams.inviter_id) {
-      track('attribution_touchpoint', {
-        ...launchParams,
-        touch_source: 'launch',
-        is_first_touch: true,
-      });
-    }
-    track(EVENT_NAMES.SESSION_START, {
-      ...launchParams,
-      ...params,
-    });
+    const entry = String(params.entry || 'main');
+    const cloudStatus = String(params.cloud_status || 'unknown');
+    client.trackSessionStart(entry, cloudStatus, params);
+    void client.flush();
   },
 
   trackSessionEnd(reasonOrParams?: string | AnalyticsParams): void {
-    const params = typeof reasonOrParams === 'string'
-      ? { reason: reasonOrParams }
-      : (reasonOrParams || {});
-    track(EVENT_NAMES.SESSION_END, params);
+    const reason = typeof reasonOrParams === 'string'
+      ? reasonOrParams
+      : String(reasonOrParams?.reason || 'app-hide');
+    client.trackSessionEnd(reason);
+    void client.flush();
   },
 
-  trackAppShow(params: AnalyticsParams): void {
-    track('app_show', params);
+  trackAppShow(params: AnalyticsParams, launchOptions?: MiniGameLaunchOptionsSnapshot | null): void {
+    const bgMs = Number(params.background_ms || 0);
+    client.trackAppShow(bgMs, launchOptions ?? null);
+    void client.flush();
   },
 
   trackAppError(error: unknown, params: AnalyticsParams = {}): void {
-    track(EVENT_NAMES.APP_ERROR, errorToParams(error, params));
+    const err = error as { name?: string; message?: string; stack?: string; errMsg?: string };
+    const message = String(err?.message || err?.errMsg || error || 'unknown');
+    const source = String(params.source || err?.name || 'js');
+    const stack = err?.stack ? String(err.stack).slice(0, 480) : '';
+    client.trackAppError(message, source, stack);
   },
 
   trackLevelStart(event: LevelEvent): void {
-    track(EVENT_NAMES.LEVEL_START, flattenExtra({
-      level_id: String(event.levelId),
+    client.trackLevelStart(event.levelId, flattenExtra({
       level_name: event.levelName || '',
       mode: event.mode || 'level',
     }, event.extra));
   },
 
   trackLevelClear(event: LevelEvent): void {
-    track(EVENT_NAMES.LEVEL_CLEAR, flattenExtra({
-      level_id: String(event.levelId),
+    client.trackLevelClear(event.levelId, event.durationMs ?? 0, flattenExtra({
       level_name: event.levelName || '',
       mode: event.mode || 'level',
-      duration_ms: event.durationMs ?? 0,
     }, event.extra));
   },
 
   trackLevelFail(event: LevelEvent): void {
-    track(EVENT_NAMES.LEVEL_FAIL, flattenExtra({
-      level_id: String(event.levelId),
+    client.trackLevelFail(event.levelId, event.reason || 'unknown', event.durationMs ?? 0, flattenExtra({
       level_name: event.levelName || '',
       mode: event.mode || 'level',
-      duration_ms: event.durationMs ?? 0,
-      reason: event.reason || 'unknown',
     }, event.extra));
   },
 
   trackTutorialStep(event: TutorialEvent): void {
-    track('tutorial_step', flattenExtra({
-      step_id: event.stepId,
+    client.trackTutorialStep(event.stepId, flattenExtra({
       step_index: event.stepIndex ?? 0,
       status: event.status || '',
       is_force: !!event.isForce,
-    }, event.extra));
+    }, event.extra), false);
   },
 
   trackAdRequest(context: AnalyticsAdContext): void {
-    track(EVENT_NAMES.AD_REQUEST, adParams(context));
+    client.trackAdRequest(context.scene, context.adType, context.adUnitId, adExtra(context));
   },
 
   trackAdShow(context: AnalyticsAdContext): void {
-    track(EVENT_NAMES.AD_SHOW, adParams(context));
+    client.trackAdShow(context.scene, context.adType, context.adUnitId, adExtra(context));
   },
 
   trackAdError(context: AnalyticsAdContext, error: { errCode?: number; errMsg?: string }): void {
-    track(EVENT_NAMES.AD_ERROR, adParams(context, {
-      err_code: error.errCode ?? -1,
-      err_msg: error.errMsg || 'unknown',
-    }));
+    client.trackAdError(
+      context.scene,
+      error.errCode ?? -1,
+      error.errMsg || 'unknown',
+      context.adType,
+      context.adUnitId,
+      adExtra(context),
+    );
   },
 
   trackAdClose(context: AnalyticsAdContext, params: AnalyticsParams = {}): void {
-    track(EVENT_NAMES.AD_CLOSE, adParams(context, params));
+    const completed = Boolean(params.completed ?? params.is_ended ?? params.isEnded ?? false);
+    client.trackAdClose(context.scene, completed, context.adType, context.adUnitId, adExtra(context, params));
   },
 
   trackShareAppMessage(source: string, params: AnalyticsParams = {}): void {
-    track(EVENT_NAMES.SHARE_APP_MESSAGE, { source, channel: 'app_message', ...params });
+    client.trackShare(source, { source, channel: 'app_message', ...params });
   },
 
   trackShareTimeline(source: string, params: AnalyticsParams = {}): void {
-    track('share_timeline', { source, channel: 'timeline', ...params });
+    client.track('share_timeline', { source, channel: 'timeline', ...params });
   },
 };
 
-const APP_VERSION = '1.0.0';
-const ENDPOINT = `${BACKEND_BASE_URL}/analytics-ingest/track`;
-
 let inited = false;
+let flushTimer: ReturnType<typeof setInterval> | null = null;
 
 export function initAnalytics(opts?: { endpoint?: string; userId?: string; debug?: boolean }): void {
   if (inited) return;
 
-  Analytics.init({
-    endpoint: opts?.endpoint || ENDPOINT,
+  const appVersion = typeof __APP_VERSION__ === 'string' && __APP_VERSION__
+    ? __APP_VERSION__
+    : '1.0.1';
+
+  const sys = Platform.getSystemInfoSync() || {};
+  client.init({
     gameKey: GAME_KEY,
-    appVersion: APP_VERSION,
     platform: mapPlatform(),
-    deviceInfo: buildDeviceInfo(),
-    initialUserId: opts?.userId,
-    transport: { request: Platform.request.bind(Platform) },
+    appVersion,
+    primaryOrigin: BACKEND_BASE_URL,
+    autoCaptureAttribution: true,
+    autoRefreshNetwork: true,
     storage: {
       get: Platform.getStorageSync.bind(Platform),
       set: Platform.setStorageSync.bind(Platform),
       remove: Platform.removeStorageSync.bind(Platform),
     },
-    lifecycle: { onHide: Platform.onHide.bind(Platform) },
-    debug: opts?.debug,
+    transport: {
+      request: async (req) => {
+        const res = await Platform.request({
+          url: req.url,
+          method: req.method,
+          headers: req.headers,
+          data: req.data,
+          timeoutMs: req.timeoutMs,
+        });
+        return { statusCode: res.statusCode, data: res.data };
+      },
+    },
+    device: {
+      brand: String(sys.brand || sys.deviceBrand || ''),
+      model: String(sys.model || sys.deviceModel || ''),
+      system: String(sys.system || ''),
+      sdk_version: String(sys.SDKVersion || sys.sdkVersion || ''),
+      screen_w: Number(sys.screenWidth) || 0,
+      screen_h: Number(sys.screenHeight) || 0,
+    },
   });
+
+  client.installGlobalErrorHook();
+
+  if (opts?.userId) {
+    client.setUserId(opts.userId, { trackLogin: false });
+  }
+
+  Platform.onHide(() => {
+    void client.flush();
+  });
+
+  if (flushTimer === null) {
+    flushTimer = setInterval(() => {
+      if (client.getPendingCount() > 0) {
+        void client.flush();
+      }
+    }, 15_000);
+  }
 
   inited = true;
 }
 
 export function setAnalyticsUserId(userId: string): void {
   if (!inited) return;
-  Analytics.setUserId(userId || '');
+  client.setUserId(userId || '');
+  void client.flush();
 }
 
-function mapPlatform(): PlatformName {
+function mapPlatform(): string {
   if (Platform.isWechat) return 'wechat';
   if (Platform.isDouyin) return 'douyin';
   if (Platform.isMinigame) return 'unknown';
   return 'h5';
-}
-
-function buildDeviceInfo(): DeviceInfo {
-  const sys = Platform.getSystemInfoSync() || {};
-  return {
-    brand: String(sys.brand || sys.deviceBrand || ''),
-    model: String(sys.model || sys.deviceModel || ''),
-    system: String(sys.system || ''),
-    sdkVersion: String(sys.SDKVersion || sys.sdkVersion || ''),
-    screenWidth: Number(sys.screenWidth) || 0,
-    screenHeight: Number(sys.screenHeight) || 0,
-    network: 'unknown',
-  };
 }

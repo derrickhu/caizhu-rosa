@@ -176,12 +176,12 @@ async function main(): Promise<void> {
       analytics.trackSessionEnd('app-hide');
       void CloudSyncManager.flushNow('hide');
     });
-    Platform.onShow(() => {
+    Platform.onShow((res) => {
       CloudSyncManager.prewarm();
       analytics.trackAppShow({
         from_background: lastHideAt > 0,
         background_ms: lastHideAt > 0 ? Date.now() - lastHideAt : 0,
-      });
+      }, res);
     });
   } catch (e) {
     console.error('[main] 启动失败:', e);

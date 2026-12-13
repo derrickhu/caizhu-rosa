@@ -20,7 +20,12 @@ function pixiUnsafeEvalPlugin(): Plugin {
   };
 }
 
+const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'));
+
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(String(pkg.version || '1.0.0')),
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),
