@@ -19,7 +19,6 @@ import { RankManager } from '@/managers/RankManager';
 import { LeaderboardManager } from '@/managers/LeaderboardManager';
 import { ClassicSaveManager } from '@/managers/ClassicSaveManager';
 import { DailyChallengeManager, DAILY_CHALLENGE_TARGET_SCORE } from '@/managers/DailyChallengeManager';
-import { WorkshopManager } from '@/managers/WorkshopManager';
 import { SkinManager } from '@/managers/SkinManager';
 import { createBgSprite } from '@/utils/bgHelper';
 import { BallSprite } from '@/gameobjects/BallSprite';
@@ -70,7 +69,6 @@ export class ClassicScene implements Scene {
     this.container.removeChildren();
     AudioManager.playBGM(AUDIO_ASSETS.bgmClassic, AUDIO_VOLUME.bgmClassic);
     BallSprite.useTextures = true;
-    BallSprite.useWorkshopBeads = false;
 
     this._isDaily = DailyChallengeManager.activeMode === 'daily';
     this._reviveUsed = false;
@@ -291,10 +289,6 @@ export class ClassicScene implements Scene {
     this._saveBestScore();
     RankManager.addClassicScore(score);
     void LeaderboardManager.submitClassicScore(BoardManager.bestScore);
-    const earnedCoins = Math.floor(score / 10);
-    if (earnedCoins > 0) {
-      WorkshopManager.addCoins(earnedCoins, 'classic_end');
-    }
     const isNewBest = score > this._roundStartBestScore;
     analytics.track('classic_end', {
       mode: 'classic',
@@ -316,10 +310,6 @@ export class ClassicScene implements Scene {
 
   private async _finalizeDailyGameOver(score: number): Promise<void> {
     const { isNewDailyBest, justCompletedToday } = DailyChallengeManager.recordScore(score);
-    const dailyCoins = Math.floor(score / 8) + (justCompletedToday ? 50 : 0);
-    if (dailyCoins > 0) {
-      WorkshopManager.addCoins(dailyCoins, 'daily_end');
-    }
     analytics.track('classic_end', {
       mode: 'daily',
       date_key: DailyChallengeManager.todayDateKey,

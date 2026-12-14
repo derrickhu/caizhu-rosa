@@ -13,9 +13,6 @@ export interface LevelFailShowOptions {
   passScore: number;
   failReason: string;
   canRevive: boolean;
-  /** B-line 2.0 order progress gap headline (e.g. "仅差 1 串「红玛瑙串」就能过关！") */
-  orderHeadline?: string;
-  ordersCompletedText?: string;
   onRevive?: () => void;
 }
 
@@ -53,8 +50,8 @@ export class LevelFailOverlay extends PIXI.Container {
       sprite.height = PANEL_H;
     });
 
-    const title = new PIXI.Text('只差一步！', new PIXI.TextStyle({
-      fontSize: 38,
+    const title = new PIXI.Text('惜败一步', new PIXI.TextStyle({
+      fontSize: 40,
       fill: 0xFFFFFF,
       stroke: 0x7A1233,
       strokeThickness: 5,
@@ -70,23 +67,25 @@ export class LevelFailOverlay extends PIXI.Container {
     title.y = -224;
     this._panel.addChild(title);
 
-    this._scoreText = new PIXI.Text('订单就差临门一脚', new PIXI.TextStyle({
-      fontSize: 32,
+    this._scoreText = new PIXI.Text('当前: 0分', new PIXI.TextStyle({
+      fontSize: 42,
       fill: 0xFFE082,
       stroke: 0x8A3A00,
       strokeThickness: 5,
-      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
+      fontFamily: 'Arial',
       fontWeight: 'bold',
-      align: 'center',
-      wordWrap: true,
-      wordWrapWidth: 330,
+      dropShadow: true,
+      dropShadowColor: 0x000000,
+      dropShadowBlur: 3,
+      dropShadowDistance: 2,
+      dropShadowAlpha: 0.3,
     }));
     this._scoreText.anchor.set(0.5, 0.5);
     this._scoreText.y = -104;
     this._panel.addChild(this._scoreText);
 
-    this._targetText = new PIXI.Text('', new PIXI.TextStyle({
-      fontSize: 22,
+    this._targetText = new PIXI.Text('一星目标: 0分', new PIXI.TextStyle({
+      fontSize: 25,
       fill: 0xE0F2FE,
       stroke: 0x174078,
       strokeThickness: 4,
@@ -95,26 +94,25 @@ export class LevelFailOverlay extends PIXI.Container {
       align: 'center',
     }));
     this._targetText.anchor.set(0.5, 0.5);
-    this._targetText.y = -48;
+    this._targetText.y = -46;
     this._panel.addChild(this._targetText);
 
     this._gapText = new PIXI.Text('', new PIXI.TextStyle({
-      fontSize: 22,
+      fontSize: 23,
       fill: 0xFEF08A,
       stroke: 0x7C2D12,
       strokeThickness: 4,
       fontWeight: 'bold',
       fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
       wordWrap: true,
-      wordWrapWidth: 330,
+      wordWrapWidth: 320,
       align: 'center',
-      lineHeight: 30,
     }));
     this._gapText.anchor.set(0.5, 0.5);
     this._gapText.y = 8;
     this._panel.addChild(this._gapText);
 
-    // 精确对齐 level_complete_panel.png 烘焙的三枚按钮位置（绿 92 / 蓝 158 / 灰 224）
+    // 精确对齐 level_complete_panel.png 烘焙的三枚按钮位置（绿 92 / 蓝 158 / 灰 224），消灭空按钮
     this._topBtnText = this._createButtonHitArea('▶ 看广告复活', 92, () => {
       AudioManager.play('button');
       if (this._canRevive && this._onRevive) {
@@ -162,7 +160,7 @@ export class LevelFailOverlay extends PIXI.Container {
     btn.addChild(hit);
 
     const text = new PIXI.Text(label, new PIXI.TextStyle({
-      fontSize: 23,
+      fontSize: 24,
       fill: 0xFFFFFF,
       stroke: 0x174078,
       strokeThickness: 4,
@@ -181,45 +179,28 @@ export class LevelFailOverlay extends PIXI.Container {
     this._canRevive = opts.canRevive;
     this._onRevive = opts.onRevive ?? null;
 
-    if (opts.orderHeadline) {
-      this._scoreText.text = opts.failReason === 'staging_full'
-        ? '暂存栏已满！'
-        : opts.failReason === 'board_full'
-          ? '棋盘已满！'
-          : '步数用尽！';
-      this._targetText.text = opts.ordersCompletedText ?? '';
-      if (opts.canRevive) {
-        this._gapText.text = opts.failReason === 'staging_full'
-          ? `${opts.orderHeadline}\n复活清空暂存、解锁第 5 格并 +6 步！`
-          : `${opts.orderHeadline}\n复活 +6 步并送 1 颗彩虹珠！`;
-        this._topBtnText.text = opts.failReason === 'staging_full'
-          ? '▶ 看广告清空暂存 +6 步'
-          : opts.failReason === 'board_full'
-            ? '▶ 看广告清盘送彩虹珠'
-            : '▶ 看广告 +6 步送彩虹珠';
-        this._midBtnText.text = '重新挑战';
-        this._botBtnText.text = '返回选关';
+    const gap = Math.max(1, opts.passScore - opts.score);
+    this._scoreText.text = `当前: ${opts.score}分`;
+    this._targetText.text = `一星目标: ${opts.passScore}分`;
+
+    if (opts.canRevive) {
+      if (opts.failReason === 'step_limit') {
+        this._gapText.text = `仅差 ${gap} 分过关！加 10 步直接拿下`;
+        this._topBtnText.text = '▶ 看广告 +10 步';
+      } else if (opts.failReason === 'time_out') {
+        this._gapText.text = `仅差 ${gap} 分过关！加 60 秒继续冲`;
+        this._topBtnText.text = '▶ 看广告 +60 秒';
       } else {
-        this._gapText.text = `${opts.orderHeadline}\n换个起手再来一把！`;
-        this._topBtnText.text = '重新挑战';
-        this._midBtnText.text = '返回选关';
-        this._botBtnText.text = '返回首页';
+        this._gapText.text = `仅差 ${gap} 分过关！清空 1/3 棋盘续命`;
+        this._topBtnText.text = '▶ 看广告清盘复活';
       }
+      this._midBtnText.text = '重新挑战';
+      this._botBtnText.text = '返回选关';
     } else {
-      const gap = Math.max(1, opts.passScore - opts.score);
-      this._scoreText.text = `当前: ${opts.score}分`;
-      this._targetText.text = `一星目标: ${opts.passScore}分`;
-      if (opts.canRevive) {
-        this._gapText.text = `仅差 ${gap} 分过关！复活直接拿下`;
-        this._topBtnText.text = '▶ 看广告复活继续';
-        this._midBtnText.text = '重新挑战';
-        this._botBtnText.text = '返回选关';
-      } else {
-        this._gapText.text = `差 ${gap} 分过关，换个起手再来一把！`;
-        this._topBtnText.text = '重新挑战';
-        this._midBtnText.text = '返回选关';
-        this._botBtnText.text = '返回首页';
-      }
+      this._gapText.text = `差 ${gap} 分过关，换个起手再来一把！`;
+      this._topBtnText.text = '重新挑战';
+      this._midBtnText.text = '返回选关';
+      this._botBtnText.text = '返回首页';
     }
 
     this._panel.x = Game.logicWidth / 2;

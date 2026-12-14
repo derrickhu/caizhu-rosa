@@ -1,33 +1,24 @@
 import * as PIXI from 'pixi.js';
 import { BOARD_SIZE, CELL_GAP, BALL_PALETTE, computeBoardLayout } from '@/config/GameConfig';
 import { BallSprite } from './BallSprite';
-import {
-  BoardManager,
-  type ChangedPiece,
-  type DetectedLine,
-  type NewBall,
-  type PropClearResult,
-  type SynthesizedPieceInfo,
-} from '@/managers/BoardManager';
+import { BoardManager, type ChangedPiece, type NewBall, type PropClearResult } from '@/managers/BoardManager';
 import { EventBus } from '@/core/EventBus';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { Game } from '@/core/Game';
 import type { Point } from '@/systems/PathFinder';
 import { loadImageTexture } from '@/utils/imageTexture';
 import { getPieceDisplayColor, isMovablePiece, type Piece } from '@/config/PieceConfig';
-import { getActiveBeadTexture } from '@/utils/workshopBeadLoader';
 import { AudioManager } from '@/core/AudioManager';
 import { Platform } from '@/core/PlatformService';
 
 export type BoardInteractionMode = 'normal' | 'crossClear' | 'colorBlast' | 'wildPick';
 export type BoardTheme = 'classic' | 'level';
 export type BoardTutorialGate = (cell: Point) => boolean;
-export type BoardLayoutOptions = { sidePadding?: number; maxCellSize?: number; bottomPadding?: number; boardSize?: number };
+export type BoardLayoutOptions = { sidePadding?: number; maxCellSize?: number; bottomPadding?: number };
 
 type BoardPoint = { x: number; y: number };
 
 export class BoardView extends PIXI.Container {
-  private _boardSize = BOARD_SIZE;
   private _cellSize = 72;
   private _boardPixelSize = 0;
   private _ballRadius = 0;
@@ -70,13 +61,9 @@ export class BoardView extends PIXI.Container {
   }
 
   layout(logicWidth: number, logicHeight: number, safeTop: number, opts?: BoardLayoutOptions): void {
-    const nextSize = opts?.boardSize ?? BOARD_SIZE;
-    if (nextSize !== this._boardSize) {
-      this._resizeBallMatrix(nextSize);
-    }
     const layoutOpts = this._theme === 'classic'
-      ? { sidePadding: 10, maxCellSize: 100, bottomPadding: 130, boardSize: this._boardSize, ...opts }
-      : { boardSize: this._boardSize, ...opts };
+      ? { sidePadding: 10, maxCellSize: 100, bottomPadding: 130, ...opts }
+      : opts;
     const metrics = computeBoardLayout(logicWidth, logicHeight, safeTop, layoutOpts);
     this._cellSize = metrics.cellSize;
     this._boardPixelSize = metrics.boardPixelSize;
@@ -86,21 +73,6 @@ export class BoardView extends PIXI.Container {
     this.y = metrics.boardY;
 
     this._drawBoard();
-  }
-
-  private _resizeBallMatrix(newSize: number): void {
-    for (let r = 0; r < this._balls.length; r++) {
-      for (let c = 0; c < this._balls[r].length; c++) {
-        const ball = this._balls[r][c];
-        if (ball) {
-          this._ballContainer.removeChild(ball);
-          ball.destroy();
-        }
-      }
-    }
-    this._boardSize = newSize;
-    this._balls = Array.from({ length: newSize }, () => Array(newSize).fill(null));
-    this._selectedPos = null;
   }
 
   private _drawBoard(): void {
@@ -137,8 +109,8 @@ export class BoardView extends PIXI.Container {
       }
 
       if (!lightTex && !lavenderTex) return;
-      for (let r = 0; r < this._boardSize; r++) {
-        for (let c = 0; c < this._boardSize; c++) {
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
           const tex = ((r + c) % 2 === 0 ? lightTex : lavenderTex) ?? lightTex ?? lavenderTex;
           if (!tex) continue;
           const { x, y } = this._cellPos(r, c);
@@ -179,8 +151,8 @@ export class BoardView extends PIXI.Container {
       }
 
       if (!lightTex && !blueTex) return;
-      for (let r = 0; r < this._boardSize; r++) {
-        for (let c = 0; c < this._boardSize; c++) {
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
           const tex = ((r + c) % 2 === 0 ? lightTex : blueTex) ?? lightTex ?? blueTex;
           if (!tex) continue;
           const { x, y } = this._cellPos(r, c);
@@ -211,8 +183,8 @@ export class BoardView extends PIXI.Container {
   }
 
   private _posToCell(localX: number, localY: number): Point | null {
-    for (let r = 0; r < this._boardSize; r++) {
-      for (let c = 0; c < this._boardSize; c++) {
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
         const { x, y } = this._cellPos(r, c);
         if (localX >= x && localX < x + this._cellSize &&
             localY >= y && localY < y + this._cellSize) {
@@ -251,8 +223,8 @@ export class BoardView extends PIXI.Container {
   get interactionMode(): BoardInteractionMode { return this._interactionMode; }
 
   private _highlightAllBalls(highlight: boolean): void {
-    for (let r = 0; r < this._boardSize; r++) {
-      for (let c = 0; c < this._boardSize; c++) {
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
         const ball = this._balls[r][c];
         if (ball) {
           ball.alpha = highlight ? 0.8 : 1;
@@ -374,9 +346,6 @@ export class BoardView extends PIXI.Container {
 
     this.setInteractionMode('normal');
     await this.animatePropClear(result);
-    if (result.summary) {
-      EventBus.emit('level:eliminationSummary', result.summary, pos);
-    }
     EventBus.emit('prop:crossClearDone', result);
   }
 
@@ -390,9 +359,6 @@ export class BoardView extends PIXI.Container {
 
     this.setInteractionMode('normal');
     await this.animatePropClear(result);
-    if (result.summary) {
-      EventBus.emit('level:eliminationSummary', result.summary, pos);
-    }
     EventBus.emit('prop:colorBlastDone', result);
   }
 
@@ -423,46 +389,25 @@ export class BoardView extends PIXI.Container {
     AudioManager.play('propSuccess');
 
     if (result.eliminated.length > 0) {
-      if (this._theme === 'level' && result.detectedLines) {
-        result.detectedLines.forEach(line => this._spawnBeadThreadBeam(line));
-      }
       await this._animateElimination(
         result.eliminated,
         result.score,
         result.bombCells,
         result.changedPieces,
       );
-      if (result.synthesizedPiece) {
-        this._spawnSynthesizedPiece(result.synthesizedPiece);
-      }
     }
 
     this._isAnimating = false;
-    if (result.eliminationSummary) {
-      EventBus.emit('level:eliminationSummary', result.eliminationSummary, pos);
-    }
     EventBus.emit('prop:wildPickDone', result);
   }
 
-  async animateReviveClear(positions: Point[], wildPos?: Point | null): Promise<void> {
-    if (positions.length === 0 && !wildPos) {
+  async animateReviveClear(positions: Point[]): Promise<void> {
+    if (positions.length === 0) {
       this.syncWithBoard();
       return;
     }
     this._isAnimating = true;
-    if (positions.length > 0) {
-      await this._animateElimination(positions, 0);
-    }
-    if (wildPos) {
-      const piece = BoardManager.grid[wildPos.row]?.[wildPos.col];
-      if (piece) {
-        this._spawnSynthesizedPiece({
-          position: wildPos,
-          piece,
-          reason: 'superCross',
-        }, '赠送彩虹万能珠！');
-      }
-    }
+    await this._animateElimination(positions, 0);
     this._isAnimating = false;
   }
 
@@ -513,30 +458,8 @@ export class BoardView extends PIXI.Container {
       await this._animateMove(from, to, result.path);
     }
 
-    if (result.displacedPreview && this._theme === 'level') {
-      this._spawnFloatingCallout(this._cellCenter(to.row, to.col), '抢位成功！', 0x67E8F9, 0x0C4A6E);
-    }
-
     if (result.eliminated.length > 0) {
-      if (this._theme === 'level' && result.detectedLines) {
-        result.detectedLines.forEach(line => this._spawnBeadThreadBeam(line));
-      }
-      if (this._theme === 'level' && (result.comboCount ?? 0) >= 2) {
-        const avg = this._averageCenter(result.eliminated);
-        this._spawnFloatingCallout(
-          { x: avg.x, y: avg.y - this._cellSize * 0.45 },
-          `连串 ×${result.comboCount}!`,
-          0xFEF08A,
-          0x9A3412,
-        );
-      }
       await this._animateElimination(result.eliminated, result.score, result.bombCells, result.changedPieces);
-      if (result.synthesizedPiece) {
-        this._spawnSynthesizedPiece(result.synthesizedPiece);
-      }
-      if (result.eliminationSummary) {
-        EventBus.emit('level:eliminationSummary', result.eliminationSummary, to);
-      }
     }
 
     if (result.newBalls.length > 0) {
@@ -544,14 +467,7 @@ export class BoardView extends PIXI.Container {
     }
 
     if (result.autoEliminated && result.autoEliminated.length > 0) {
-      if (this._theme === 'level' && result.autoDetectedLines) {
-        result.autoDetectedLines.forEach(line => this._spawnBeadThreadBeam(line));
-      }
       await this._animateElimination(result.autoEliminated, result.score, result.autoBombCells, result.autoChangedPieces);
-      if (result.autoEliminationSummary) {
-        const autoAnchor = result.autoEliminated[0] ?? to;
-        EventBus.emit('level:eliminationSummary', result.autoEliminationSummary, autoAnchor);
-      }
     }
 
     if (result.score > 0) {
@@ -752,7 +668,7 @@ export class BoardView extends PIXI.Container {
     const hiColor = palette ? palette[1] : 0xFFFFFF;
     const glow = new PIXI.Container();
     glow.alpha = 0;
-    (glow as any).blendMode = PIXI.BLEND_MODES.ADD;
+    glow.blendMode = PIXI.BLEND_MODES.ADD;
     this._overlayContainer.addChild(glow);
 
     const outer = new PIXI.Graphics();
@@ -1046,7 +962,7 @@ export class BoardView extends PIXI.Container {
   private _spawnBombBlast(allPoints: Point[], bombCells: Point[]): void {
     const center = this._averageCenter(bombCells.length > 0 ? bombCells : allPoints);
     const blast = new PIXI.Container();
-    (blast as any).blendMode = PIXI.BLEND_MODES.ADD;
+    blast.blendMode = PIXI.BLEND_MODES.ADD;
     blast.x = center.x;
     blast.y = center.y;
     this._overlayContainer.addChild(blast);
@@ -1402,274 +1318,9 @@ export class BoardView extends PIXI.Container {
     }
   }
 
-  /** B-Line 2.0: Golden silk thread darting along a 4+ bead bracelet line */
-  private _spawnBeadThreadBeam(line: DetectedLine): void {
-    if (line.cells.length < 2) return;
-    const first = this._cellCenter(line.cells[0].row, line.cells[0].col);
-    const last = this._cellCenter(
-      line.cells[line.cells.length - 1].row,
-      line.cells[line.cells.length - 1].col,
-    );
-    const dx = last.x - first.x;
-    const dy = last.y - first.y;
-    const dist = Math.hypot(dx, dy);
-    const angle = Math.atan2(dy, dx);
-
-    const beam = new PIXI.Container();
-    beam.x = first.x;
-    beam.y = first.y;
-    beam.rotation = angle;
-    this._overlayContainer.addChild(beam);
-
-    const isMaster = line.cells.length >= 5;
-    const ribbonColor = isMaster ? 0xFDE047 : 0xFCD34D;
-
-    // Outer warm golden aura + bright silk core
-    const g = new PIXI.Graphics();
-    g.lineStyle(isMaster ? 14 : 9, ribbonColor, 0.42);
-    g.moveTo(0, 0);
-    g.lineTo(dist, 0);
-    g.lineStyle(isMaster ? 5 : 3.5, 0xFFFBEB, 0.96);
-    g.moveTo(0, 0);
-    g.lineTo(dist, 0);
-    beam.addChild(g);
-
-    // Sparkling needle tip darting along the silk line
-    const tip = new PIXI.Graphics();
-    tip.beginFill(0xFFFFFF, 0.96);
-    tip.drawCircle(0, 0, isMaster ? 9 : 6.5);
-    tip.endFill();
-    tip.beginFill(ribbonColor, 0.45);
-    tip.drawCircle(0, 0, isMaster ? 18 : 13);
-    tip.endFill();
-    beam.addChild(tip);
-
-    beam.scale.x = 0.05;
-    TweenManager.to({
-      target: beam.scale,
-      props: { x: 1 },
-      duration: 0.16,
-      ease: Ease.easeOutQuad,
-    });
-    TweenManager.to({
-      target: tip,
-      props: { x: dist },
-      duration: 0.18,
-      ease: Ease.easeOutQuad,
-    });
-    TweenManager.to({
-      target: beam,
-      props: { alpha: 0 },
-      duration: 0.28,
-      delay: 0.18,
-      onComplete: () => {
-        this._overlayContainer.removeChild(beam);
-        beam.destroy({ children: true });
-      },
-    });
-  }
-
-  /** B-Line 2.0: Spawn synthesized Bomb (5-line) or Wild (6+/cross) piece with burst VFX */
-  private _spawnSynthesizedPiece(info: SynthesizedPieceInfo, customLabel?: string): void {
-    const { row, col } = info.position;
-    const old = this._balls[row]?.[col];
-    if (old) {
-      this._ballContainer.removeChild(old);
-      old.destroy();
-    }
-    const center = this._cellCenter(row, col);
-    const sprite = new BallSprite(info.piece, this._ballRadius);
-    sprite.x = center.x;
-    sprite.y = center.y;
-    sprite.scale.set(0.2);
-    this._ballContainer.addChild(sprite);
-    this._balls[row][col] = sprite;
-
-    TweenManager.to({
-      target: sprite.scale,
-      props: { x: 1, y: 1 },
-      duration: 0.34,
-      ease: Ease.easeOutBack,
-    });
-
-    // Radiant golden ring burst
-    const ring = new PIXI.Graphics();
-    ring.lineStyle(5, info.reason === 'superCross' ? 0xA78BFA : 0xFDE047, 0.95);
-    ring.drawCircle(0, 0, this._ballRadius * 0.8);
-    ring.x = center.x;
-    ring.y = center.y;
-    this._overlayContainer.addChild(ring);
-    TweenManager.to({
-      target: ring.scale,
-      props: { x: 2.3, y: 2.3 },
-      duration: 0.36,
-      ease: Ease.easeOutQuad,
-    });
-    TweenManager.to({
-      target: ring,
-      props: { alpha: 0 },
-      duration: 0.36,
-      onComplete: () => {
-        this._overlayContainer.removeChild(ring);
-        ring.destroy();
-      },
-    });
-
-    const label = customLabel ?? (info.reason === 'superCross' ? '合成彩虹万能珠！' : '5连合成爆裂火珠！');
-    this._spawnFloatingCallout(
-      { x: center.x, y: center.y - this._cellSize * 0.3 },
-      label,
-      0xFEF08A,
-      0x7C2D12,
-    );
-    AudioManager.play('propSuccess');
-  }
-
-  /** B-Line 2.0: Crisp floating tactile callout on board */
-  private _spawnFloatingCallout(pos: { x: number; y: number }, text: string, fill: number, stroke: number): void {
-    const label = new PIXI.Text(text, new PIXI.TextStyle({
-      fontSize: 24,
-      fill,
-      stroke,
-      strokeThickness: 5,
-      fontWeight: 'bold',
-      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
-      dropShadow: true,
-      dropShadowColor: 0x000000,
-      dropShadowBlur: 3,
-      dropShadowDistance: 1,
-      dropShadowAlpha: 0.45,
-    }));
-    label.anchor.set(0.5, 0.5);
-    label.x = Math.max(84, Math.min(this._boardPixelSize - 84, pos.x));
-    label.y = pos.y;
-    label.scale.set(0.6);
-    this._overlayContainer.addChild(label);
-
-    TweenManager.to({
-      target: label.scale,
-      props: { x: 1.06, y: 1.06 },
-      duration: 0.2,
-      ease: Ease.easeOutBack,
-    });
-    TweenManager.to({
-      target: label,
-      props: { y: pos.y - 54, alpha: 0 },
-      duration: 0.9,
-      delay: 0.16,
-      ease: Ease.easeOutQuad,
-      onComplete: () => {
-        this._overlayContainer.removeChild(label);
-        label.destroy();
-      },
-    });
-  }
-
-  /** B-Line 2.0: Fly a gleaming 3D artisan gemstone bead directly into its exact socket on the top golden bracelet */
-  flyBeadToSocket(opts: {
-    fromCell: Point;
-    targetGlobal: PIXI.Point;
-    color: number;
-    isMaster?: boolean;
-    delay?: number;
-    onArrive?: () => void;
-  }): void {
-    const start = this._cellCenter(opts.fromCell.row, opts.fromCell.col);
-    const end = this.toLocal(opts.targetGlobal);
-    this._launchFlyingBead(start, end, opts.color, opts.isMaster, opts.delay, opts.onArrive);
-  }
-
-  /** Fly a staged bead directly between two global screen positions (e.g. Staging Dish -> New Order Socket!) */
-  flyBeadBetweenGlobal(opts: {
-    fromGlobal: PIXI.Point;
-    targetGlobal: PIXI.Point;
-    color: number;
-    isMaster?: boolean;
-    delay?: number;
-    onArrive?: () => void;
-  }): void {
-    const start = this.toLocal(opts.fromGlobal);
-    const end = this.toLocal(opts.targetGlobal);
-    this._launchFlyingBead(start, end, opts.color, opts.isMaster, opts.delay, opts.onArrive);
-  }
-
-  private _launchFlyingBead(
-    start: { x: number; y: number },
-    end: { x: number; y: number },
-    color: number,
-    isMaster?: boolean,
-    delaySec?: number,
-    onArrive?: () => void,
-  ): void {
-    const token = new PIXI.Container();
-    token.x = start.x;
-    token.y = start.y;
-    token.scale.set(0.65);
-
-    const beadSize = isMaster ? 54 : 46;
-    const halo = new PIXI.Graphics();
-    halo.beginFill(isMaster ? 0xFDE047 : 0xFEF08A, 0.45);
-    halo.drawCircle(0, 0, beadSize * 0.65);
-    halo.endFill();
-    token.addChild(halo);
-
-    const tex = color >= 0 ? getActiveBeadTexture(color) : null;
-    if (tex) {
-      const sp = new PIXI.Sprite(tex);
-      sp.anchor.set(0.5, 0.5);
-      sp.width = beadSize;
-      sp.height = beadSize;
-      token.addChild(sp);
-    } else {
-      const palette = color >= 0 ? BALL_PALETTE[color] : null;
-      const g = new PIXI.Graphics();
-      g.beginFill(palette ? palette[0] : 0xFDE047, 1);
-      g.drawCircle(0, 0, beadSize * 0.44);
-      g.endFill();
-      token.addChild(g);
-    }
-    this._overlayContainer.addChild(token);
-
-    const delay = delaySec ?? 0;
-    TweenManager.to({
-      target: token.scale,
-      props: { x: 1.18, y: 1.18 },
-      duration: 0.16,
-      delay,
-      ease: Ease.easeOutBack,
-    });
-    TweenManager.to({
-      target: token,
-      props: { x: end.x, y: end.y, rotation: Math.PI * 0.85 },
-      duration: 0.40,
-      delay,
-      ease: Ease.easeInOutQuad,
-      onComplete: () => {
-        this._overlayContainer.removeChild(token);
-        token.destroy({ children: true });
-        onArrive?.();
-      },
-    });
-  }
-
-  /** Legacy helper forwarding to flyBeadToSocket */
-  flyBraceletToTarget(opts: {
-    fromCell: Point;
-    targetGlobal: PIXI.Point;
-    color: number;
-    isMaster?: boolean;
-    onArrive?: () => void;
-  }): void {
-    this.flyBeadToSocket(opts);
-  }
-
   syncWithBoard(animateAppear = false): void {
-    const activeSize = BoardManager.boardSize;
-    if (activeSize !== this._boardSize) {
-      this._resizeBallMatrix(activeSize);
-    }
-    for (let r = 0; r < this._boardSize; r++) {
-      for (let c = 0; c < this._boardSize; c++) {
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
         const ball = this._balls[r][c];
         if (ball) {
           this._ballContainer.removeChild(ball);
@@ -1680,9 +1331,9 @@ export class BoardView extends PIXI.Container {
     }
 
     const grid = BoardManager.grid;
-    for (let r = 0; r < this._boardSize; r++) {
-      for (let c = 0; c < this._boardSize; c++) {
-        if (grid[r]?.[c] !== null && grid[r]?.[c] !== undefined) {
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        if (grid[r][c] !== null) {
           const center = this._cellCenter(r, c);
           const sprite = new BallSprite(grid[r][c]!, this._ballRadius);
           sprite.x = center.x;

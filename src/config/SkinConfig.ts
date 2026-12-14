@@ -107,9 +107,9 @@ export const ORB_SKINS: readonly OrbSkinDef[] = [
     id: 'lava',
     category: 'orb',
     name: '熔岩能量',
-    description: '通关到第 60 关解锁',
+    description: '后续活动解锁',
     sheetRow: 8,
-    unlock: { type: 'levelReached', level: 60 },
+    unlock: { type: 'future', label: '后续活动解锁' },
   },
 ];
 
@@ -190,10 +190,10 @@ export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [
     id: 'aurora-surf',
     category: 'background',
     name: '极光浪影',
-    description: '到达第 90 关解锁',
+    description: '后续活动解锁',
     imagePath: 'subpkg_skins/images/bg_skin_aurora_surf_1k.png',
     previewPath: 'subpkg_skins/images/bg_skin_aurora_surf_1k.png',
-    unlock: { type: 'levelReached', level: 90 },
+    unlock: { type: 'future', label: '后续活动解锁' },
   },
   {
     id: 'cloud-candy-dream',

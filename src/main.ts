@@ -13,7 +13,6 @@ import { RankManager } from '@/managers/RankManager';
 import { SkinManager } from '@/managers/SkinManager';
 import { PropManager } from '@/managers/PropManager';
 import { DailyChallengeManager } from '@/managers/DailyChallengeManager';
-import { WorkshopManager } from '@/managers/WorkshopManager';
 import { CloudSyncManager } from '@/managers/CloudSyncManager';
 import { LeaderboardManager } from '@/managers/LeaderboardManager';
 import { UserProfileManager } from '@/managers/UserProfileManager';
@@ -24,7 +23,6 @@ import { AudioManager } from '@/core/AudioManager';
 import { analytics, initAnalytics, setAnalyticsUserId } from '@/analytics';
 import { loadPropIcons } from '@/utils/iconLoader';
 import { loadOrbTextures } from '@/utils/orbLoader';
-import { loadWorkshopBeads } from '@/utils/workshopBeadLoader';
 import { preloadImageAssets } from '@/utils/assetPreloader';
 import { loadImageTexture } from '@/utils/imageTexture';
 import { GAME_DISPLAY_NAME } from '@/config/GameConfig';
@@ -116,7 +114,6 @@ async function main(): Promise<void> {
     // Init managers after startup sync has had a chance to import cloud data.
     LevelManager.init();
     RankManager.init();
-    WorkshopManager.init();
     SkinManager.init();
     PropManager.init();
     PropManager.grantStarterPack();
@@ -129,7 +126,6 @@ async function main(): Promise<void> {
       preloadImageAssets((loaded, total) => loadingScene.setProgress(loaded, total)),
       loadPropIcons(),
       loadOrbTextures(),
-      loadWorkshopBeads(),
     ]);
 
     // Register scenes

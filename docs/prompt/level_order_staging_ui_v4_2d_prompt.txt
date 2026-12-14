@@ -1,7 +1,0 @@
-# Level Order & Staging UI Sheet v4 (Bright 2D Casual)
-# Style: Bright 2D casual puzzle minigame UI matching mint-aqua (#7EEBD6), sky-blue (#4FC3F7), lavender-white (#EEF2FF), creamy-white (#FFFBEB)
-# 2x2 grid on solid pure #FFFFFF white background, zero text, zero cast shadows:
-# - TL: Horizontal glossy rounded Order Display Card (~1.52:1) -> minigame/subpkg_level/images/order_card_bg.png (320x210)
-# - TR: Glossy sky-blue Step Counter Tile (~1.27:1) -> minigame/subpkg_level/images/steps_card_bg.png (200x158)
-# - BL: Open Staging Pocket Dish (~1:1) -> minigame/subpkg_level/images/staging_slot_open.png (160x163)
-# - BR: Locked Ad Staging Pocket Dish (~1:1) -> minigame/subpkg_level/images/staging_slot_locked.png (160x161)

@@ -1,4 +1,0 @@
-Clean mobile game UI glossy candy-pill button sprite sheet on a pure solid flat white (#FFFFFF) background, ZERO text, ZERO letters, ZERO icons, ZERO cast shadows on the white background. Arranged in TWO clean horizontal rows with generous pure white space between them (matching glossy casual puzzle game pill button style with thick dark outline, thick warm cream-ivory outer border rim, vivid glossy 3D inner gradient, bright curved white specular highlight in upper-left, and soft bottom inner rim glow):
-- Top Row (wide horizontal capsule pill): radiant warm amber-gold to tangerine-orange glossy candy pill with warm cream outer rim and deep dark-umber outer outline.
-- Bottom Row (medium horizontal capsule pill): rich royal amethyst-violet to lavender-purple glossy candy pill with warm cream outer rim and deep royal-indigo outer outline.
-Ultra-crisp vector-clean edges, completely blank glossy interiors ready for UI text overlay. Pure #FFFFFF white background.

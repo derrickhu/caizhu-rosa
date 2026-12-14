@@ -25,7 +25,7 @@ export const AD_UNITS = {
 
   /**
    * 【组 3 · 局外成长与皮肤位（激励视频）—— 复用现有】
-   * 覆盖 scene：skin_unlock（皮肤免费解锁）、level_reward_triple（闯关 3 倍匠心币）、daily_challenge_retry（每日同种子重挑）
+   * 覆盖 scene：skin_unlock（皮肤免费解锁）、daily_challenge_retry（每日同种子重挑）
    */
   rewardMeta: 'adunit-d75361ec8061cdff',
 

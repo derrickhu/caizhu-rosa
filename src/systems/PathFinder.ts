@@ -1,3 +1,4 @@
+import { BOARD_SIZE } from '@/config/GameConfig';
 import type { CellValue } from '@/config/PieceConfig';
 
 export interface Point { row: number; col: number; }
@@ -5,7 +6,7 @@ export interface Point { row: number; col: number; }
 const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]]; // up, down, left, right
 
 /**
- * BFS pathfinding on an N×N grid (7×7, 8×8, 9×9).
+ * BFS pathfinding on a 9x9 grid.
  * Returns the path from start to end (inclusive), or null if unreachable.
  * Only horizontal/vertical moves through empty cells are allowed.
  */
@@ -14,22 +15,14 @@ export function findPath(
   start: Point,
   end: Point,
 ): Point[] | null {
-  const size = board.length;
-  if (size <= 0) return null;
-  if (
-    start.row < 0 || start.row >= size || start.col < 0 || start.col >= size ||
-    end.row < 0 || end.row >= size || end.col < 0 || end.col >= size
-  ) {
-    return null;
-  }
   if (start.row === end.row && start.col === end.col) return [start];
   if (board[end.row][end.col] !== null) return null;
 
-  const visited: boolean[][] = Array.from({ length: size }, () =>
-    Array(size).fill(false)
+  const visited: boolean[][] = Array.from({ length: BOARD_SIZE }, () =>
+    Array(BOARD_SIZE).fill(false)
   );
-  const parent: (Point | null)[][] = Array.from({ length: size }, () =>
-    Array(size).fill(null)
+  const parent: (Point | null)[][] = Array.from({ length: BOARD_SIZE }, () =>
+    Array(BOARD_SIZE).fill(null)
   );
 
   const queue: Point[] = [start];
@@ -42,14 +35,17 @@ export function findPath(
       const nr = current.row + dr;
       const nc = current.col + dc;
 
-      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+      if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
       if (visited[nr][nc]) continue;
       if (board[nr][nc] !== null && !(nr === end.row && nc === end.col)) continue;
+      // Allow moving through start position (it has a ball but we're moving it)
+      if (board[nr][nc] !== null && nr !== end.row && nc !== end.col) continue;
 
       visited[nr][nc] = true;
       parent[nr][nc] = current;
 
       if (nr === end.row && nc === end.col) {
+        // Reconstruct path
         const path: Point[] = [];
         let p: Point | null = { row: nr, col: nc };
         while (p !== null) {

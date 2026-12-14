@@ -4,7 +4,6 @@ import { PersistService } from '@/core/PersistService';
 import { showRewardedAd } from '@/utils/rewardedAd';
 import { LevelManager } from './LevelManager';
 import { RankManager } from './RankManager';
-import { WorkshopManager } from './WorkshopManager';
 import {
   BACKGROUND_SKINS,
   DEFAULT_BACKGROUND_SKIN_ID,
@@ -94,7 +93,6 @@ class SkinManagerClass {
 
   isUnlocked(skin: SkinDef): boolean {
     if (this._gmAllUnlocked) return true;
-    if (WorkshopManager.isSkinUnlockedByShelf(skin.id)) return true;
     const condition = skin.unlock;
     switch (condition.type) {
       case 'default':

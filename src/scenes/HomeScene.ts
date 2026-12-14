@@ -30,9 +30,8 @@ export class HomeScene implements Scene {
     const bg = createBgSprite('subpkg_assets/images/home_bg_clean.png', W, H, 0x39C7F3);
     this.container.addChild(bg);
 
-    this._addImage('subpkg_assets/images/home_title_cz5.png', W / 2, Math.max(Game.safeTop + 148, H * 0.215), W * 0.80);
+    this._addImage('subpkg_assets/images/home_title_cz5.png', W / 2, H * 0.225, W * 0.76);
     this._addImage('subpkg_assets/images/home_btn_start.png', W / 2, H * 0.415, W * 0.58);
-    this._addWorkshopNewBadge(W * 0.73, H * 0.376);
     this._addImage('subpkg_assets/images/home_btn_classic.png', W / 2, H * 0.52, W * 0.47);
     this._createDailyChallengeButton(W / 2, H * 0.625, W * 0.54);
     this._addImage('subpkg_assets/images/home_btn_rank.png', W * 0.29, H * 0.74, W * 0.34);
@@ -88,13 +87,14 @@ export class HomeScene implements Scene {
     btn.cursor = 'pointer';
     btn.hitArea = new PIXI.RoundedRectangle(-width / 2, -h / 2, width, h, h / 2);
 
-    // 与「开始闯关」「经典模式」完全统一的糖果胶囊美术资产
+    // 与「开始闯关」「经典模式」统一的 2D 糖果胶囊美术资产
     const imgHolder = new PIXI.Container();
     btn.addChild(imgHolder);
     addImageSprite(imgHolder, 'subpkg_assets/images/home_btn_daily.png', (sprite) => {
       sprite.anchor.set(0.5, 0.5);
+      const targetH = Math.round(width * (sprite.texture.height / Math.max(1, sprite.texture.width)));
       sprite.width = width;
-      sprite.height = width * (sprite.texture.height / sprite.texture.width);
+      sprite.height = Math.min(h + 24, targetH);
     });
 
     const isFree = DailyChallengeManager.isFreeAttemptAvailable;
@@ -103,33 +103,35 @@ export class HomeScene implements Scene {
     const streak = DailyChallengeManager.streakDays;
 
     const title = new PIXI.Text('每日巅峰赛', new PIXI.TextStyle({
-      fontSize: 32,
+      fontSize: 30,
       fill: 0xFFFFFF,
-      stroke: 0x5A2104,
+      stroke: 0x7C2D12,
       strokeThickness: 6,
       fontWeight: 'bold',
+      lineJoin: 'round',
       fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
       dropShadow: true,
-      dropShadowColor: 0x3A1302,
-      dropShadowBlur: 2,
+      dropShadowColor: 0x5C1D08,
+      dropShadowBlur: 3,
       dropShadowDistance: 2,
-      dropShadowAlpha: 0.4,
+      dropShadowAlpha: 0.45,
     }));
     title.anchor.set(0.5, 0.5);
     title.y = -11;
     btn.addChild(title);
 
     const subText = isFree
-      ? '全服同盘公平赛 · 首局免费'
+      ? '全国同种子公平对决 · 首局免费'
       : done
-        ? `今日达标(${best}分) · 连签${streak}天`
-        : `今日最高 ${best} 分 · 看广告重挑`;
+        ? `已达标(最高${best}) · 连签${streak}天`
+        : `今日最高 ${best} 分 · ▶重挑同种子`;
     const sub = new PIXI.Text(subText, new PIXI.TextStyle({
       fontSize: 16,
-      fill: 0xFEF9C3,
-      stroke: 0x5A2104,
+      fill: 0xFFFBEB,
+      stroke: 0x7C2D12,
       strokeThickness: 3.5,
       fontWeight: 'bold',
+      lineJoin: 'round',
       fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
     }));
     sub.anchor.set(0.5, 0.5);
@@ -172,29 +174,6 @@ export class HomeScene implements Scene {
     if (!allowed) return;
     DailyChallengeManager.setActiveMode('daily');
     SceneManager.switchTo('classic');
-  }
-
-  private _addWorkshopNewBadge(x: number, y: number): void {
-    const badge = new PIXI.Container();
-    badge.x = x;
-    badge.y = y;
-
-    const g = new PIXI.Graphics();
-    g.lineStyle(2.5, 0xFEF08A, 0.96);
-    g.beginFill(0xDC2626, 0.96);
-    g.drawRoundedRect(-56, -15, 112, 30, 15);
-    g.endFill();
-    badge.addChild(g);
-
-    const txt = new PIXI.Text('4连穿串·新', new PIXI.TextStyle({
-      fontSize: 15,
-      fill: 0xFEF08A,
-      fontWeight: 'bold',
-      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
-    }));
-    txt.anchor.set(0.5, 0.5);
-    badge.addChild(txt);
-    this.container.addChild(badge);
   }
 
   private _addSkinPromoBadge(x: number, y: number): void {

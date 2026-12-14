@@ -34,22 +34,22 @@ const SHADE_ALPHA = 0.62;
 
 const STEP_TEXT: Record<LevelTutorialStep, { text: string; button?: string }> = {
   welcome: {
-    text: '欢迎来到彩珠工坊！\n顶部同时展示 2 个手链订单，\n用不上的彩珠会进暂存栏，注意别放满哦！',
+    text: '欢迎来到彩珠五连！\n横、竖、斜任意方向\n同色 5 连即可消除得分。',
     button: '知道了',
   },
   preview: {
-    text: '完工后会自动接新单，\n暂存栏里匹配的彩珠会自动飞过去！\n抢先踩点下回合落珠点还能“抢位改命”！',
+    text: '这里是“下一步”预览。\n本回合若没有消除，\n这 3 颗珠子会随机落到棋盘。',
     button: '继续',
   },
   select: {
-    text: '先点击高亮的草莓红珠。',
+    text: '先点击高亮的红珠子。',
   },
   move: {
-    text: '再点击高亮的空格。\n4 连消除立刻镶嵌第 1 颗草莓红珠！',
+    text: '再点击高亮的空格。\n移过去即可 5 连消除！',
   },
   complete: {
-    text: '太棒了！红珠已镶嵌上手链！\n再连 4 颗晴海蓝珠即可交付第 1 单并自动接新单！',
-    button: '开始串珠',
+    text: '太棒了！\n横、竖、斜方向\n同色 5 连都能消除得分。',
+    button: '开始玩',
   },
 };
 
@@ -70,7 +70,7 @@ export class LevelTutorialOverlay extends PIXI.Container {
   private _highlight: Highlight | null = null;
   private _handHome: { x: number; y: number } | null = null;
   private _animTime = 0;
-  private _tickerCb: (() => void) | null = null;
+  private _tickerCb: ((t: PIXI.Ticker) => void) | null = null;
 
   constructor() {
     super();
@@ -140,7 +140,7 @@ export class LevelTutorialOverlay extends PIXI.Container {
 
   setStep(step: LevelTutorialStep): void {
     this._step = step;
-    this._renderStep();
+    this._render();
   }
 
   get currentStep(): LevelTutorialStep {
@@ -181,7 +181,7 @@ export class LevelTutorialOverlay extends PIXI.Container {
 
   // ─── Step rendering ─────────────────────────────────────
 
-  private _renderStep(): void {
+  private _render(): void {
     this._highlight = this._computeHighlight(this._step);
     this._handHome = this._computeHandHome(this._step);
 
@@ -361,9 +361,9 @@ export class LevelTutorialOverlay extends PIXI.Container {
 
   private _startTicker(): void {
     if (this._tickerCb) return;
-    this._tickerCb = () => {
+    this._tickerCb = (ticker: PIXI.Ticker) => {
       if (!this.visible) return;
-      const dt = (Game.ticker.deltaMS || 16.67) / 1000;
+      const dt = ticker.deltaMS / 1000;
       this._animTime += dt;
       const tapPulse = (Math.sin(this._animTime * 4.2) + 1) * 0.5;
       this._layoutHand(tapPulse);
