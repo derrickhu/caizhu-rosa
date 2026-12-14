@@ -6,8 +6,7 @@ import { BoardManager } from '@/managers/BoardManager';
 import { LevelManager } from '@/managers/LevelManager';
 import { PropManager } from '@/managers/PropManager';
 import { BoardView } from '@/gameobjects/BoardView';
-import { PreviewPanel } from '@/ui/PreviewPanel';
-import { LevelHud } from '@/ui/LevelHud';
+import { TopStageView } from '@/ui/TopStageView';
 import { LevelCompleteOverlay } from '@/ui/LevelCompleteOverlay';
 import { LevelFailOverlay } from '@/ui/LevelFailOverlay';
 import { SpecialPieceIntroOverlay } from '@/ui/SpecialPieceIntroOverlay';
@@ -23,8 +22,9 @@ import { LEVEL1_TUTORIAL_KEY } from '@/config/CloudConfig';
 import { BOARD_SIZE, CELL_GAP } from '@/config/GameConfig';
 import { createBgSprite } from '@/utils/bgHelper';
 import { BallSprite } from '@/gameobjects/BallSprite';
-import { addImageSprite } from '@/utils/imageTexture';
 import { SkinManager } from '@/managers/SkinManager';
+import { getUiIconTexture } from '@/utils/iconLoader';
+import { createCandyTextStyle } from '@/utils/fontLoader';
 import { PersistService } from '@/core/PersistService';
 import { Platform } from '@/core/PlatformService';
 import { AudioManager } from '@/core/AudioManager';
@@ -34,36 +34,23 @@ import { analytics } from '@/analytics';
 import { showRewardedAd, warmupRewardedAd } from '@/utils/rewardedAd';
 
 type LevelPlayfieldLayout = {
-  hudW: number;
-  hudY: number;
-  previewY: number;
+  stageY: number;
+  stageH: number;
   boardCellSize: number;
   boardY: number;
   propY: number;
 };
 
-const LEVEL_PREVIEW_TOP_OFFSET = 36;
-const LEVEL_PREVIEW_VISUAL_HEIGHT = 101;
-const LEVEL_BOARD_SIDE_PADDING = 20;
-const LEVEL_BOARD_MAX_CELL_SIZE = 72;
-const LEVEL_BOARD_MIN_CELL_SIZE = 46;
-const LEVEL_HUD_NORMAL_TOP_GAP = 58;
-const LEVEL_HUD_COMPACT_TOP_GAP = 36;
-const LEVEL_HUD_PREVIEW_NORMAL_GAP = 26;
-const LEVEL_HUD_PREVIEW_COMPACT_GAP = 8;
-const LEVEL_PREVIEW_BOARD_NORMAL_GAP = 30;
-const LEVEL_PREVIEW_BOARD_COMPACT_GAP = 14;
-const LEVEL_BOARD_PROP_NORMAL_GAP = 24;
-const LEVEL_BOARD_PROP_COMPACT_GAP = 10;
-const LEVEL_BOTTOM_MARGIN = 18;
+const LEVEL_BOARD_SIDE_PADDING = 28;
+const LEVEL_BOARD_MAX_CELL_SIZE = 74;
+const LEVEL_BOARD_MIN_CELL_SIZE = 48;
 
 export class LevelScene implements Scene {
   readonly name = 'level';
   readonly container = new PIXI.Container();
 
   private _boardView!: BoardView;
-  private _hud!: LevelHud;
-  private _previewPanel!: PreviewPanel;
+  private _topStage!: TopStageView;
   private _propBar!: PropBar;
   private _completeOverlay!: LevelCompleteOverlay;
   private _failOverlay!: LevelFailOverlay;
@@ -107,31 +94,35 @@ export class LevelScene implements Scene {
 
     PropManager.resetSession();
 
-    // Background — bright playful
-    const bg = createBgSprite(SkinManager.getGameplayBackground('level'), Game.logicWidth, Game.logicHeight, 0xE8F4F8);
+    // 1. Active Theme 3-Band Background (Toyshop / Oak / Harbor)
+    const theme = SkinManager.getSelectedTheme();
+    const bg = createBgSprite(theme.gameBg, Game.logicWidth, Game.logicHeight, theme.palette.fallbackBg);
     this.container.addChild(bg);
 
     const layout = this._computePlayfieldLayout();
 
-    // Back button
+    // 2. Top Living 24% Stage (Left score+stars plaque, Center Shiba + Gacha Tube, Right Steps/Time plaque)
+    this._topStage = new TopStageView({
+      width: Game.logicWidth,
+      height: layout.stageH,
+      mode: 'level',
+      leftTitle: `第 ${def.id} 关`,
+      leftValue: '0',
+      rightTitle: def.type === 'timed' ? '剩余时间' : '剩余步数',
+      rightValue: String(def.type === 'timed' ? def.timeLimit ?? 0 : def.stepLimit ?? 0),
+      showStarBar: true,
+      starThresholds: def.starScores,
+    });
+    this._topStage.y = layout.stageY;
+    this.container.addChild(this._topStage);
+
+    // Sculpted 3D Back Button top-left (clearly above HUD plaque!)
     const backBtn = this._createBackButton();
-    backBtn.x = 34;
-    backBtn.y = Game.safeTop - 11;
+    backBtn.x = 48;
+    backBtn.y = Math.max(Game.safeTop + 14, 40);
     this.container.addChild(backBtn);
 
-    // HUD — image-backed panel matching the level prototype.
-    this._hud = new LevelHud(def, layout.hudW);
-    this._hud.x = (Game.logicWidth - layout.hudW) / 2;
-    this._hud.y = layout.hudY;
-    this.container.addChild(this._hud);
-
-    // Preview
-    this._previewPanel = new PreviewPanel({ variant: 'level' });
-    this._previewPanel.x = Game.logicWidth / 2;
-    this._previewPanel.y = layout.previewY;
-    this.container.addChild(this._previewPanel);
-
-    // Board — level playful theme
+    // 3. Center 3D Beveled Board inside calm 60% tile band
     this._boardView = new BoardView('level');
     this._boardView.layout(Game.logicWidth, Game.logicHeight, Game.safeTop, {
       sidePadding: LEVEL_BOARD_SIDE_PADDING,
@@ -141,13 +132,13 @@ export class LevelScene implements Scene {
     this._boardView.y = layout.boardY;
     this.container.addChild(this._boardView);
 
-    // Prop bar at bottom
+    // 4. Bottom 15% Warm Ceramic Pedestal Prop Dock
     this._propBar = new PropBar();
     this._propBar.x = Game.logicWidth / 2;
     this._propBar.y = layout.propY;
     this.container.addChild(this._propBar);
 
-    this._createTargetingBanner(layout.previewY);
+    this._createTargetingBanner(layout.boardY - 46);
 
     // Overlays
     this._completeOverlay = new LevelCompleteOverlay();
@@ -213,10 +204,13 @@ export class LevelScene implements Scene {
         this._boardView.syncWithBoard(true);
       }
     });
-    this._hud.updateScore(0);
+    this._updateHudScore(0);
 
     if (def.type === 'steps') {
-      this._hud.updateSteps(0);
+      this._updateHudSteps(0);
+    } else if (def.timeLimit) {
+      this._timeRemaining = def.timeLimit;
+      this._updateHudTime(def.timeLimit);
     }
 
     this._propBar.refresh();
@@ -234,7 +228,7 @@ export class LevelScene implements Scene {
     this._activeTargetingProp = null;
     this._boardView?.setTutorialGate(null);
     this._tutorialOverlay?.hide();
-    this._previewPanel?.destroy();
+    this._topStage?.destroy();
     this._propBar?.destroy();
     if (this._tickerCallback) {
       Game.ticker.remove(this._tickerCallback);
@@ -242,59 +236,74 @@ export class LevelScene implements Scene {
     }
   }
 
-  private _computePlayfieldLayout(): LevelPlayfieldLayout {
-    const normalLayout = this._computePlayfieldLayoutVariant(false);
-    if (normalLayout.boardCellSize >= LEVEL_BOARD_MAX_CELL_SIZE) {
-      return normalLayout;
-    }
-    return this._computePlayfieldLayoutVariant(true);
+  update(dt: number): void {
+    this._topStage?.update(dt);
   }
 
-  private _computePlayfieldLayoutVariant(compact: boolean): LevelPlayfieldLayout {
-    const hudMaxW = compact ? 600 : 660;
-    const hudW = Math.min(hudMaxW, Game.logicWidth - 64);
-    const hudH = Math.round(hudW * 0.385);
-    const hudY = Game.safeTop + (compact ? LEVEL_HUD_COMPACT_TOP_GAP : LEVEL_HUD_NORMAL_TOP_GAP);
-    const hudPreviewGap = compact ? LEVEL_HUD_PREVIEW_COMPACT_GAP : LEVEL_HUD_PREVIEW_NORMAL_GAP;
-    const previewBoardGap = compact ? LEVEL_PREVIEW_BOARD_COMPACT_GAP : LEVEL_PREVIEW_BOARD_NORMAL_GAP;
-    const boardPropGap = compact ? LEVEL_BOARD_PROP_COMPACT_GAP : LEVEL_BOARD_PROP_NORMAL_GAP;
-
-    const previewTop = hudY + hudH + hudPreviewGap;
-    const previewY = previewTop + LEVEL_PREVIEW_TOP_OFFSET;
-    const previewBottom = previewTop + LEVEL_PREVIEW_VISUAL_HEIGHT;
+  private _computePlayfieldLayout(): LevelPlayfieldLayout {
+    const W = Game.logicWidth;
+    const H = Game.logicHeight;
+    const stageY = Math.max(Game.safeTop + 32, Math.round(H * 0.045));
+    const stageH = Math.min(265, Math.max(210, Math.round(H * 0.205)));
+    const middleTop = stageY + stageH + 14;
+    const propReserve = PROP_BAR_VISUAL_HEIGHT + 28;
+    const availableMiddleH = Math.max(420, H - middleTop - propReserve);
 
     const widthCellCap = Math.floor(
-      (Game.logicWidth - LEVEL_BOARD_SIDE_PADDING * 2 - CELL_GAP * (BOARD_SIZE - 1)) / BOARD_SIZE
+      (W - LEVEL_BOARD_SIDE_PADDING * 2 - CELL_GAP * (BOARD_SIZE - 1) - 56) / BOARD_SIZE,
     );
-    const boardAreaTop = previewBottom + previewBoardGap;
-    const availableBoardVisualH =
-      Game.logicHeight - LEVEL_BOTTOM_MARGIN - PROP_BAR_VISUAL_HEIGHT - boardPropGap - boardAreaTop;
-
     let boardCellSize = Math.min(LEVEL_BOARD_MAX_CELL_SIZE, widthCellCap);
     while (
       boardCellSize > LEVEL_BOARD_MIN_CELL_SIZE &&
-      this._getBoardVisualHeight(boardCellSize) > availableBoardVisualH
+      this._getBoardVisualHeight(boardCellSize) > availableMiddleH - 16
     ) {
       boardCellSize -= 1;
     }
 
-    const boardPad = Math.round(boardCellSize * 0.52);
-    const boardPixelSize = boardCellSize * BOARD_SIZE + CELL_GAP * (BOARD_SIZE - 1);
-    const boardY = boardAreaTop + boardPad;
-    const propTop = boardAreaTop + boardPixelSize + boardPad * 2 + boardPropGap;
+    const boardVisualH = this._getBoardVisualHeight(boardCellSize);
+    const boardPad = Math.round(boardCellSize * 0.44);
+    const boardTop = middleTop + Math.max(8, Math.round((availableMiddleH - boardVisualH) * 0.45));
+    const boardY = boardTop + boardPad;
+    const propY = Math.min(H - propReserve + 18, boardTop + boardVisualH + 22);
 
-    return {
-      hudW,
-      hudY,
-      previewY,
-      boardCellSize,
-      boardY,
-      propY: propTop + PROP_BAR_TOP_OFFSET,
-    };
+    return { stageY, stageH, boardCellSize, boardY, propY };
   }
 
   private _getBoardVisualHeight(cellSize: number): number {
-    return cellSize * BOARD_SIZE + CELL_GAP * (BOARD_SIZE - 1) + Math.round(cellSize * 0.52) * 2;
+    return cellSize * BOARD_SIZE + CELL_GAP * (BOARD_SIZE - 1) + Math.round(cellSize * 0.44) * 2;
+  }
+
+  private _updateHudScore(score: number): void {
+    const maxScore = getMaxStarScore(this._levelDef.starScores);
+    const stars = getLevelStars(score, this._levelDef.starScores);
+    this._topStage.setLeft(`第 ${this._levelDef.id} 关`, String(score));
+    this._topStage.setStarProgress(maxScore > 0 ? score / maxScore : 0, stars);
+  }
+
+  private _updateHudSteps(used: number): void {
+    if (this._levelDef.type !== 'steps') return;
+    const rem = Math.max(0, this._effectiveStepLimit - used);
+    const danger: 0 | 1 | 2 = rem <= 3 ? 2 : rem <= 5 ? 1 : 0;
+    this._topStage.setRight('剩余步数', String(rem), danger);
+  }
+
+  private _updateHudTime(remaining: number): void {
+    if (this._levelDef.type !== 'timed') return;
+    const secs = Math.ceil(Math.max(0, remaining));
+    const danger: 0 | 1 | 2 = secs <= 10 ? 2 : secs <= 20 ? 1 : 0;
+    this._topStage.setRight('剩余时间', `${secs}s`, danger);
+  }
+
+  private _syncMascotTension(): void {
+    let filled = 0;
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        if (BoardManager.grid[r]?.[c]) filled++;
+      }
+    }
+    if (filled >= Math.floor(BOARD_SIZE * BOARD_SIZE * 0.72)) {
+      this._topStage?.setMood('nervous');
+    }
   }
 
   // ─── Game State Handlers ─────────────────────────────────
@@ -302,10 +311,10 @@ export class LevelScene implements Scene {
   private _onScoreChanged = (_total: number, _delta: number) => {
     if (this._finished) return;
     const score = BoardManager.score;
-    this._hud.updateScore(score);
+    this._updateHudScore(score);
 
     if (this._levelDef.type === 'steps') {
-      this._hud.updateSteps(BoardManager.stepsUsed);
+      this._updateHudSteps(BoardManager.stepsUsed);
     }
 
     if (score >= getMaxStarScore(this._levelDef.starScores)) {
@@ -323,10 +332,10 @@ export class LevelScene implements Scene {
   private _onBoardEliminated = () => {
     if (this._finished) return;
     const score = BoardManager.score;
-    this._hud.updateScore(score);
+    this._updateHudScore(score);
 
     if (this._levelDef.type === 'steps') {
-      this._hud.updateSteps(BoardManager.stepsUsed);
+      this._updateHudSteps(BoardManager.stepsUsed);
     }
   };
 
@@ -334,8 +343,9 @@ export class LevelScene implements Scene {
     if (this._finished) return;
 
     if (this._levelDef.type === 'steps') {
-      this._hud.updateSteps(BoardManager.stepsUsed);
+      this._updateHudSteps(BoardManager.stepsUsed);
     }
+    this._syncMascotTension();
 
     if (this._tutorialActive) {
       if (this._tutorialOverlay.currentStep === 'move') {
@@ -404,8 +414,8 @@ export class LevelScene implements Scene {
 
   private _startLevel1Tutorial(): void {
     const previewAnchor = new PIXI.Point(
-      this._previewPanel.x,
-      this._previewPanel.y + 14,
+      Game.logicWidth * 0.56,
+      this._topStage.y + 115,
     );
     const sourceLocal = this._boardView.getCellCenter(
       LEVEL1_TUTORIAL_LAYOUT.source.row,
@@ -466,13 +476,13 @@ export class LevelScene implements Scene {
 
     this._timeRemaining = this._levelDef.timeLimit;
     this._timerActive = true;
-    this._hud.updateTime(this._timeRemaining);
+    this._updateHudTime(this._timeRemaining);
 
     this._tickerCallback = () => {
       if (!this._timerActive || this._finished) return;
       const dt = Game.ticker.deltaMS / 1000;
       this._timeRemaining -= dt;
-      this._hud.updateTime(this._timeRemaining);
+      this._updateHudTime(this._timeRemaining);
 
       if (this._timeRemaining <= 0) {
         this._timerActive = false;
@@ -585,7 +595,7 @@ export class LevelScene implements Scene {
 
     if (failReason === 'step_limit') {
       this._effectiveStepLimit += 10;
-      this._hud.setStepLimit(this._effectiveStepLimit, BoardManager.stepsUsed);
+      this._updateHudSteps(BoardManager.stepsUsed);
       if (BoardManager.getEmptyCells().length <= 4) {
         const cleared = BoardManager.revive();
         await this._boardView.animateReviveClear(cleared);
@@ -594,7 +604,7 @@ export class LevelScene implements Scene {
     } else if (failReason === 'time_out') {
       this._timeRemaining = 60;
       this._timerActive = true;
-      this._hud.updateTime(this._timeRemaining);
+      this._updateHudTime(this._timeRemaining);
       if (BoardManager.getEmptyCells().length <= 4) {
         const cleared = BoardManager.revive();
         await this._boardView.animateReviveClear(cleared);
@@ -605,12 +615,12 @@ export class LevelScene implements Scene {
       await this._boardView.animateReviveClear(cleared);
       if (this._levelDef.type === 'steps' && this._effectiveStepLimit - BoardManager.stepsUsed <= 5) {
         this._effectiveStepLimit += 5;
-        this._hud.setStepLimit(this._effectiveStepLimit, BoardManager.stepsUsed);
+        this._updateHudSteps(BoardManager.stepsUsed);
       }
       if (this._levelDef.type === 'timed') {
         if (this._timeRemaining < 30) this._timeRemaining = 30;
         this._timerActive = true;
-        this._hud.updateTime(this._timeRemaining);
+        this._updateHudTime(this._timeRemaining);
       }
       Platform.showToast('复活成功！已清空部分障碍', 'success');
     }
@@ -884,15 +894,27 @@ export class LevelScene implements Scene {
     const btn = new PIXI.Container();
     btn.eventMode = 'static';
     btn.cursor = 'pointer';
+    btn.hitArea = new PIXI.Circle(0, 0, 38);
 
-    addImageSprite(btn, 'subpkg_assets/images/classic_back_button.png', (sprite) => {
-      sprite.width = 72;
-      sprite.height = 72;
-    });
-    btn.hitArea = new PIXI.Circle(36, 36, 36);
+    const tex = getUiIconTexture('back');
+    if (tex) {
+      const sp = new PIXI.Sprite(tex);
+      sp.anchor.set(0.5, 0.5);
+      sp.width = 68;
+      sp.height = 68;
+      btn.addChild(sp);
+    } else {
+      const g = new PIXI.Graphics();
+      g.lineStyle(3, 0xFFF7E4, 0.95);
+      g.beginFill(0x168A90, 1);
+      g.drawCircle(0, 0, 30);
+      g.endFill();
+      btn.addChild(g);
+    }
 
     btn.on('pointerdown', () => {
       if (this._tutorialActive) return;
+      AudioManager.play('button');
       analytics.track('level_quit', {
         mode: 'level',
         level_id: this._levelDef.id,

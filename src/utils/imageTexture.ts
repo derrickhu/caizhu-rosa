@@ -45,6 +45,25 @@ export function loadImageTexture(path: string): Promise<PIXI.Texture | null> {
         return;
       }
 
+      if (typeof Image !== 'undefined') {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const baseTexture = PIXI.BaseTexture.from(img);
+            finish(new PIXI.Texture(baseTexture));
+          } catch (e) {
+            console.warn('[imageTexture] web texture creation failed:', path, e);
+            finish(null);
+          }
+        };
+        img.onerror = (err: any) => {
+          console.warn('[imageTexture] web image load failed:', path, err);
+          finish(null);
+        };
+        img.src = path;
+        return;
+      }
+
       try {
         finish(PIXI.Texture.from(path));
       } catch (e) {

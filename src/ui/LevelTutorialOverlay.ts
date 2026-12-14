@@ -2,6 +2,8 @@ import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { loadImageTexture } from '@/utils/imageTexture';
+import { getHeavyFont } from '@/utils/fontLoader';
+import { createNineSliceBox, createPillSliceBox } from '@/ui/NineSliceUi';
 import type { Point } from '@/systems/PathFinder';
 
 export type LevelTutorialStep = 'welcome' | 'preview' | 'select' | 'move' | 'complete';
@@ -19,10 +21,10 @@ export interface LevelTutorialTargets {
   previewBanner: { width: number; height: number };
 }
 
-const PANEL_ASSET = 'subpkg_assets/images/tutorial_panel.png';
-const PANEL_W = 600;
-const PANEL_H = 300;
-const PANEL_INNER_INSET = { left: 60, right: 60, top: 50, bottom: 38 };
+const PANEL_ASSET = 'subpkg_assets/images/ui/panel_cream_9slice.png';
+const PANEL_W = 580;
+const PANEL_H = 290;
+const PANEL_INNER_INSET = { left: 48, right: 48, top: 44, bottom: 36 };
 
 const HAND_ASSET = 'subpkg_assets/images/tutorial_hand_pointer.png';
 const HAND_DISPLAY_WIDTH = 110;
@@ -95,14 +97,14 @@ export class LevelTutorialOverlay extends PIXI.Container {
     this._initBubbleSprite();
 
     this._text = new PIXI.Text('', new PIXI.TextStyle({
-      fontSize: 26,
-      fill: 0x3B2A12,
+      fontSize: 25,
+      fill: 0x4A3118,
       fontWeight: 'bold',
-      fontFamily: 'PingFang SC, Hiragino Sans GB, Microsoft YaHei, Arial',
+      fontFamily: getHeavyFont(),
       wordWrap: true,
       wordWrapWidth: PANEL_W - PANEL_INNER_INSET.left - PANEL_INNER_INSET.right - 8,
       align: 'center',
-      lineHeight: 38,
+      lineHeight: 37,
     }));
     this._text.anchor.set(0.5);
     this._bubble.addChild(this._text);
@@ -111,12 +113,15 @@ export class LevelTutorialOverlay extends PIXI.Container {
     this._bubble.addChild(this._button);
 
     this._buttonLabel = new PIXI.Text('', new PIXI.TextStyle({
-      fontSize: 26,
+      fontSize: 25,
       fill: 0xFFFFFF,
+      stroke: 0x0D5417,
+      strokeThickness: 4.5,
       fontWeight: 'bold',
-      fontFamily: 'PingFang SC, Hiragino Sans GB, Microsoft YaHei, Arial',
+      fontFamily: getHeavyFont(),
     }));
     this._buttonLabel.anchor.set(0.5);
+    this._buttonLabel.y = -2;
     this._button.addChild(this._buttonLabel);
 
     this._hand = new PIXI.Container();
@@ -394,15 +399,9 @@ export class LevelTutorialOverlay extends PIXI.Container {
   }
 
   private _initBubbleSprite(): void {
-    void loadImageTexture(PANEL_ASSET).then((texture) => {
-      if (!texture || this.destroyed) return;
-      const sprite = new PIXI.Sprite(texture);
-      sprite.width = PANEL_W;
-      sprite.height = PANEL_H;
-      sprite.eventMode = 'static';
-      this._bubbleSprite = sprite;
-      this._bubble.addChildAt(sprite, 0);
-    });
+    const box = createNineSliceBox(PANEL_ASSET, PANEL_W, PANEL_H, 84, 84, 0xFDF7EA, 34);
+    box.eventMode = 'static';
+    this._bubble.addChildAt(box, 0);
   }
 
   private _createButton(): PIXI.Container {
@@ -411,28 +410,12 @@ export class LevelTutorialOverlay extends PIXI.Container {
     btn.cursor = 'pointer';
     btn.on('pointerdown', () => this._handleTapNext());
 
-    const w = 220;
-    const h = 56;
-    const radius = 28;
-
-    const shadow = new PIXI.Graphics();
-    shadow.beginFill(0x05070D, 0.28);
-    shadow.drawRoundedRect(-w / 2, -h / 2 + 4, w, h, radius);
-    shadow.endFill();
-    btn.addChild(shadow);
-
-    const bg = new PIXI.Graphics();
-    bg.lineStyle(3, 0x1F6F33, 1);
-    bg.beginFill(0x37B65A, 1);
-    bg.drawRoundedRect(-w / 2, -h / 2, w, h, radius);
-    bg.endFill();
+    const w = 232;
+    const h = 64;
+    const bg = createPillSliceBox('subpkg_assets/images/ui/btn_green_9slice.png', w, h, 0x22C55E);
+    bg.x = -w / 2;
+    bg.y = -h / 2;
     btn.addChild(bg);
-
-    const highlight = new PIXI.Graphics();
-    highlight.beginFill(0xFFFFFF, 0.35);
-    highlight.drawRoundedRect(-w / 2 + 12, -h / 2 + 6, w - 24, 12, 6);
-    highlight.endFill();
-    btn.addChild(highlight);
 
     btn.hitArea = new PIXI.Rectangle(-w / 2, -h / 2, w, h);
     return btn;

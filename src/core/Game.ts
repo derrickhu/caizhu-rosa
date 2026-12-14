@@ -60,6 +60,10 @@ class GameClass {
       this.screenWidth = sysInfo.screenWidth;
       this.screenHeight = sysInfo.screenHeight;
       this.dpr = sysInfo.pixelRatio || 2;
+    } else if (typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) {
+      this.screenWidth = window.innerWidth;
+      this.screenHeight = window.innerHeight;
+      this.dpr = Math.min(2, window.devicePixelRatio || 2);
     }
 
     let safeTopPx = 0;

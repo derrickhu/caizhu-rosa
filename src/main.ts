@@ -23,6 +23,7 @@ import { AudioManager } from '@/core/AudioManager';
 import { analytics, initAnalytics, setAnalyticsUserId } from '@/analytics';
 import { loadPropIcons } from '@/utils/iconLoader';
 import { loadOrbTextures } from '@/utils/orbLoader';
+import { loadGameFonts } from '@/utils/fontLoader';
 import { preloadImageAssets } from '@/utils/assetPreloader';
 import { loadImageTexture } from '@/utils/imageTexture';
 import { GAME_DISPLAY_NAME } from '@/config/GameConfig';
@@ -74,11 +75,15 @@ async function main(): Promise<void> {
 
     const loadingScene = new LoadingScene();
     SceneManager.register(loadingScene);
-    await loadImageTexture('images/loading_screen.png');
+    await loadImageTexture('images/loading_screen.jpg');
     SceneManager.switchTo('loading');
 
     await loadWechatSubpackage('assets');
-    await loadImageTexture('subpkg_assets/images/home_title_cz5.png');
+    await Promise.all([
+      loadGameFonts(),
+      loadImageTexture('subpkg_assets/images/ui/logo_cz5.png'),
+      loadImageTexture('subpkg_assets/images/themes/toyshop/mascot_shiba_front.png'),
+    ]);
     loadingScene.addGameTitle();
     await Promise.all([
       loadWechatSubpackage('level'),
@@ -98,6 +103,11 @@ async function main(): Promise<void> {
     AudioManager.register('propSuccess', AUDIO_ASSETS.propSuccess, AUDIO_VOLUME.propSuccess);
     AudioManager.register('victory', AUDIO_ASSETS.victory, AUDIO_VOLUME.victory);
     AudioManager.register('select', AUDIO_ASSETS.button, AUDIO_VOLUME.button);
+    AudioManager.register('pvcPop', AUDIO_ASSETS.pvcPop, AUDIO_VOLUME.pvcPop);
+    AudioManager.register('glassClink', AUDIO_ASSETS.glassClink, AUDIO_VOLUME.glassClink);
+    AudioManager.register('woodTap', AUDIO_ASSETS.woodTap, AUDIO_VOLUME.woodTap);
+    AudioManager.register('gachaRoll', AUDIO_ASSETS.gachaRoll, AUDIO_VOLUME.gachaRoll);
+    AudioManager.register('mascotCheer', AUDIO_ASSETS.mascotCheer, AUDIO_VOLUME.mascotCheer);
 
     CloudSyncManager.prewarm();
     const cloudStartup = await CloudSyncManager.awaitStartupSync();
@@ -121,8 +131,9 @@ async function main(): Promise<void> {
     UserProfileManager.init(BackendService.userId);
     LeaderboardManager.init();
 
-    // Preload assets after skin state is available, so orb textures use the selected row.
+    // Preload fonts + art + icons + 3D pieces BEFORE constructing any gameplay/home text scenes!
     await Promise.all([
+      loadGameFonts(),
       preloadImageAssets((loaded, total) => loadingScene.setProgress(loaded, total)),
       loadPropIcons(),
       loadOrbTextures(),
@@ -149,6 +160,34 @@ async function main(): Promise<void> {
 
     // Enter home scene
     SceneManager.switchTo('home');
+
+    // Optional local browser visual QA bridge (never active on WeChat MiniGame)
+    if (typeof window !== 'undefined' && (window as any).__CAIZHU_QA__) {
+      (window as any).__CAIZHU_QA_API__ = {
+        Game,
+        SceneManager,
+        SkinManager,
+        LevelManager,
+        DailyChallengeManager,
+        loadingScene,
+        homeScene,
+        classicScene,
+        levelSelectScene,
+        levelScene,
+        skinScene,
+        refreshOrbTextures: async () => {
+          const { refreshOrbTextures } = await import('@/utils/orbLoader');
+          await refreshOrbTextures();
+        },
+        setThemeAndPiece: async (themeId: string, pieceId: string) => {
+          SkinManager.gmSetAllUnlocked(true);
+          SkinManager.selectSkin(themeId);
+          SkinManager.selectSkin(pieceId);
+          const { refreshOrbTextures } = await import('@/utils/orbLoader');
+          await refreshOrbTextures();
+        },
+      };
+    }
 
     // 首次触摸解锁音频：必须监听 PIXI view —— 它就是 pixi-adapter 内部的 canvas，
     // 自带 addEventListener / pointerdown 路由（registerTouchEvents 注入）。

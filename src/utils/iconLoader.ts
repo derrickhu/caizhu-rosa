@@ -1,11 +1,20 @@
 import * as PIXI from 'pixi.js';
 import { PropType } from '@/config/PropConfig';
+import { loadImageTexture } from '@/utils/imageTexture';
 
-declare const wx: any;
-declare const tt: any;
+export type UiIconName =
+  | 'trophy'
+  | 'skin'
+  | 'daily'
+  | 'gift'
+  | 'settings'
+  | 'back'
+  | 'audio'
+  | 'videoAd';
 
-const FALLBACK_ICON_SIZE = 256;
-const PROP_SLOT_COUNT = 3;
+const PROP_SHEET_PATH = 'subpkg_assets/images/ui/props_3d_sheet.png';
+const PROP_FALLBACK_PATH = 'subpkg_assets/images/prop_icons.png';
+const UI_ICON_SHEET_PATH = 'subpkg_assets/images/ui/icons_3d_sheet.png';
 
 const PROP_ICON_INDEX: Record<PropType, number> = {
   [PropType.ColorBlast]: 0,
@@ -13,93 +22,67 @@ const PROP_ICON_INDEX: Record<PropType, number> = {
   [PropType.WildNext]: 2,
 };
 
-let _sheetTexture: PIXI.BaseTexture | null = null;
-const _iconTextures: Map<PropType, PIXI.Texture> = new Map();
+const UI_ICON_INDEX: Record<UiIconName, number> = {
+  trophy: 0,
+  skin: 1,
+  daily: 2,
+  gift: 3,
+  settings: 4,
+  back: 5,
+  audio: 6,
+  videoAd: 7,
+};
+
+const _propTextures = new Map<PropType, PIXI.Texture>();
+const _uiIconTextures = new Map<UiIconName, PIXI.Texture>();
 let _loaded = false;
 
-export function loadPropIcons(): Promise<void> {
-  if (_loaded) return Promise.resolve();
-
-  return new Promise((resolve) => {
-    try {
-      // 必须先判 tt 再判 wx，避免抖音宿主注入 wx 兼容对象走错分支
-      const platform: any =
-        typeof tt !== 'undefined' ? tt :
-        typeof wx !== 'undefined' ? wx : null;
-
-      if (platform?.createImage) {
-        const img = platform.createImage();
-        img.onload = () => {
-          try {
-            _sheetTexture = PIXI.BaseTexture.from(img as any);
-            _createFrames();
-            _loaded = true;
-          } catch (e) {
-            console.warn('[iconLoader] texture creation failed', e);
-          }
-          resolve();
-        };
-        img.onerror = () => {
-          console.warn('[iconLoader] image load failed');
-          resolve();
-        };
-        img.src = 'subpkg_assets/images/prop_icons.png';
-      } else {
-        try {
-          _sheetTexture = PIXI.BaseTexture.from('subpkg_assets/images/prop_icons.png');
-          if (_sheetTexture.valid && _sheetTexture.width > 0) {
-            _createFrames();
-            _loaded = true;
-            resolve();
-          } else {
-            _sheetTexture.once('loaded', () => {
-              try {
-                _createFrames();
-                _loaded = true;
-              } catch (e) {
-                console.warn('[iconLoader] deferred frame creation failed', e);
-              }
-              resolve();
-            });
-            _sheetTexture.once('error', () => {
-              console.warn('[iconLoader] browser texture load failed');
-              resolve();
-            });
-          }
-        } catch (e) {
-          console.warn('[iconLoader] fallback load failed', e);
-          resolve();
-        }
-      }
-    } catch (e) {
-      console.warn('[iconLoader] load error', e);
-      resolve();
-    }
-  });
+function _sliceHorizontal(base: PIXI.BaseTexture, count: number): PIXI.Texture[] {
+  const sheetW = base.realWidth || base.width || 256 * count;
+  const sheetH = base.realHeight || base.height || 256;
+  const slotW = Math.floor(sheetW / count);
+  const slotH = Math.min(sheetH, slotW);
+  const offsetY = Math.floor((sheetH - slotH) / 2);
+  const out: PIXI.Texture[] = [];
+  for (let i = 0; i < count; i++) {
+    out.push(new PIXI.Texture(base, new PIXI.Rectangle(i * slotW, offsetY, slotW, slotH)));
+  }
+  return out;
 }
 
-function _createFrames(): void {
-  if (!_sheetTexture) return;
-  const sheetW = _sheetTexture.realWidth || _sheetTexture.width || FALLBACK_ICON_SIZE * PROP_SLOT_COUNT;
-  const sheetH = _sheetTexture.realHeight || _sheetTexture.height || FALLBACK_ICON_SIZE;
-  const slotW = Math.floor(sheetW / PROP_SLOT_COUNT);
-  const slotH = Math.min(sheetH, slotW);
+export async function loadPropIcons(): Promise<void> {
+  if (_loaded) return;
 
-  _iconTextures.clear();
-  for (const [propType, index] of Object.entries(PROP_ICON_INDEX)) {
-    const rect = new PIXI.Rectangle(
-      (index as number) * slotW,
-      Math.floor((sheetH - slotH) / 2),
-      slotW,
-      slotH,
-    );
-    const texture = new PIXI.Texture(_sheetTexture, rect);
-    _iconTextures.set(propType as PropType, texture);
+  const [propTex, uiTex] = await Promise.all([
+    loadImageTexture(PROP_SHEET_PATH).then((t) => t ?? loadImageTexture(PROP_FALLBACK_PATH)),
+    loadImageTexture(UI_ICON_SHEET_PATH),
+  ]);
+
+  if (propTex?.baseTexture && propTex.baseTexture.valid) {
+    const frames = _sliceHorizontal(propTex.baseTexture, 3);
+    _propTextures.clear();
+    for (const [propType, idx] of Object.entries(PROP_ICON_INDEX)) {
+      if (frames[idx]) _propTextures.set(propType as PropType, frames[idx]);
+    }
   }
+
+  if (uiTex?.baseTexture && uiTex.baseTexture.valid) {
+    const frames = _sliceHorizontal(uiTex.baseTexture, 8);
+    _uiIconTextures.clear();
+    for (const [name, idx] of Object.entries(UI_ICON_INDEX)) {
+      if (frames[idx]) _uiIconTextures.set(name as UiIconName, frames[idx]);
+    }
+  }
+
+  _loaded = true;
 }
 
 export function getPropIconTexture(type: PropType): PIXI.Texture | null {
-  return _iconTextures.get(type) ?? null;
+  return _propTextures.get(type) ?? null;
+}
+
+export function getUiIconTexture(name: UiIconName): PIXI.Texture | null {
+  return _uiIconTextures.get(name) ?? null;
 }
 
 export function isPropIconsLoaded(): boolean {

@@ -2,160 +2,198 @@ import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { EventBus } from '@/core/EventBus';
-import { addImageSprite } from '@/utils/imageTexture';
+import { loadImageTexture } from '@/utils/imageTexture';
+import { createCandyTextStyle, createCreamTextStyle, getHeavyFont } from '@/utils/fontLoader';
+import { createCreamModalPanel, createJellyButton } from '@/ui/NineSliceUi';
 
-const PANEL_W = 430;
-const PANEL_H = 560;
+const PANEL_W = 500;
+const PANEL_H = 580;
 
 export class LevelCompleteOverlay extends PIXI.Container {
   private _panel: PIXI.Container;
   private _scoreText: PIXI.Text;
-  private _nextText: PIXI.Text;
-  private _starNodes: PIXI.Container[] = [];
-  private _starSprites: Array<PIXI.Sprite | null> = [];
+  private _starHolders: PIXI.Container[] = [];
+  private _btnLayer: PIXI.Container;
+  private _goldStarTex: PIXI.Texture | null = null;
+  private _emptyStarTex: PIXI.Texture | null = null;
   private _shownStars = 0;
 
   constructor() {
     super();
     this.visible = false;
+    this.eventMode = 'static';
 
     const backdrop = new PIXI.Graphics();
-    backdrop.beginFill(0x000000, 0.5);
+    backdrop.beginFill(0x0E1F2A, 0.62);
     backdrop.drawRect(0, 0, Game.logicWidth, Game.logicHeight);
     backdrop.endFill();
     backdrop.eventMode = 'static';
     this.addChild(backdrop);
 
     this._panel = new PIXI.Container();
+    this._panel.eventMode = 'static';
+    this._panel.on('pointerdown', (e) => e.stopPropagation());
     this.addChild(this._panel);
 
-    const imageLayer = new PIXI.Container();
-    this._panel.addChild(imageLayer);
-    addImageSprite(imageLayer, 'subpkg_level/images/level_complete_panel.png', (sprite) => {
-      sprite.anchor.set(0.5, 0.5);
-      sprite.width = PANEL_W;
-      sprite.height = PANEL_H;
+    const shell = createCreamModalPanel({
+      width: PANEL_W,
+      height: PANEL_H,
+      title: '通关成功',
+      ribbonVariant: 'gold',
     });
+    this._panel.addChild(shell);
 
-    const title = new PIXI.Text('通关成功', new PIXI.TextStyle({
-      fontSize: 40,
-      fill: 0xFFFFFF,
-      stroke: 0x0B3A88,
-      strokeThickness: 5,
-      fontWeight: 'bold',
-      fontFamily: 'Arial',
-      dropShadow: true,
-      dropShadowColor: 0x000000,
-      dropShadowBlur: 3,
-      dropShadowDistance: 2,
-      dropShadowAlpha: 0.35,
-    }));
-    title.anchor.set(0.5, 0.5);
-    title.y = -224;
-    this._panel.addChild(title);
+    // Warm inset stage card for stars & score
+    const stageCard = new PIXI.Graphics();
+    stageCard.lineStyle(2.5, 0xE7D5B7, 0.9);
+    stageCard.beginFill(0xF6EAD3, 0.94);
+    stageCard.drawRoundedRect(-206, -214, 412, 232, 26);
+    stageCard.endFill();
+    this._panel.addChild(stageCard);
 
     for (let i = 0; i < 3; i++) {
       const starNode = new PIXI.Container();
-      starNode.x = (i - 1) * 76;
-      starNode.y = -95;
+      starNode.x = (i - 1) * 102;
+      starNode.y = i === 1 ? -156 : -140;
       this._panel.addChild(starNode);
-      this._starNodes.push(starNode);
-      this._starSprites.push(null);
-
-      addImageSprite(starNode, 'subpkg_level/images/level_select_star.png', (sprite) => {
-        sprite.anchor.set(0.5, 0.5);
-        sprite.width = 72;
-        sprite.height = 72;
-        sprite.tint = i < this._shownStars ? 0xFFFFFF : 0x7B8AAE;
-        this._starSprites[i] = sprite;
-      });
+      this._starHolders.push(starNode);
     }
 
-    this._scoreText = new PIXI.Text('0分', new PIXI.TextStyle({
-      fontSize: 50,
-      fill: 0xFFE082,
-      stroke: 0x8A3A00,
-      strokeThickness: 5,
-      fontWeight: 'bold',
-      fontFamily: 'Arial',
-      dropShadow: true,
-      dropShadowColor: 0x000000,
-      dropShadowBlur: 3,
-      dropShadowDistance: 2,
-      dropShadowAlpha: 0.3,
+    const scoreCaption = new PIXI.Text('本关得分', createCreamTextStyle({
+      fontSize: 22,
+      fill: 0x8A633C,
+    }));
+    scoreCaption.anchor.set(0.5, 0.5);
+    scoreCaption.y = -76;
+    this._panel.addChild(scoreCaption);
+
+    this._scoreText = new PIXI.Text('0 分', createCandyTextStyle({
+      fontSize: 56,
+      fill: 0xFFCB2F,
+      stroke: 0x7A3D04,
+      strokeThickness: 7,
+      shadowDistance: 3,
     }));
     this._scoreText.anchor.set(0.5, 0.5);
-    this._scoreText.y = -18;
+    this._scoreText.y = -24;
     this._panel.addChild(this._scoreText);
 
-    this._nextText = this._createButtonHitArea('下一关', 92, () => { this.hide(); EventBus.emit('level:next'); });
-    this._createButtonHitArea('重玩', 158, () => { this.hide(); EventBus.emit('level:retry'); });
-    this._createButtonHitArea('返回', 224, () => { this.hide(); EventBus.emit('level:back'); });
+    this._btnLayer = new PIXI.Container();
+    this._panel.addChild(this._btnLayer);
+
+    void Promise.all([
+      loadImageTexture('subpkg_assets/images/ui/star_3d_gold.png'),
+      loadImageTexture('subpkg_assets/images/ui/star_3d_empty.png'),
+    ]).then(([gold, empty]) => {
+      this._goldStarTex = gold;
+      this._emptyStarTex = empty;
+      if (this.visible) this._renderStars(this._shownStars, false);
+    });
   }
 
-  private _createButtonHitArea(label: string, yOff: number, onClick: () => void): PIXI.Text {
-    const btn = new PIXI.Container();
-    btn.y = yOff;
-    btn.eventMode = 'static';
-    btn.cursor = 'pointer';
+  private _renderStars(stars: number, animate: boolean): void {
+    for (let i = 0; i < 3; i++) {
+      const holder = this._starHolders[i];
+      holder.removeChildren();
+      const earned = i < stars;
+      const size = i === 1 ? 104 : 84;
+      const tex = earned ? this._goldStarTex : this._emptyStarTex;
+      if (tex) {
+        const sp = new PIXI.Sprite(tex);
+        sp.anchor.set(0.5, 0.5);
+        sp.width = size;
+        sp.height = size;
+        holder.addChild(sp);
+      } else {
+        const fb = new PIXI.Text('★', new PIXI.TextStyle({
+          fontFamily: getHeavyFont(),
+          fontSize: i === 1 ? 66 : 54,
+          fill: earned ? 0xFBBF24 : 0xD4C5AA,
+        }));
+        fb.anchor.set(0.5, 0.5);
+        holder.addChild(fb);
+      }
 
-    const hit = new PIXI.Graphics();
-    hit.beginFill(0xFFFFFF, 0.001);
-    hit.drawRoundedRect(-132, -24, 264, 48, 24);
-    hit.endFill();
-    btn.addChild(hit);
+      if (animate && earned) {
+        holder.scale.set(0.25);
+        TweenManager.to({
+          target: holder.scale,
+          props: { x: 1, y: 1 },
+          duration: 0.34,
+          delay: 0.28 + i * 0.16,
+          ease: Ease.easeOutBack,
+        });
+      } else {
+        holder.scale.set(1);
+      }
+    }
+  }
 
-    const text = new PIXI.Text(label, new PIXI.TextStyle({
-      fontSize: 25,
-      fill: 0xFFFFFF,
-      stroke: 0x174078,
-      strokeThickness: 4,
-      fontWeight: 'bold',
-      fontFamily: 'Arial',
-    }));
-    text.anchor.set(0.5, 0.5);
-    btn.addChild(text);
+  private _rebuildButtons(isLastLevel: boolean): void {
+    this._btnLayer.removeChildren();
 
-    btn.on('pointerdown', onClick);
-    this._panel.addChild(btn);
-    return text;
+    const nextBtn = createJellyButton({
+      label: isLastLevel ? '通关完成' : '下一关',
+      variant: 'green',
+      width: 348,
+      height: 78,
+      fontSize: 30,
+      onTap: () => {
+        this.hide();
+        EventBus.emit('level:next');
+      },
+    });
+    nextBtn.y = 90;
+    this._btnLayer.addChild(nextBtn);
+
+    const retryBtn = createJellyButton({
+      label: '重玩本关',
+      variant: 'blue',
+      width: 164,
+      height: 68,
+      fontSize: 24,
+      onTap: () => {
+        this.hide();
+        EventBus.emit('level:retry');
+      },
+    });
+    retryBtn.x = -92;
+    retryBtn.y = 190;
+    this._btnLayer.addChild(retryBtn);
+
+    const backBtn = createJellyButton({
+      label: '返回选关',
+      variant: 'gold',
+      width: 164,
+      height: 68,
+      fontSize: 24,
+      onTap: () => {
+        this.hide();
+        EventBus.emit('level:back');
+      },
+    });
+    backBtn.x = 92;
+    backBtn.y = 190;
+    this._btnLayer.addChild(backBtn);
   }
 
   show(score: number, stars: number, isLastLevel: boolean): void {
-    this._scoreText.text = `${score}分`;
-    this._nextText.text = isLastLevel ? '完成' : '下一关';
+    this._scoreText.text = `${score} 分`;
     this._shownStars = stars;
-
-    for (let i = 0; i < 3; i++) {
-      const earned = i < stars;
-      this._starNodes[i].alpha = earned ? 1 : 0.45;
-      this._starNodes[i].scale.set(earned ? 0.35 : 0.9);
-      if (this._starSprites[i]) {
-        this._starSprites[i]!.tint = earned ? 0xFFFFFF : 0x7B8AAE;
-      }
-    }
+    this._renderStars(stars, true);
+    this._rebuildButtons(isLastLevel);
 
     this._panel.x = Game.logicWidth / 2;
     this._panel.y = Game.logicHeight / 2;
-    this._panel.scale.set(0.5);
+    this._panel.scale.set(0.55);
     this._panel.alpha = 0;
     this.visible = true;
 
-    TweenManager.to({ target: this._panel.scale, props: { x: 1, y: 1 }, duration: 0.35, ease: Ease.easeOutBack });
-    TweenManager.to({ target: this._panel, props: { alpha: 1 }, duration: 0.25 });
-
-    for (let i = 0; i < 3; i++) {
-      if (i < stars) {
-        TweenManager.to({
-          target: this._starNodes[i].scale,
-          props: { x: 1, y: 1 },
-          duration: 0.3,
-          delay: 0.4 + i * 0.2,
-          ease: Ease.easeOutBack,
-        });
-      }
-    }
+    TweenManager.to({ target: this._panel.scale, props: { x: 1, y: 1 }, duration: 0.32, ease: Ease.easeOutBack });
+    TweenManager.to({ target: this._panel, props: { alpha: 1 }, duration: 0.22 });
   }
 
-  hide(): void { this.visible = false; }
+  hide(): void {
+    this.visible = false;
+  }
 }

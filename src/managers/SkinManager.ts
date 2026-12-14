@@ -7,8 +7,6 @@ import { RankManager } from './RankManager';
 import {
   BACKGROUND_SKINS,
   DEFAULT_BACKGROUND_SKIN_ID,
-  DEFAULT_CLASSIC_BACKGROUND,
-  DEFAULT_LEVEL_BACKGROUND,
   DEFAULT_ORB_SKIN_ID,
   ORB_SKINS,
   type BackgroundSkinDef,
@@ -17,14 +15,22 @@ import {
   type UnlockCondition,
   getSkinById,
 } from '@/config/SkinConfig';
+import {
+  PIECE_PACKS,
+  THEME_PACKS,
+  getThemePackById,
+  type PiecePackDef,
+  type PieceSfxStyle,
+  type ThemePackDef,
+} from '@/config/ThemeConfig';
 
 interface SkinState {
   selectedOrbSkinId: string;
   selectedBackgroundSkinId: string;
   adUnlockedIds: string[];
+  visualV2Migrated?: boolean;
 }
 
-/** GM 一键解锁标记，仅本地保存，不参与云同步。 */
 const GM_SKIN_UNLOCK_KEY = 'caizhu_gm_skin_unlock';
 
 class SkinManagerClass {
@@ -32,6 +38,7 @@ class SkinManagerClass {
     selectedOrbSkinId: DEFAULT_ORB_SKIN_ID,
     selectedBackgroundSkinId: DEFAULT_BACKGROUND_SKIN_ID,
     adUnlockedIds: [],
+    visualV2Migrated: true,
   };
 
   private _gmAllUnlocked = false;
@@ -78,11 +85,31 @@ class SkinManagerClass {
       ?? BACKGROUND_SKINS[0];
   }
 
-  getGameplayBackground(mode: 'classic' | 'level'): string {
-    if (this._state.selectedBackgroundSkinId === DEFAULT_BACKGROUND_SKIN_ID) {
-      return mode === 'classic' ? DEFAULT_CLASSIC_BACKGROUND : DEFAULT_LEVEL_BACKGROUND;
-    }
-    return this.getSelectedBackgroundSkin().imagePath;
+  getSelectedTheme(): ThemePackDef {
+    const bgSkin = this.getSelectedBackgroundSkin();
+    return bgSkin.themePack ?? getThemePackById(this._state.selectedBackgroundSkinId) ?? THEME_PACKS[0];
+  }
+
+  getSelectedPiecePack(): PiecePackDef {
+    const orbSkin = this.getSelectedOrbSkin();
+    return orbSkin.piecePack ?? PIECE_PACKS[0];
+  }
+
+  getActiveSfxStyle(): PieceSfxStyle {
+    return this.getSelectedPiecePack().sfxStyle;
+  }
+
+  getActiveShardColor(colorIndex: number): number {
+    const palette = this.getSelectedPiecePack().shardColors;
+    return palette[colorIndex % palette.length] ?? 0xFFD029;
+  }
+
+  getHomeBackground(): string {
+    return this.getSelectedTheme().homeBg;
+  }
+
+  getGameplayBackground(_mode: 'classic' | 'level'): string {
+    return this.getSelectedTheme().gameBg;
   }
 
   isSelected(skin: SkinDef): boolean {
@@ -108,7 +135,6 @@ class SkinManagerClass {
     }
   }
 
-  /** GM：开启/关闭全部皮肤解锁（仅供模拟器使用，仅本地保存，不参与云同步）。 */
   gmSetAllUnlocked(enabled: boolean): void {
     this._gmAllUnlocked = !!enabled;
     if (this._gmAllUnlocked) {
@@ -175,6 +201,17 @@ class SkinManagerClass {
   }
 
   private _repairSelection(): void {
+    // One-time clean migration from legacy V1 defaults ('glass' / 'default-bg') -> new 3D flagship ('blindbox' / 'toyshop')
+    if (!this._state.visualV2Migrated) {
+      if (this._state.selectedOrbSkinId === 'glass' || !getSkinById(this._state.selectedOrbSkinId)) {
+        this._state.selectedOrbSkinId = DEFAULT_ORB_SKIN_ID;
+      }
+      if (this._state.selectedBackgroundSkinId === 'default-bg' || !getSkinById(this._state.selectedBackgroundSkinId)) {
+        this._state.selectedBackgroundSkinId = DEFAULT_BACKGROUND_SKIN_ID;
+      }
+      this._state.visualV2Migrated = true;
+    }
+
     const orbSkin = getSkinById(this._state.selectedOrbSkinId);
     if (!orbSkin || orbSkin.category !== 'orb' || !this.isUnlocked(orbSkin)) {
       this._state.selectedOrbSkinId = DEFAULT_ORB_SKIN_ID;
@@ -195,12 +232,14 @@ class SkinManagerClass {
         selectedOrbSkinId: parsed.selectedOrbSkinId || DEFAULT_ORB_SKIN_ID,
         selectedBackgroundSkinId: parsed.selectedBackgroundSkinId || DEFAULT_BACKGROUND_SKIN_ID,
         adUnlockedIds: Array.isArray(parsed.adUnlockedIds) ? parsed.adUnlockedIds : [],
+        visualV2Migrated: !!parsed.visualV2Migrated,
       };
     } catch {
       this._state = {
         selectedOrbSkinId: DEFAULT_ORB_SKIN_ID,
         selectedBackgroundSkinId: DEFAULT_BACKGROUND_SKIN_ID,
         adUnlockedIds: [],
+        visualV2Migrated: true,
       };
     }
   }

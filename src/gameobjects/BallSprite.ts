@@ -2,8 +2,11 @@ import * as PIXI from 'pixi.js';
 import { BALL_PALETTE } from '@/config/GameConfig';
 import { getPieceColor, type Piece } from '@/config/PieceConfig';
 import { TweenManager, Ease } from '@/core/TweenManager';
-import { getOrbTexture } from '@/utils/orbLoader';
-import { addImageSprite } from '@/utils/imageTexture';
+import { getOrbFrameTexture, type OrbPose } from '@/utils/orbLoader';
+import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
+import { getHeavyFont } from '@/utils/fontLoader';
+
+const SHADOW_PATH = 'subpkg_assets/images/pieces/contact_shadow.png';
 
 const RAINBOW: [number, number, number][] = [
   [0xDC3545, 0xFF6B7A, 0x8B0000],
@@ -14,17 +17,20 @@ const RAINBOW: [number, number, number][] = [
 ];
 
 export class BallSprite extends PIXI.Container {
-  /** Set to false to use programmatic Graphics drawing instead of orb textures */
   static useTextures = true;
 
-  private _gfx: PIXI.Graphics;
+  private _shadowLayer: PIXI.Container;
+  private _shadowSprite: PIXI.Sprite | null = null;
+  private _shadowFallback: PIXI.Graphics;
   private _selectRing: PIXI.Graphics;
+  private _inner: PIXI.Container;
+  private _gfx: PIXI.Graphics;
   private _sprite: PIXI.Sprite | null = null;
   private _piece: Piece;
   private _radius: number;
   private _selected = false;
   private _bounceTween: any = null;
-  private _inner: PIXI.Container;
+  private _pose: OrbPose = 'front';
   private _drawVersion = 0;
 
   constructor(piece: Piece, radius: number) {
@@ -32,10 +38,19 @@ export class BallSprite extends PIXI.Container {
     this._piece = piece;
     this._radius = radius;
 
+    // Layer 1: Independent grounded Contact AO shadow (shrinks & softens when piece lifts!)
+    this._shadowLayer = new PIXI.Container();
+    this.addChild(this._shadowLayer);
+    this._shadowFallback = new PIXI.Graphics();
+    this._shadowLayer.addChild(this._shadowFallback);
+    this._initContactShadow();
+
+    // Layer 2: Luminous selection halo under piece
     this._selectRing = new PIXI.Graphics();
     this._selectRing.visible = false;
     this.addChild(this._selectRing);
 
+    // Layer 3: Elevated 3D-baked piece body (hops/squashes independently of grounded shadow)
     this._inner = new PIXI.Container();
     this.addChild(this._inner);
 
@@ -53,59 +68,124 @@ export class BallSprite extends PIXI.Container {
     this._draw();
   }
 
+  /** Switch real Blender-baked 3D tilt frame while hopping or wobbling */
+  setTiltPose(pose: OrbPose): void {
+    if (this._pose === pose) return;
+    this._pose = pose;
+    if (!this._sprite) return;
+    const color = getPieceColor(this._piece);
+    if (color === null) return;
+    const tex = getOrbFrameTexture(color, pose);
+    if (tex) this._sprite.texture = tex;
+  }
+
+  /** Adjust vertical hop elevation with synchronized 3D ground shadow response */
+  setLiftHeight(liftPx: number): void {
+    const clamped = Math.max(0, liftPx);
+    this._inner.y = -clamped;
+    const t = Math.min(1, clamped / 24);
+    this._shadowLayer.scale.set(1 - t * 0.28, 1 - t * 0.28);
+    this._shadowLayer.alpha = 1 - t * 0.48;
+  }
+
+  /** Tactile 3D squash & stretch landing feedback */
+  animateLandSquash(): void {
+    this.setTiltPose('front');
+    this.setLiftHeight(0);
+    this._inner.scale.set(1.16, 0.84);
+    TweenManager.to({
+      target: this._inner.scale,
+      props: { x: 1, y: 1 },
+      duration: 0.22,
+      ease: Ease.easeOutBack,
+    });
+  }
+
+  private _initContactShadow(): void {
+    const r = this._radius;
+    this._shadowFallback.clear();
+    this._shadowFallback.beginFill(0x162A36, 0.30);
+    this._shadowFallback.drawEllipse(0, r * 0.66, r * 0.76, r * 0.28);
+    this._shadowFallback.endFill();
+
+    loadImageTexture(SHADOW_PATH).then((tex) => {
+      if (!tex || this.destroyed) return;
+      const sp = new PIXI.Sprite(tex);
+      sp.anchor.set(0.5, 0.5);
+      sp.width = r * 2.15;
+      sp.height = r * 2.15;
+      sp.y = r * 0.14;
+      this._shadowLayer.addChild(sp);
+      this._shadowSprite = sp;
+      this._shadowFallback.visible = false;
+    });
+  }
+
   private _draw(): void {
     const drawVersion = ++this._drawVersion;
     this._inner.removeChildren();
     this._inner.addChild(this._gfx);
     this._gfx.clear();
-
     this._sprite = null;
+    this._pose = 'front';
 
     if (this._piece.kind === 'wild') {
       this._drawWildBall(this._gfx);
-      this._drawImageSprite('subpkg_assets/images/special_wild.png', drawVersion);
+      this._drawImageSprite('subpkg_assets/images/pieces/special_wild.png', drawVersion, 2.08);
     } else if (this._piece.kind === 'block') {
       this._drawBlock(this._gfx);
-      this._drawImageSprite('subpkg_assets/images/special_block.png', drawVersion);
+      this._drawImageSprite('subpkg_assets/images/pieces/special_block.png', drawVersion, 2.08);
     } else {
       const color = getPieceColor(this._piece);
       if (color === null) return;
-      const tex = BallSprite.useTextures ? getOrbTexture(color) : null;
+      const tex = BallSprite.useTextures ? getOrbFrameTexture(color, 'front') : null;
       if (tex) {
         this._drawOrbSprite(tex);
       } else {
         this._drawGlassBall(this._gfx);
       }
       if (this._piece.kind === 'frozen') {
-        this._drawFrozenOverlay(this._gfx);
-        this._drawImageSprite('subpkg_assets/images/special_frozen_overlay.png', drawVersion);
+        this._drawImageSprite('subpkg_assets/images/pieces/special_frozen_overlay.png', drawVersion, 2.14);
       } else if (this._piece.kind === 'chain') {
-        this._drawChainOverlay(this._gfx, this._piece.layers);
-        this._drawImageSprite('subpkg_assets/images/special_chain_overlay.png', drawVersion);
+        this._drawImageSprite('subpkg_assets/images/pieces/special_chain_overlay.png', drawVersion, 2.14);
+        if (this._piece.layers > 1) {
+          this._drawChainLayerBadge();
+        }
       } else if (this._piece.kind === 'bomb') {
         this._drawBombBadgeSprite(drawVersion);
       }
     }
+    this._redrawSelectRing();
   }
 
-  /** Use the orb image texture with subtle ground contact shadow for crisp board separation */
   private _drawOrbSprite(tex: PIXI.Texture): void {
     const r = this._radius;
-
-    // Grounding contact shadow so light-colored orbs (yellow/cyan) pop cleanly on bright tiles
-    this._gfx.beginFill(0x162447, 0.24);
-    this._gfx.drawEllipse(0, r * 0.68, r * 0.74, r * 0.28);
-    this._gfx.endFill();
-
     const sprite = new PIXI.Sprite(tex);
-    const displaySize = r * 2;
+    const displaySize = r * 2.12;
     sprite.width = displaySize;
     sprite.height = displaySize;
     sprite.anchor.set(0.5, 0.5);
     this._inner.addChild(sprite);
     this._sprite = sprite;
+  }
 
-    this._redrawSelectRing();
+  private _drawChainLayerBadge(): void {
+    const r = this._radius;
+    const badge = new PIXI.Graphics();
+    badge.lineStyle(2, 0xFFF7E4, 0.95);
+    badge.beginFill(0xD97706, 0.96);
+    badge.drawCircle(r * 0.62, -r * 0.58, r * 0.30);
+    badge.endFill();
+    this._inner.addChild(badge);
+    const t = new PIXI.Text('2', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: Math.max(12, Math.round(r * 0.42)),
+      fontWeight: 'bold',
+      fill: 0xFFFFFF,
+    }));
+    t.anchor.set(0.5, 0.5);
+    t.position.set(r * 0.62, -r * 0.58);
+    this._inner.addChild(t);
   }
 
   private _redrawSelectRing(): void {
@@ -114,17 +194,17 @@ export class BallSprite extends PIXI.Container {
     const palette = color === null ? null : BALL_PALETTE[color];
     const ringColor = palette ? palette[0] : 0xFDE047;
     this._selectRing.clear();
-    this._selectRing.beginFill(ringColor, 0.18);
-    this._selectRing.drawCircle(0, 0, r * 1.12);
+    this._selectRing.beginFill(ringColor, 0.22);
+    this._selectRing.drawCircle(0, 0, r * 1.16);
     this._selectRing.endFill();
-    this._selectRing.lineStyle(3.5, 0xFFFFFF, 0.92);
-    this._selectRing.drawCircle(0, 0, r * 1.05);
-    this._selectRing.lineStyle(2, ringColor, 0.95);
-    this._selectRing.drawCircle(0, 0, r * 1.13);
+    this._selectRing.lineStyle(4, 0xFFFFFF, 0.96);
+    this._selectRing.drawCircle(0, 0, r * 1.08);
+    this._selectRing.lineStyle(2.5, ringColor, 0.95);
+    this._selectRing.drawCircle(0, 0, r * 1.18);
     this._selectRing.lineStyle(0);
   }
 
-  private _drawImageSprite(path: string, drawVersion: number): void {
+  private _drawImageSprite(path: string, drawVersion: number, scaleMul = 2.12): void {
     const r = this._radius;
     addImageSprite(this._inner, path, (sprite) => {
       if (drawVersion !== this._drawVersion || this.destroyed) {
@@ -132,79 +212,52 @@ export class BallSprite extends PIXI.Container {
         sprite.renderable = false;
         return;
       }
-      sprite.width = r * 2.12;
-      sprite.height = r * 2.12;
+      sprite.width = r * scaleMul;
+      sprite.height = r * scaleMul;
       sprite.anchor.set(0.5, 0.5);
     });
   }
 
   private _drawBombBadgeSprite(drawVersion: number): void {
     const r = this._radius;
-    addImageSprite(this._inner, 'subpkg_assets/images/special_bomb.png', (sprite) => {
+    addImageSprite(this._inner, 'subpkg_assets/images/pieces/special_bomb.png', (sprite) => {
       if (drawVersion !== this._drawVersion || this.destroyed) {
         sprite.visible = false;
         sprite.renderable = false;
         return;
       }
-      sprite.width = r * 1.22;
-      sprite.height = r * 1.22;
+      sprite.width = r * 1.24;
+      sprite.height = r * 1.24;
       sprite.anchor.set(0.5, 0.5);
-      sprite.position.set(r * 0.4, r * 0.38);
+      sprite.position.set(r * 0.42, r * 0.36);
     });
   }
 
-  /** Fallback: glass marble rendering with multi-layer shading */
   private _drawGlassBall(g: PIXI.Graphics): void {
     const r = this._radius;
     const color = getPieceColor(this._piece);
     const palette = color === null ? null : BALL_PALETTE[color];
     if (!palette) return;
     const [main, hi, shadow] = palette;
-
-    g.beginFill(0x000000, 0.2);
-    g.drawEllipse(1.5, r * 0.2, r * 0.85, r * 0.35);
-    g.endFill();
-
     g.beginFill(shadow, 0.6);
     g.drawCircle(0, 0, r);
     g.endFill();
-
     g.beginFill(main);
     g.drawCircle(0, -r * 0.05, r * 0.92);
     g.endFill();
-
     g.beginFill(hi, 0.45);
     g.drawEllipse(0, -r * 0.25, r * 0.75, r * 0.55);
     g.endFill();
-
-    g.beginFill(0xFFFFFF, 0.65);
-    g.drawEllipse(-r * 0.2, -r * 0.3, r * 0.32, r * 0.2);
-    g.endFill();
-
-    g.beginFill(0xFFFFFF, 0.85);
-    g.drawEllipse(-r * 0.22, -r * 0.35, r * 0.12, r * 0.08);
-    g.endFill();
-
-    g.beginFill(0xFFFFFF, 0.12);
-    g.drawEllipse(r * 0.1, r * 0.35, r * 0.4, r * 0.15);
-    g.endFill();
-
-    g.beginFill(shadow, 0.15);
-    g.drawCircle(0, r * 0.08, r * 0.5);
+    g.beginFill(0xFFFFFF, 0.75);
+    g.drawEllipse(-r * 0.22, -r * 0.32, r * 0.28, r * 0.16);
     g.endFill();
   }
 
   private _drawWildBall(g: PIXI.Graphics): void {
     const r = this._radius;
-
-    g.beginFill(0x000000, 0.2);
-    g.drawEllipse(1.5, r * 0.2, r * 0.85, r * 0.35);
-    g.endFill();
-
     g.beginFill(0xEEEEEE);
     g.drawCircle(0, 0, r);
     g.endFill();
-
     const segCount = RAINBOW.length;
     const angleStep = (Math.PI * 2) / segCount;
     for (let i = 0; i < segCount; i++) {
@@ -214,107 +267,16 @@ export class BallSprite extends PIXI.Container {
       g.lineTo(0, 0);
       g.endFill();
     }
-
-    g.beginFill(0xFFFFFF, 0.5);
-    g.drawCircle(0, 0, r * 0.45);
-    g.endFill();
-
-    g.beginFill(0xFFFFFF, 0.7);
-    g.drawEllipse(-r * 0.2, -r * 0.3, r * 0.3, r * 0.18);
-    g.endFill();
-
-    g.beginFill(0xFFFFFF, 0.9);
-    g.drawEllipse(-r * 0.22, -r * 0.35, r * 0.1, r * 0.06);
-    g.endFill();
-
-    g.beginFill(0xFFFFFF, 0.95);
-    g.drawCircle(0, 0, r * 0.12);
-    g.endFill();
-  }
-
-  private _drawBombBall(g: PIXI.Graphics): void {
-    const r = this._radius;
-
-    g.beginFill(0x000000, 0.2);
-    g.drawEllipse(1.5, r * 0.2, r * 0.85, r * 0.35);
-    g.endFill();
-
-    g.beginFill(0x1A1A2E);
-    g.drawCircle(0, 0, r);
-    g.endFill();
-
-    g.beginFill(0xC0392B, 0.35);
-    g.drawCircle(0, r * 0.05, r * 0.8);
-    g.endFill();
-
-    g.beginFill(0xE67E22, 0.5);
-    g.drawCircle(0, 0, r * 0.5);
-    g.endFill();
-
-    g.beginFill(0xF39C12, 0.8);
-    g.drawCircle(0, 0, r * 0.22);
-    g.endFill();
-
-    g.beginFill(0xFFFFFF, 0.35);
-    g.drawEllipse(-r * 0.2, -r * 0.3, r * 0.28, r * 0.16);
-    g.endFill();
-
-    g.lineStyle(2.5, 0x95A5A6);
-    g.moveTo(r * 0.35, -r * 0.4);
-    g.bezierCurveTo(r * 0.5, -r * 0.6, r * 0.6, -r * 0.55, r * 0.7, -r * 0.7);
-    g.lineStyle(0);
-
-    g.beginFill(0xFFD700, 0.9);
-    g.drawCircle(r * 0.7, -r * 0.7, 3);
-    g.endFill();
     g.beginFill(0xFFFFFF, 0.6);
-    g.drawCircle(r * 0.7, -r * 0.72, 1.5);
+    g.drawCircle(0, 0, r * 0.4);
     g.endFill();
-  }
-
-  private _drawFrozenOverlay(g: PIXI.Graphics): void {
-    const r = this._radius;
-    g.beginFill(0xCFFAFE, 0.42);
-    g.drawCircle(0, 0, r * 1.04);
-    g.endFill();
-    g.lineStyle(3, 0xE0F7FF, 0.9);
-    g.drawCircle(0, 0, r * 0.96);
-    g.lineStyle(2, 0x73D7FF, 0.75);
-    g.moveTo(-r * 0.55, -r * 0.2);
-    g.lineTo(r * 0.45, -r * 0.62);
-    g.moveTo(-r * 0.35, r * 0.42);
-    g.lineTo(r * 0.55, r * 0.12);
-    g.lineStyle(0);
-  }
-
-  private _drawChainOverlay(g: PIXI.Graphics, layers: 1 | 2): void {
-    const r = this._radius;
-    g.lineStyle(5, 0xFFE082, 0.95);
-    g.moveTo(-r * 0.78, -r * 0.28);
-    g.lineTo(r * 0.78, r * 0.28);
-    if (layers > 1) {
-      g.moveTo(r * 0.78, -r * 0.28);
-      g.lineTo(-r * 0.78, r * 0.28);
-    }
-    g.lineStyle(2, 0x8A4B00, 0.95);
-    g.drawCircle(0, 0, r * 0.34);
-    g.lineStyle(0);
   }
 
   private _drawBlock(g: PIXI.Graphics): void {
     const r = this._radius;
-    g.beginFill(0x000000, 0.22);
-    g.drawEllipse(1.5, r * 0.22, r * 0.82, r * 0.34);
+    g.beginFill(0xB47B44);
+    g.drawRoundedRect(-r * 0.86, -r * 0.80, r * 1.72, r * 1.60, r * 0.22);
     g.endFill();
-    g.beginFill(0x7B8798);
-    g.drawRoundedRect(-r * 0.86, -r * 0.74, r * 1.72, r * 1.48, r * 0.22);
-    g.endFill();
-    g.beginFill(0xB6C2D2, 0.72);
-    g.drawRoundedRect(-r * 0.72, -r * 0.63, r * 1.44, r * 0.58, r * 0.18);
-    g.endFill();
-    g.lineStyle(3, 0x506070, 0.9);
-    g.drawRoundedRect(-r * 0.86, -r * 0.74, r * 1.72, r * 1.48, r * 0.22);
-    g.lineStyle(0);
   }
 
   setSelected(selected: boolean): void {
@@ -332,59 +294,73 @@ export class BallSprite extends PIXI.Container {
       this._startBounce();
     } else {
       this._selectRing.visible = false;
-      this._inner.y = 0;
+      this.setLiftHeight(0);
+      this.setTiltPose('front');
+      this._inner.scale.set(1, 1);
     }
   }
 
   private _startBounce(): void {
-    const bounce = () => {
-      if (!this._selected) return;
+    let toggle = false;
+    const step = () => {
+      if (!this._selected || this.destroyed) return;
+      toggle = !toggle;
+      this.setTiltPose(toggle ? 'tilt_l' : 'tilt_r');
+      const state = { lift: 0 };
       this._bounceTween = TweenManager.to({
-        target: this._inner,
-        props: { y: -6 },
-        duration: 0.3,
+        target: state,
+        props: { lift: 10 },
+        duration: 0.26,
         ease: Ease.easeOutQuad,
+        onUpdate: () => this.setLiftHeight(state.lift),
         onComplete: () => {
-          if (!this._selected) return;
+          if (!this._selected || this.destroyed) return;
           this._bounceTween = TweenManager.to({
-            target: this._inner,
-            props: { y: 0 },
-            duration: 0.3,
+            target: state,
+            props: { lift: 0 },
+            duration: 0.26,
             ease: Ease.easeInQuad,
-            onComplete: bounce,
+            onUpdate: () => this.setLiftHeight(state.lift),
+            onComplete: step,
           });
         },
       });
     };
-    bounce();
+    step();
   }
 
   animateAppear(): void {
-    this.scale.set(0, 0);
-    this.alpha = 0;
+    this._inner.scale.set(0.1, 0.1);
+    this._inner.alpha = 0;
+    this._shadowLayer.alpha = 0;
     TweenManager.to({
-      target: this.scale,
+      target: this._inner.scale,
       props: { x: 1, y: 1 },
-      duration: 0.25,
+      duration: 0.28,
       ease: Ease.easeOutBack,
     });
     TweenManager.to({
-      target: this,
+      target: this._inner,
       props: { alpha: 1 },
-      duration: 0.2,
+      duration: 0.20,
+    });
+    TweenManager.to({
+      target: this._shadowLayer,
+      props: { alpha: 1 },
+      duration: 0.24,
     });
   }
 
   animateEliminate(onComplete?: () => void): void {
     TweenManager.to({
-      target: this.scale,
-      props: { x: 1.12, y: 1.12 },
-      duration: 0.08,
+      target: this._inner.scale,
+      props: { x: 1.24, y: 1.24 },
+      duration: 0.09,
       ease: Ease.easeOutQuad,
       onComplete: () => {
         TweenManager.to({
-          target: this.scale,
-          props: { x: 0.08, y: 0.08 },
+          target: this._inner.scale,
+          props: { x: 0.06, y: 0.06 },
           duration: 0.18,
           ease: Ease.easeInQuad,
         });
@@ -394,7 +370,7 @@ export class BallSprite extends PIXI.Container {
       target: this,
       props: { alpha: 0 },
       duration: 0.18,
-      delay: 0.08,
+      delay: 0.09,
       ease: Ease.easeInQuad,
       onComplete,
     });
@@ -402,23 +378,16 @@ export class BallSprite extends PIXI.Container {
 
   animateExplode(onComplete?: () => void): void {
     TweenManager.to({
-      target: this.scale,
-      props: { x: 2.0, y: 2.0 },
-      duration: 0.2,
+      target: this._inner.scale,
+      props: { x: 1.85, y: 1.85 },
+      duration: 0.18,
       ease: Ease.easeOutQuad,
       onComplete: () => {
         TweenManager.to({
           target: this,
           props: { alpha: 0 },
-          duration: 0.15,
-          onComplete: () => {
-            TweenManager.to({
-              target: this.scale,
-              props: { x: 0, y: 0 },
-              duration: 0.1,
-              onComplete,
-            });
-          },
+          duration: 0.14,
+          onComplete,
         });
       },
     });

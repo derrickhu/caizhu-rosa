@@ -2,240 +2,171 @@ import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { EventBus } from '@/core/EventBus';
-import { AudioManager } from '@/core/AudioManager';
 import { shareClassicRecord } from '@/core/ShareService';
-import { addImageSprite } from '@/utils/imageTexture';
+import { loadImageTexture } from '@/utils/imageTexture';
+import { createCandyTextStyle, createCreamTextStyle } from '@/utils/fontLoader';
+import { createCreamModalPanel, createJellyButton } from '@/ui/NineSliceUi';
 
-/** Max display size — keep aspect ratio from texture (panels are ~square). */
-const PANEL_MAX_W = 500;
-const PANEL_MAX_H = 500;
-
-const SCORE_STYLE = new PIXI.TextStyle({
-  fontSize: 64,
-  fill: 0xFFE566,
-  stroke: 0xB45309,
-  strokeThickness: 7,
-  fontWeight: 'bold',
-  fontFamily: 'Arial',
-  dropShadow: true,
-  dropShadowColor: 0x000000,
-  dropShadowBlur: 4,
-  dropShadowDistance: 2,
-  dropShadowAlpha: 0.35,
-});
-
-const BEST_STYLE = new PIXI.TextStyle({
-  fontSize: 24,
-  fill: 0xBFDBFE,
-  fontFamily: 'Arial',
-  fontWeight: 'bold',
-  dropShadow: true,
-  dropShadowColor: 0x000000,
-  dropShadowBlur: 2,
-  dropShadowDistance: 1,
-  dropShadowAlpha: 0.3,
-});
-
-const RECORD_SCORE_STYLE = new PIXI.TextStyle({
-  fontSize: 72,
-  fill: 0xFFE566,
-  stroke: 0xB45309,
-  strokeThickness: 8,
-  fontWeight: 'bold',
-  fontFamily: 'Arial',
-  dropShadow: true,
-  dropShadowColor: 0x000000,
-  dropShadowBlur: 5,
-  dropShadowDistance: 2,
-  dropShadowAlpha: 0.4,
-});
-
-function fitPanelSprite(sprite: PIXI.Sprite): { w: number; h: number } {
-  const tex = sprite.texture;
-  const tw = tex?.orig?.width || tex?.width || 1;
-  const th = tex?.orig?.height || tex?.height || 1;
-  const aspect = tw / th;
-
-  let w = PANEL_MAX_W;
-  let h = w / aspect;
-  if (h > PANEL_MAX_H) {
-    h = PANEL_MAX_H;
-    w = h * aspect;
-  }
-
-  sprite.anchor.set(0.5, 0.5);
-  sprite.width = w;
-  sprite.height = h;
-  return { w, h };
-}
+const PANEL_W = 516;
+const PANEL_H = 540;
 
 export class GameOverOverlay extends PIXI.Container {
   private _panel: PIXI.Container;
-  private _normalArt: PIXI.Container;
-  private _recordArt: PIXI.Container;
-  private _normalTextLayer!: PIXI.Container;
-  private _recordTextLayer!: PIXI.Container;
-
-  private _normalScore!: PIXI.Text;
-  private _normalBest!: PIXI.Text;
-  private _recordScore!: PIXI.Text;
-
-  private _normalPanelH = PANEL_MAX_H;
-  private _recordPanelH = PANEL_MAX_H;
+  private _shellLayer: PIXI.Container;
+  private _badgeLayer: PIXI.Container;
+  private _btnLayer: PIXI.Container;
+  private _scoreText: PIXI.Text;
+  private _bestText: PIXI.Text;
   private _recordShareScore = 0;
-  private _normalHitLayer!: PIXI.Container;
-  private _recordHitLayer!: PIXI.Container;
+  private _starTex: PIXI.Texture | null = null;
 
   constructor() {
     super();
     this.visible = false;
+    this.eventMode = 'static';
 
     const backdrop = new PIXI.Graphics();
-    backdrop.beginFill(0x000000, 0.55);
+    backdrop.beginFill(0x0E1F2A, 0.62);
     backdrop.drawRect(0, 0, Game.logicWidth, Game.logicHeight);
     backdrop.endFill();
     backdrop.eventMode = 'static';
     this.addChild(backdrop);
 
     this._panel = new PIXI.Container();
+    this._panel.eventMode = 'static';
+    this._panel.on('pointerdown', (e) => e.stopPropagation());
     this.addChild(this._panel);
 
-    this._normalArt = new PIXI.Container();
-    this._recordArt = new PIXI.Container();
-    this._panel.addChild(this._normalArt);
-    this._panel.addChild(this._recordArt);
+    this._shellLayer = new PIXI.Container();
+    this._panel.addChild(this._shellLayer);
 
-    this._normalArt.sortableChildren = true;
-    this._recordArt.sortableChildren = true;
+    const card = new PIXI.Graphics();
+    card.lineStyle(2.5, 0xE7D5B7, 0.92);
+    card.beginFill(0xF6EAD3, 0.95);
+    card.drawRoundedRect(-208, -172, 416, 206, 26);
+    card.endFill();
+    this._panel.addChild(card);
 
-    const normalImageLayer = new PIXI.Container();
-    this._normalHitLayer = new PIXI.Container();
-    this._normalTextLayer = new PIXI.Container();
-    normalImageLayer.zIndex = 0;
-    this._normalHitLayer.zIndex = 5;
-    this._normalTextLayer.zIndex = 10;
-    this._normalArt.addChild(normalImageLayer, this._normalHitLayer, this._normalTextLayer);
+    this._badgeLayer = new PIXI.Container();
+    this._panel.addChild(this._badgeLayer);
 
-    const recordImageLayer = new PIXI.Container();
-    this._recordHitLayer = new PIXI.Container();
-    this._recordTextLayer = new PIXI.Container();
-    recordImageLayer.zIndex = 0;
-    this._recordHitLayer.zIndex = 5;
-    this._recordTextLayer.zIndex = 10;
-    this._recordArt.addChild(recordImageLayer, this._recordHitLayer, this._recordTextLayer);
+    const caption = new PIXI.Text('最终得分', createCreamTextStyle({
+      fontSize: 22,
+      fill: 0x8A633C,
+    }));
+    caption.anchor.set(0.5, 0.5);
+    caption.y = -132;
+    this._panel.addChild(caption);
 
-    addImageSprite(normalImageLayer, 'subpkg_assets/images/classic_gameover_panel_normal.png', (sprite) => {
-      const { h } = fitPanelSprite(sprite);
-      this._normalPanelH = h;
-      this._layoutNormalTexts();
+    this._scoreText = new PIXI.Text('0', createCandyTextStyle({
+      fontSize: 68,
+      fill: 0xFFCB2F,
+      stroke: 0x7A3D04,
+      strokeThickness: 7.5,
+      shadowDistance: 3,
+    }));
+    this._scoreText.anchor.set(0.5, 0.5);
+    this._scoreText.y = -62;
+    this._panel.addChild(this._scoreText);
+
+    this._bestText = new PIXI.Text('历史最高 0 分', createCreamTextStyle({
+      fontSize: 23,
+      fill: 0x5B4229,
+    }));
+    this._bestText.anchor.set(0.5, 0.5);
+    this._bestText.y = 4;
+    this._panel.addChild(this._bestText);
+
+    this._btnLayer = new PIXI.Container();
+    this._panel.addChild(this._btnLayer);
+
+    void loadImageTexture('subpkg_assets/images/ui/star_3d_gold.png').then((tex) => {
+      this._starTex = tex;
     });
-
-    addImageSprite(recordImageLayer, 'subpkg_assets/images/classic_gameover_panel_record.png', (sprite) => {
-      const { h } = fitPanelSprite(sprite);
-      this._recordPanelH = h;
-      this._layoutRecordTexts();
-    });
-
-    this._normalScore = new PIXI.Text('0', SCORE_STYLE);
-    this._normalScore.anchor.set(0.5, 0.5);
-    this._normalTextLayer.addChild(this._normalScore);
-
-    this._normalBest = new PIXI.Text('最高记录 0', BEST_STYLE);
-    this._normalBest.anchor.set(0.5, 0.5);
-    this._normalTextLayer.addChild(this._normalBest);
-
-    this._recordScore = new PIXI.Text('0', RECORD_SCORE_STYLE);
-    this._recordScore.anchor.set(0.5, 0.5);
-    this._recordTextLayer.addChild(this._recordScore);
-
-    this._layoutNormalTexts();
-    this._layoutRecordTexts();
-  }
-
-  /** Positions relative to fitted panel height (ratios tuned to baked art). */
-  private _layoutNormalTexts(): void {
-    const h = this._normalPanelH;
-    const scoreSize = Math.round(h * 0.13);
-    this._normalScore.style.fontSize = scoreSize;
-    this._normalScore.style.strokeThickness = Math.max(4, Math.round(scoreSize * 0.11));
-    this._normalScore.y = h * 0.04;
-    this._normalBest.style.fontSize = Math.round(h * 0.048);
-    this._normalBest.y = h * 0.18;
-    this._createHitArea(this._normalHitLayer, 0, h * 0.34, h * 0.52, h * 0.1, () => {
-      AudioManager.play('button');
-      this.hide();
-      EventBus.emit('game:restart');
-    }, '_normalRestartHit');
-  }
-
-  private _layoutRecordTexts(): void {
-    const h = this._recordPanelH;
-    const scoreSize = Math.round(h * 0.15);
-    this._recordScore.style.fontSize = scoreSize;
-    this._recordScore.style.strokeThickness = Math.max(5, Math.round(scoreSize * 0.11));
-    this._recordScore.y = h * 0.06;
-    this._createHitArea(this._recordHitLayer, -h * 0.22, h * 0.32, h * 0.28, h * 0.09, () => {
-      AudioManager.play('button');
-      shareClassicRecord(this._recordShareScore);
-    }, '_recordShareHit');
-    this._createHitArea(this._recordHitLayer, h * 0.22, h * 0.32, h * 0.28, h * 0.09, () => {
-      AudioManager.play('button');
-      this.hide();
-      EventBus.emit('game:restart');
-    }, '_recordRestartHit');
-  }
-
-  private _createHitArea(
-    layer: PIXI.Container,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    onClick: () => void,
-    name: string,
-  ): void {
-    const existing = layer.getChildByName(name);
-    if (existing) existing.destroy();
-
-    const btn = new PIXI.Container();
-    btn.name = name;
-    btn.x = x;
-    btn.y = y;
-    btn.eventMode = 'static';
-    btn.cursor = 'pointer';
-
-    const hit = new PIXI.Graphics();
-    hit.beginFill(0xFFFFFF, 0.001);
-    hit.drawRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-    hit.endFill();
-    btn.addChild(hit);
-
-    btn.on('pointerdown', onClick);
-    layer.addChild(btn);
   }
 
   show(score: number, bestScore: number): void {
     const isNewRecord = score > 0 && score >= bestScore;
+    this._recordShareScore = score;
 
-    this._normalArt.visible = !isNewRecord;
-    this._recordArt.visible = isNewRecord;
+    this._shellLayer.removeChildren();
+    this._shellLayer.addChild(createCreamModalPanel({
+      width: PANEL_W,
+      height: PANEL_H,
+      title: isNewRecord ? '刷新纪录！' : '本局结算',
+      ribbonVariant: isNewRecord ? 'gold' : 'teal',
+    }));
 
+    this._badgeLayer.removeChildren();
+    if (isNewRecord && this._starTex) {
+      for (const sx of [-152, 152]) {
+        const sp = new PIXI.Sprite(this._starTex);
+        sp.anchor.set(0.5, 0.5);
+        sp.width = 56;
+        sp.height = 56;
+        sp.x = sx;
+        sp.y = -132;
+        this._badgeLayer.addChild(sp);
+      }
+    }
+
+    this._scoreText.text = String(score);
+    this._bestText.text = isNewRecord ? '太强啦！创造了全新个人纪录！' : `历史最高纪录：${bestScore} 分`;
+
+    this._btnLayer.removeChildren();
     if (isNewRecord) {
-      this._recordShareScore = score;
-      this._recordScore.text = String(score);
+      const shareBtn = createJellyButton({
+        label: '炫耀战绩',
+        variant: 'gold',
+        width: 186,
+        height: 76,
+        fontSize: 26,
+        onTap: () => {
+          shareClassicRecord(this._recordShareScore);
+        },
+      });
+      shareBtn.x = -102;
+      shareBtn.y = 118;
+      this._btnLayer.addChild(shareBtn);
+
+      const restartBtn = createJellyButton({
+        label: '再来一局',
+        variant: 'green',
+        width: 186,
+        height: 76,
+        fontSize: 26,
+        onTap: () => {
+          this.hide();
+          EventBus.emit('game:restart');
+        },
+      });
+      restartBtn.x = 102;
+      restartBtn.y = 118;
+      this._btnLayer.addChild(restartBtn);
     } else {
-      this._normalScore.text = String(score);
-      this._normalBest.text = `最高记录 ${bestScore}`;
+      const restartBtn = createJellyButton({
+        label: '再来一局',
+        variant: 'green',
+        width: 356,
+        height: 82,
+        fontSize: 30,
+        onTap: () => {
+          this.hide();
+          EventBus.emit('game:restart');
+        },
+      });
+      restartBtn.y = 122;
+      this._btnLayer.addChild(restartBtn);
     }
 
     this._panel.x = Game.logicWidth / 2;
     this._panel.y = Game.logicHeight / 2;
-    this._panel.scale.set(0.5);
+    this._panel.scale.set(0.55);
     this._panel.alpha = 0;
     this.visible = true;
 
-    TweenManager.to({ target: this._panel.scale, props: { x: 1, y: 1 }, duration: 0.35, ease: Ease.easeOutBack });
-    TweenManager.to({ target: this._panel, props: { alpha: 1 }, duration: 0.25 });
+    TweenManager.to({ target: this._panel.scale, props: { x: 1, y: 1 }, duration: 0.32, ease: Ease.easeOutBack });
+    TweenManager.to({ target: this._panel, props: { alpha: 1 }, duration: 0.22 });
   }
 
   hide(): void {

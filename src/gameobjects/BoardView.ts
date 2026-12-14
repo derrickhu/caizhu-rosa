@@ -10,6 +10,7 @@ import { loadImageTexture } from '@/utils/imageTexture';
 import { getPieceDisplayColor, isMovablePiece, type Piece } from '@/config/PieceConfig';
 import { AudioManager } from '@/core/AudioManager';
 import { Platform } from '@/core/PlatformService';
+import { SkinManager } from '@/managers/SkinManager';
 
 export type BoardInteractionMode = 'normal' | 'crossClear' | 'colorBlast' | 'wildPick';
 export type BoardTheme = 'classic' | 'level';
@@ -76,84 +77,39 @@ export class BoardView extends PIXI.Container {
   }
 
   private _drawBoard(): void {
-    if (this._theme === 'classic') {
-      this._drawClassicBoard();
-    } else {
-      this._drawLevelBoard();
-    }
-  }
-
-  /** Glossy light board for classic mode */
-  private _drawClassicBoard(): void {
     const g = this._bgGraphics;
     const size = this._boardPixelSize;
     g.clear();
     this._levelBoardArt.removeChildren();
 
-    const pad = Math.round(this._cellSize * 0.52);
+    const theme = SkinManager.getSelectedTheme();
+    const pad = Math.round(this._cellSize * 0.44);
     const boardSize = size + pad * 2;
 
-    Promise.all([
-      loadImageTexture('subpkg_assets/images/classic_board_base.png'),
-      loadImageTexture('subpkg_assets/images/classic_board_cell_light.png'),
-      loadImageTexture('subpkg_assets/images/classic_board_cell_lavender.png'),
-    ]).then(([baseTex, lightTex, lavenderTex]) => {
-      if (this.destroyed || this._theme !== 'classic') return;
-      if (baseTex) {
-        const base = new PIXI.Sprite(baseTex);
-        base.x = -pad;
-        base.y = -pad;
-        base.width = boardSize;
-        base.height = boardSize;
-        this._levelBoardArt.addChild(base);
-      }
-
-      if (!lightTex && !lavenderTex) return;
-      for (let r = 0; r < BOARD_SIZE; r++) {
-        for (let c = 0; c < BOARD_SIZE; c++) {
-          const tex = ((r + c) % 2 === 0 ? lightTex : lavenderTex) ?? lightTex ?? lavenderTex;
-          if (!tex) continue;
-          const { x, y } = this._cellPos(r, c);
-          const cell = new PIXI.Sprite(tex);
-          cell.x = x;
-          cell.y = y;
-          cell.width = this._cellSize;
-          cell.height = this._cellSize;
-          this._levelBoardArt.addChild(cell);
-        }
-      }
-    });
-  }
-
-  /** Bright, playful board for level mode */
-  private _drawLevelBoard(): void {
-    const g = this._bgGraphics;
-    g.clear();
-    this._levelBoardArt.removeChildren();
-
-    const size = this._boardPixelSize;
-    const pad = Math.round(this._cellSize * 0.52);
-    const boardSize = size + pad * 2;
+    // Grounded soft cast shadow under the thick 3D wooden/gold board tray
+    g.beginFill(0x16323B, 0.28);
+    g.drawRoundedRect(-pad + 4, -pad + 10, boardSize, boardSize, 30);
+    g.endFill();
 
     Promise.all([
-      loadImageTexture('subpkg_level/images/level_board_base.png'),
-      loadImageTexture('subpkg_level/images/level_board_cell_light.png'),
-      loadImageTexture('subpkg_level/images/level_board_cell_blue.png'),
-    ]).then(([baseTex, lightTex, blueTex]) => {
-      if (this.destroyed || this._theme !== 'level') return;
+      loadImageTexture(theme.boardFrame),
+      loadImageTexture(theme.cellLight),
+      loadImageTexture(theme.cellTint),
+    ]).then(([baseTex, lightTex, tintTex]) => {
+      if (this.destroyed) return;
       if (baseTex) {
-        const base = new PIXI.Sprite(baseTex);
-        base.x = -pad;
-        base.y = -pad;
-        base.width = boardSize;
-        base.height = boardSize;
-        this._levelBoardArt.addChild(base);
+        const frame = new PIXI.NineSlicePlane(baseTex, 82, 82, 82, 82);
+        frame.x = -pad;
+        frame.y = -pad;
+        frame.width = boardSize;
+        frame.height = boardSize;
+        this._levelBoardArt.addChild(frame);
       }
 
-      if (!lightTex && !blueTex) return;
+      if (!lightTex && !tintTex) return;
       for (let r = 0; r < BOARD_SIZE; r++) {
         for (let c = 0; c < BOARD_SIZE; c++) {
-          const tex = ((r + c) % 2 === 0 ? lightTex : blueTex) ?? lightTex ?? blueTex;
+          const tex = ((r + c) % 2 === 0 ? lightTex : tintTex) ?? lightTex ?? tintTex;
           if (!tex) continue;
           const { x, y } = this._cellPos(r, c);
           const cell = new PIXI.Sprite(tex);
@@ -513,19 +469,30 @@ export class BoardView extends PIXI.Container {
       let stepIndex = 1;
       const moveNext = () => {
         if (stepIndex >= path.length) {
-          AudioManager.play('moveLand');
+          ball.animateLandSquash();
+          const style = SkinManager.getActiveSfxStyle();
+          AudioManager.play(style === 'glass' ? 'glassClink' : style === 'wood' ? 'woodTap' : 'pvcPop');
           resolve();
           return;
         }
+        const prevPos = path[stepIndex - 1];
         const nextPos = path[stepIndex];
+        const dc = nextPos.col - prevPos.col;
+        ball.setTiltPose(dc < 0 ? 'tilt_l' : dc > 0 ? 'tilt_r' : 'front');
         const center = this._cellCenter(nextPos.row, nextPos.col);
+        const hopState = { t: 0 };
 
         TweenManager.to({
           target: ball,
           props: { x: center.x, y: center.y },
-          duration: 0.04,
+          duration: 0.048,
           ease: Ease.linear,
+          onUpdate: () => {
+            hopState.t = Math.min(1, hopState.t + 0.34);
+            ball.setLiftHeight(Math.sin(hopState.t * Math.PI) * 14);
+          },
           onComplete: () => {
+            ball.setLiftHeight(0);
             stepIndex++;
             moveNext();
           },
@@ -554,6 +521,7 @@ export class BoardView extends PIXI.Container {
       ]));
       const lineGroups = this._groupEliminationLines(sorted);
       AudioManager.play(eliminated.length >= 6 || scoreDelta >= 16 ? 'eliminateBig' : 'eliminate');
+      EventBus.emit('mascot:react', 'cheer');
       lineGroups.forEach((line) => this._spawnLineGlow(line));
       if (bombCells.length > 0) {
         this._spawnBombBlast(sorted, bombCells);

@@ -1,37 +1,14 @@
 import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { TweenManager, Ease } from '@/core/TweenManager';
-import { AudioManager } from '@/core/AudioManager';
-import { addImageSprite } from '@/utils/imageTexture';
+import { createCreamTextStyle } from '@/utils/fontLoader';
+import { createCreamModalPanel, createJellyButton } from '@/ui/NineSliceUi';
 
-const PANEL_MAX_W = 520;
-const PANEL_MAX_H = 560;
-
-function fitPanelSprite(sprite: PIXI.Sprite): { w: number; h: number } {
-  const tex = sprite.texture;
-  const tw = tex?.orig?.width || tex?.width || 1;
-  const th = tex?.orig?.height || tex?.height || 1;
-  const aspect = tw / th;
-
-  let w = PANEL_MAX_W;
-  let h = w / aspect;
-  if (h > PANEL_MAX_H) {
-    h = PANEL_MAX_H;
-    w = h * aspect;
-  }
-
-  sprite.anchor.set(0.5, 0.5);
-  sprite.width = w;
-  sprite.height = h;
-  sprite.eventMode = 'none';
-  return { w, h };
-}
+const PANEL_W = 486;
+const PANEL_H = 492;
 
 export class ClassicExitOverlay extends PIXI.Container {
   private _panel: PIXI.Container;
-  private _hitLayer!: PIXI.Container;
-  private _panelH = PANEL_MAX_H;
-
   private _onRestart: (() => void) | null = null;
   private _onHome: (() => void) | null = null;
 
@@ -42,85 +19,74 @@ export class ClassicExitOverlay extends PIXI.Container {
     this.interactiveChildren = true;
 
     const backdrop = new PIXI.Graphics();
-    backdrop.beginFill(0x000000, 0.55);
+    backdrop.beginFill(0x0E1F2A, 0.62);
     backdrop.drawRect(0, 0, Game.logicWidth, Game.logicHeight);
     backdrop.endFill();
     backdrop.eventMode = 'static';
+    backdrop.on('pointerdown', () => this.hide());
     this.addChild(backdrop);
 
     this._panel = new PIXI.Container();
     this._panel.eventMode = 'static';
-    this._panel.sortableChildren = true;
     this._panel.on('pointerdown', (e) => e.stopPropagation());
     this.addChild(this._panel);
 
-    const imageLayer = new PIXI.Container();
-    imageLayer.zIndex = 0;
-    this._hitLayer = new PIXI.Container();
-    this._hitLayer.zIndex = 10;
-    this._panel.addChild(imageLayer, this._hitLayer);
-
-    addImageSprite(imageLayer, 'subpkg_assets/images/classic_exit_confirm_panel.png', (sprite) => {
-      const { h } = fitPanelSprite(sprite);
-      this._panelH = h;
-      this._layoutHitAreas();
+    const shell = createCreamModalPanel({
+      width: PANEL_W,
+      height: PANEL_H,
+      title: '游戏暂停',
+      ribbonVariant: 'teal',
     });
+    this._panel.addChild(shell);
 
-    this._layoutHitAreas();
-  }
+    const hint = new PIXI.Text('当前棋盘进度已自动保存在本地', createCreamTextStyle({
+      fontSize: 21,
+      fill: 0x7A5A37,
+    }));
+    hint.anchor.set(0.5, 0.5);
+    hint.y = -132;
+    this._panel.addChild(hint);
 
-  /** Positions tuned to baked button art on classic_exit_confirm_panel.png */
-  private _layoutHitAreas(): void {
-    const h = this._panelH;
-    const btnW = h * 0.80;
-    const btnH = h * 0.14;
+    const continueBtn = createJellyButton({
+      label: '继续游戏',
+      variant: 'green',
+      width: 348,
+      height: 78,
+      fontSize: 28,
+      onTap: () => this.hide(),
+    });
+    continueBtn.y = -46;
+    this._panel.addChild(continueBtn);
 
-    this._createHitArea(0, h * -0.10, btnW, btnH, () => {
-      AudioManager.play('button');
-      const restart = this._onRestart;
-      this.hide();
-      restart?.();
-    }, '_restartHit');
+    const restartBtn = createJellyButton({
+      label: '重新开始',
+      variant: 'gold',
+      width: 348,
+      height: 76,
+      fontSize: 27,
+      onTap: () => {
+        const restart = this._onRestart;
+        this.hide();
+        restart?.();
+      },
+    });
+    restartBtn.y = 54;
+    this._panel.addChild(restartBtn);
 
-    this._createHitArea(0, h * 0.08, btnW, btnH, () => {
-      AudioManager.play('button');
-      const home = this._onHome;
-      this.hide();
-      home?.();
-    }, '_homeHit');
-
-    this._createHitArea(0, h * 0.29, btnW, btnH, () => {
-      AudioManager.play('button');
-      this.hide();
-    }, '_continueHit');
-  }
-
-  private _createHitArea(
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    onClick: () => void,
-    name: string,
-  ): void {
-    const existing = this._hitLayer.getChildByName(name);
-    if (existing) existing.destroy();
-
-    const btn = new PIXI.Container();
-    btn.name = name;
-    btn.x = x;
-    btn.y = y;
-    btn.eventMode = 'static';
-    btn.cursor = 'pointer';
-
-    const hit = new PIXI.Graphics();
-    hit.beginFill(0xFFFFFF, 0.001);
-    hit.drawRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-    hit.endFill();
-    btn.addChild(hit);
-
-    btn.on('pointerdown', onClick);
-    this._hitLayer.addChild(btn);
+    const homeBtn = createJellyButton({
+      label: '返回首页',
+      variant: 'coral',
+      width: 348,
+      height: 76,
+      fontSize: 27,
+      onTap: () => {
+        const home = this._onHome;
+        this.hide();
+        home?.();
+      },
+    });
+    homeBtn.y = 152;
+    this._panel.addChild(homeBtn);
   }
 
   show(handlers: { onRestart: () => void; onHome: () => void }): void {
@@ -132,13 +98,13 @@ export class ClassicExitOverlay extends PIXI.Container {
     }
 
     this._panel.x = Game.logicWidth / 2;
-    this._panel.y = Game.logicHeight / 2 - 100;
-    this._panel.scale.set(0.5);
+    this._panel.y = Game.logicHeight / 2 - 24;
+    this._panel.scale.set(0.55);
     this._panel.alpha = 0;
     this.visible = true;
 
-    TweenManager.to({ target: this._panel.scale, props: { x: 1, y: 1 }, duration: 0.35, ease: Ease.easeOutBack });
-    TweenManager.to({ target: this._panel, props: { alpha: 1 }, duration: 0.25 });
+    TweenManager.to({ target: this._panel.scale, props: { x: 1, y: 1 }, duration: 0.32, ease: Ease.easeOutBack });
+    TweenManager.to({ target: this._panel, props: { alpha: 1 }, duration: 0.22 });
   }
 
   hide(): void {

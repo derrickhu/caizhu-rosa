@@ -6,8 +6,7 @@ import { Platform } from '@/core/PlatformService';
 import { BoardManager } from '@/managers/BoardManager';
 import { PropManager } from '@/managers/PropManager';
 import { BoardView } from '@/gameobjects/BoardView';
-import { ScorePanel } from '@/ui/ScorePanel';
-import { PreviewPanel } from '@/ui/PreviewPanel';
+import { TopStageView } from '@/ui/TopStageView';
 import { GameOverOverlay } from '@/ui/GameOverOverlay';
 import { ClassicExitOverlay } from '@/ui/ClassicExitOverlay';
 import { ClassicReviveOverlay } from '@/ui/ClassicReviveOverlay';
@@ -22,7 +21,9 @@ import { DailyChallengeManager, DAILY_CHALLENGE_TARGET_SCORE } from '@/managers/
 import { SkinManager } from '@/managers/SkinManager';
 import { createBgSprite } from '@/utils/bgHelper';
 import { BallSprite } from '@/gameobjects/BallSprite';
-import { addImageSprite } from '@/utils/imageTexture';
+import { getUiIconTexture } from '@/utils/iconLoader';
+import { createJellyButton } from '@/ui/NineSliceUi';
+import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import { AudioManager } from '@/core/AudioManager';
 import { AUDIO_ASSETS, AUDIO_VOLUME } from '@/config/AudioConfig';
 import { analytics } from '@/analytics';
@@ -46,8 +47,7 @@ export class ClassicScene implements Scene {
   readonly container = new PIXI.Container();
 
   private _boardView!: BoardView;
-  private _scorePanel!: ScorePanel;
-  private _previewPanel!: PreviewPanel;
+  private _topStage!: TopStageView;
   private _gameOverOverlay!: GameOverOverlay;
   private _exitOverlay!: ClassicExitOverlay;
   private _reviveOverlay!: ClassicReviveOverlay;
@@ -80,57 +80,61 @@ export class ClassicScene implements Scene {
 
     PropManager.resetSession();
 
-    const bg = createBgSprite(SkinManager.getGameplayBackground('classic'), Game.logicWidth, Game.logicHeight, 0x2F6CEB);
+    const theme = SkinManager.getSelectedTheme();
+    const bg = createBgSprite(theme.gameBg, Game.logicWidth, Game.logicHeight, theme.palette.fallbackBg);
     this.container.addChild(bg);
 
-    const metrics = computeBoardLayout(Game.logicWidth, Game.logicHeight, Game.safeTop, {
-      sidePadding: 42,
-      maxCellSize: 90,
-      bottomPadding: 130,
+    const W = Game.logicWidth;
+    const H = Game.logicHeight;
+    const stageY = Math.max(Game.safeTop + 32, Math.round(H * 0.045));
+    const stageH = Math.min(265, Math.max(210, Math.round(H * 0.205)));
+
+    this._topStage = new TopStageView({
+      width: W,
+      height: stageH,
+      mode: this._isDaily ? 'daily' : 'classic',
+      leftTitle: this._isDaily ? '巅峰得分' : '当前得分',
+      leftValue: '0',
+      rightTitle: this._isDaily ? '今日最高' : '历史最高',
+      rightValue: '0',
     });
+    this._topStage.y = stageY;
+    this.container.addChild(this._topStage);
 
-    const backY = Math.max(Game.safeTop + 28, 34);
-    const hudX = 82;
-    const hudY = Math.max(metrics.topBarY + 38, Game.safeTop + 106);
-    const hudW = Game.logicWidth - hudX * 2;
-    const hudH = 154;
-    this._createHudPanel(hudX, hudY, hudW, hudH);
-
-    // Back button
+    // Sculpted 3D Back button top-left (clearly above HUD plaque!)
     this._backBtn = this._createBackButton();
-    this._backBtn.x = 42;
-    this._backBtn.y = backY;
+    this._backBtn.x = 48;
+    this._backBtn.y = Math.max(Game.safeTop + 14, 40);
     this.container.addChild(this._backBtn);
 
-    // Daily Challenge badge above HUD (clear nationwide fair seed banner)
+    // Daily Challenge badge right above board
     if (this._isDaily) {
-      this._createDailyHeaderBadge(Game.logicWidth / 2, backY + 42);
+      this._createDailyHeaderBadge(W / 2, stageY + stageH + 6);
     }
 
-    // Score panel
-    this._scorePanel = new ScorePanel();
-    this._scorePanel.x = hudX + hudW * 0.34;
-    this._scorePanel.y = hudY + 26;
-    if (this._isDaily) {
-      this._scorePanel.setBestLabel('今日最高');
-    }
-    this.container.addChild(this._scorePanel);
+    // Center 9×9 3D Board cleanly framed inside the calm middle tile band with generous bottom room
+    const middleTop = stageY + stageH + (this._isDaily ? 34 : 16);
+    const bottomReserve = 224;
+    const availH = Math.max(410, H - middleTop - bottomReserve);
+    const maxCellByW = Math.floor((W - 96 - 8 * 2) / 9);
+    const maxCellByH = Math.floor((availH - 18) / 9.88);
+    const cellSize = Math.max(48, Math.min(68, maxCellByW, maxCellByH));
 
-    // Preview panel
-    this._previewPanel = new PreviewPanel();
-    this._previewPanel.x = hudX + hudW * 0.79;
-    this._previewPanel.y = hudY + 26;
-    this.container.addChild(this._previewPanel);
-
-    // Board view — classic theme
     this._boardView = new BoardView('classic');
-    this._boardView.layout(Game.logicWidth, Game.logicHeight, Game.safeTop);
-    this._boardView.y += 84;
+    this._boardView.layout(W, H, Game.safeTop, {
+      sidePadding: 28,
+      maxCellSize: cellSize,
+      bottomPadding: 0,
+    });
+    const boardPad = Math.round(this._boardView.cellSize * 0.44);
+    const boardVisualH = this._boardView.boardPixelSize + boardPad * 2;
+    this._boardView.y = middleTop + Math.max(2, Math.round((availH - boardVisualH) * 0.30)) + boardPad;
     this.container.addChild(this._boardView);
 
-    // Sleek assist bar under board (above native template ad)
-    const boardBottom = this._boardView.y + this._boardView.boardPixelSize + Math.round(this._boardView.cellSize * 0.52);
-    this._createAssistBar(boardBottom + 24);
+    // Tactile bottom assist bar cleanly centered below board with generous 30px+ air gap
+    const boardBottom = this._boardView.y + this._boardView.boardPixelSize + boardPad;
+    const assistY = Math.min(H - 68, boardBottom + 78);
+    this._createAssistBar(assistY);
 
     // Overlays
     this._reviveOverlay = new ClassicReviveOverlay();
@@ -154,8 +158,8 @@ export class ClassicScene implements Scene {
         baseline_best: this._roundStartBestScore,
       });
       this._boardView.syncWithBoard();
-      this._scorePanel.setScore(0);
-      this._scorePanel.setBestScore(this._roundStartBestScore);
+      this._topStage.setLeft(null, '0');
+      this._topStage.setRight(null, String(this._roundStartBestScore));
     } else {
       const resumed = ClassicSaveManager.tryResume();
       if (!resumed) {
@@ -164,8 +168,8 @@ export class ClassicScene implements Scene {
       this._roundStartTs = Date.now();
       this._roundStartBestScore = BoardManager.bestScore;
       this._boardView.syncWithBoard();
-      this._scorePanel.setScore(BoardManager.score);
-      this._scorePanel.setBestScore(BoardManager.bestScore);
+      this._topStage.setLeft(null, String(BoardManager.score));
+      this._topStage.setRight(null, String(BoardManager.bestScore));
 
       this._loadBestScore();
       this._roundStartBestScore = BoardManager.bestScore;
@@ -195,17 +199,20 @@ export class ClassicScene implements Scene {
       this._saveBestScore();
     }
     this._destroyNativeTemplateAd();
-    this._scorePanel?.destroy();
-    this._previewPanel?.destroy();
+    this._topStage?.destroy();
+  }
+
+  update(dt: number): void {
+    this._topStage?.update(dt);
   }
 
   private _onScoreChanged = (total: number, _delta: number) => {
-    this._scorePanel.setScore(total);
+    this._topStage.setLeft(null, String(total));
     const compareBest = this._isDaily
       ? Math.max(this._roundStartBestScore, DailyChallengeManager.bestScoreToday)
       : BoardManager.bestScore;
     if (total > compareBest) {
-      this._scorePanel.setBestScore(total);
+      this._topStage.setRight(null, String(total));
     }
   };
 
@@ -348,8 +355,8 @@ export class ClassicScene implements Scene {
       this._roundStartTs = Date.now();
       this._roundStartBestScore = DailyChallengeManager.bestScoreToday;
       this._boardView.syncWithBoard();
-      this._scorePanel.setScore(0);
-      this._scorePanel.setBestScore(this._roundStartBestScore);
+      this._topStage.setLeft(null, '0');
+      this._topStage.setRight(null, String(this._roundStartBestScore));
       this._showNativeTemplateAd();
       return;
     }
@@ -391,8 +398,8 @@ export class ClassicScene implements Scene {
       baseline_best: this._roundStartBestScore,
     });
     this._boardView.syncWithBoard();
-    this._scorePanel.setScore(0);
-    this._scorePanel.setBestScore(BoardManager.bestScore);
+    this._topStage.setLeft(null, '0');
+    this._topStage.setRight(null, String(BoardManager.bestScore));
     this._refreshUndoButton();
     if (!this._nativeTemplateAd) {
       this._showNativeTemplateAd();
@@ -426,7 +433,7 @@ export class ClassicScene implements Scene {
       if (BoardManager.undoLastMove()) {
         this._undosUsed += 1;
         this._boardView.syncWithBoard();
-        this._scorePanel.setScore(BoardManager.score);
+        this._topStage.setLeft(null, String(BoardManager.score));
         AudioManager.play('propSuccess');
         Platform.showToast('已撤回上一步（本局免费）');
         analytics.track('classic_undo', { mode: 'classic', source: 'free', score: BoardManager.score });
@@ -455,7 +462,7 @@ export class ClassicScene implements Scene {
     if (BoardManager.undoLastMove()) {
       this._undosUsed += 1;
       this._boardView.syncWithBoard();
-      this._scorePanel.setScore(BoardManager.score);
+      this._topStage.setLeft(null, String(BoardManager.score));
       AudioManager.play('propSuccess');
       Platform.showToast('悔棋成功！', 'success');
       analytics.track('classic_undo', { mode: 'classic', source: 'ad', score: BoardManager.score });
@@ -519,54 +526,57 @@ export class ClassicScene implements Scene {
       return;
     }
 
-    // Left button: Fair Misclick Undo (1 free + 1 ad)
-    const undoBtn = this._createAssistPill(-128, 0, 224, 56, 0x1D4ED8, 0x93C5FD, () => {
-      AudioManager.play('button');
-      void this._handleClassicUndo();
+    // Left button: Fair Misclick Undo (1 free + 1 ad) — Warm 3D Jelly Pill
+    const undoBtn = createJellyButton({
+      label: '撤回一步',
+      variant: 'blue',
+      width: 244,
+      height: 76,
+      fontSize: 26,
+      onTap: () => {
+        void this._handleClassicUndo();
+      },
     });
-    const undoText = new PIXI.Text('↶ 悔棋', new PIXI.TextStyle({
-      fontSize: 24,
+    undoBtn.x = -134;
+    undoBtn.y = 0;
+
+    const undoBadgeBg = new PIXI.Graphics();
+    undoBadgeBg.lineStyle(2.5, 0xFFF7E4, 0.96);
+    undoBadgeBg.beginFill(0x16A34A, 1);
+    undoBadgeBg.drawRoundedRect(46, -46, 74, 28, 14);
+    undoBadgeBg.endFill();
+    undoBtn.addChild(undoBadgeBg);
+
+    const undoBadge = new PIXI.Text('免费×1', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 15,
       fill: 0xFFFFFF,
       fontWeight: 'bold',
-      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
-      stroke: 0x102A63,
-      strokeThickness: 4,
     }));
-    undoText.anchor.set(0, 0.5);
-    undoText.x = -88;
-    undoBtn.addChild(undoText);
-
-    const undoBadge = new PIXI.Text('免费', new PIXI.TextStyle({
-      fontSize: 18,
-      fill: 0xFEF08A,
-      fontWeight: 'bold',
-      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
-    }));
-    undoBadge.anchor.set(1, 0.5);
-    undoBadge.x = 88;
+    undoBadge.anchor.set(0.5, 0.5);
+    undoBadge.x = 83;
+    undoBadge.y = -32;
     undoBtn.addChild(undoBadge);
     bar.addChild(undoBtn);
     this._undoBtn = undoBtn;
-    this._undoText = undoText;
+    this._undoText = undoBadge;
     this._undoBadge = undoBadge;
 
-    // Right button: Quick Skin Switch (preserves classic board & boosts skin ad exposure)
-    const skinBtn = this._createAssistPill(128, 0, 224, 56, 0x6D28D9, 0xDDD6FE, () => {
-      AudioManager.play('button');
-      analytics.track('gameplay_mode_enter', { mode: 'skin', source: 'classic_bar' });
-      SkinManager.returnScene = 'classic';
-      SceneManager.switchTo('skin');
+    // Right button: Quick Theme & 3D Piece Switcher
+    const skinBtn = createJellyButton({
+      label: '主题与珠子',
+      variant: 'gold',
+      width: 244,
+      height: 76,
+      fontSize: 26,
+      onTap: () => {
+        analytics.track('gameplay_mode_enter', { mode: 'skin', source: 'classic_bar' });
+        SkinManager.returnScene = 'classic';
+        SceneManager.switchTo('skin');
+      },
     });
-    const skinText = new PIXI.Text('✨ 换皮肤', new PIXI.TextStyle({
-      fontSize: 24,
-      fill: 0xFFFFFF,
-      fontWeight: 'bold',
-      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
-      stroke: 0x3B0764,
-      strokeThickness: 4,
-    }));
-    skinText.anchor.set(0.5, 0.5);
-    skinBtn.addChild(skinText);
+    skinBtn.x = 134;
+    skinBtn.y = 0;
     bar.addChild(skinBtn);
   }
 
@@ -640,12 +650,23 @@ export class ClassicScene implements Scene {
     const btn = new PIXI.Container();
     btn.eventMode = 'static';
     btn.cursor = 'pointer';
+    btn.hitArea = new PIXI.Circle(0, 0, 38);
 
-    addImageSprite(btn, 'subpkg_assets/images/classic_back_button.png', (sprite) => {
-      sprite.width = 88;
-      sprite.height = 88;
-    });
-    btn.hitArea = new PIXI.Circle(44, 44, 44);
+    const tex = getUiIconTexture('back');
+    if (tex) {
+      const sp = new PIXI.Sprite(tex);
+      sp.anchor.set(0.5, 0.5);
+      sp.width = 68;
+      sp.height = 68;
+      btn.addChild(sp);
+    } else {
+      const g = new PIXI.Graphics();
+      g.lineStyle(3, 0xFFF7E4, 0.95);
+      g.beginFill(0x168A90, 1);
+      g.drawCircle(0, 0, 30);
+      g.endFill();
+      btn.addChild(g);
+    }
 
     btn.on('pointerdown', () => {
       AudioManager.play('button');
@@ -656,17 +677,6 @@ export class ClassicScene implements Scene {
     });
 
     return btn;
-  }
-
-  private _createHudPanel(x: number, y: number, w: number, h: number): void {
-    const holder = new PIXI.Container();
-    holder.x = x;
-    holder.y = y;
-    this.container.addChild(holder);
-    addImageSprite(holder, 'subpkg_assets/images/classic_score_hud.png', (sprite) => {
-      sprite.width = w;
-      sprite.height = h;
-    });
   }
 
   private _goHome(): void {
@@ -699,7 +709,7 @@ export class ClassicScene implements Scene {
       const best = parseInt(raw, 10);
       if (!isNaN(best)) {
         BoardManager.setBestScore(best);
-        this._scorePanel.setBestScore(best);
+        this._topStage.setRight(null, String(best));
       }
     }
   }
