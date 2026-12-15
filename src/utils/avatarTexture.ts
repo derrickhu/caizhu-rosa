@@ -135,3 +135,103 @@ export function resolveCircleAvatarTexture(
   }
   return orbBaked;
 }
+
+const _roundedCache = new Map<string, PIXI.RenderTexture>();
+const PASTEL_AVATAR_BGS = [0xFFE3D8, 0xDCEEFF, 0xE2F8DC, 0xFFF2C6, 0xECE2FF, 0xD5F6F2, 0xFFE2EE];
+
+/**
+ * Bakes a modern glossy rounded-square framed avatar RenderTexture (Parking Jam Flow style):
+ * soft cheerful pastel backdrop (for transparent 3D Pixar toy icons) + crisp rounded-square clip
+ * + clean snow-white / tinted border. Zero per-row stencil overhead during 60 FPS virtual scrolling!
+ */
+export function bakeRoundedAvatarTexture(
+  srcTex: PIXI.Texture | null,
+  size: number,
+  cacheKey: string,
+  opts?: { bgColor?: number; borderColor?: number; isToyIcon?: boolean },
+): PIXI.RenderTexture | null {
+  if (!srcTex || !srcTex.baseTexture || !srcTex.baseTexture.valid) return null;
+  const bgCol = opts?.bgColor ?? 0xE6F1FF;
+  const borderCol = opts?.borderColor ?? 0xFFFFFF;
+  const key = `rsq:${cacheKey}@${size}:${bgCol.toString(16)}:${borderCol.toString(16)}:${opts?.isToyIcon ? 1 : 0}`;
+  const cached = _roundedCache.get(key);
+  if (cached) return cached;
+
+  const renderer = Game.app?.renderer;
+  if (!renderer) return null;
+
+  const r = Math.max(8, Math.round(size * 0.24));
+  const pad = opts?.isToyIcon ? Math.round(size * 0.08) : 0;
+  const root = new PIXI.Container();
+
+  const cardBg = new PIXI.Graphics();
+  cardBg.beginFill(bgCol, 1);
+  cardBg.drawRoundedRect(1, 1, size - 2, size - 2, r);
+  cardBg.endFill();
+  root.addChild(cardBg);
+
+  const sprite = new PIXI.Sprite(srcTex);
+  const inner = Math.max(1, size - pad * 2);
+  sprite.width = inner;
+  sprite.height = inner;
+  sprite.x = pad;
+  sprite.y = pad;
+
+  const mask = new PIXI.Graphics();
+  mask.beginFill(0xFFFFFF, 1);
+  mask.drawRoundedRect(2, 2, size - 4, size - 4, Math.max(4, r - 2));
+  mask.endFill();
+  sprite.mask = mask;
+  root.addChild(sprite, mask);
+
+  const ring = new PIXI.Graphics();
+  ring.lineStyle(3, borderCol, 0.96);
+  ring.drawRoundedRect(1.5, 1.5, size - 3, size - 3, r);
+  root.addChild(ring);
+
+  const rt = PIXI.RenderTexture.create({ width: size, height: size, resolution: 1 });
+  try {
+    (renderer as any).render(root, { renderTexture: rt });
+    _roundedCache.set(key, rt);
+  } catch {
+    rt.destroy(true);
+    root.destroy({ children: true });
+    return null;
+  }
+  root.destroy({ children: true });
+  return rt;
+}
+
+export function resolveRoundedAvatarTexture(
+  avatarUrl: string,
+  userId: string,
+  size: number,
+  borderColor = 0xFFFFFF,
+  onReady?: (tex: PIXI.RenderTexture) => void,
+): PIXI.RenderTexture | null {
+  const resolvedUrl = resolveDisplayAvatarUrl(avatarUrl, userId);
+  const useRemote = isRemoteAvatarUrl(resolvedUrl);
+  const orbIndex = getDefaultOrbColorIndex(userId);
+  const bgColor = PASTEL_AVATAR_BGS[Math.abs(orbIndex) % PASTEL_AVATAR_BGS.length];
+  const orbTex = getOrbTexture(orbIndex);
+  const orbBaked = orbTex
+    ? bakeRoundedAvatarTexture(orbTex, size, `orb-${orbIndex}`, { bgColor, borderColor, isToyIcon: true })
+    : null;
+
+  if (!useRemote) return orbBaked;
+
+  const remoteCacheKey = `wx-${resolvedUrl}`;
+  const key = `rsq:${remoteCacheKey}@${size}:${bgColor.toString(16)}:${borderColor.toString(16)}:0`;
+  const cached = _roundedCache.get(key);
+  if (cached) return cached;
+
+  if (onReady) {
+    void loadRemoteAvatarSource(resolvedUrl).then((srcTex) => {
+      const baked = srcTex
+        ? bakeRoundedAvatarTexture(srcTex, size, remoteCacheKey, { bgColor, borderColor, isToyIcon: false })
+        : null;
+      if (baked) onReady(baked);
+    });
+  }
+  return orbBaked;
+}

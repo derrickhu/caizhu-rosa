@@ -363,3 +363,148 @@ export function createCreamModalPanel(opts: {
 
   return wrap;
 }
+
+/**
+ * Modern 2026 Glossy Toy-Plastic 3D Floating Card (Parking Jam Flow style — zero cheap drawn borders!).
+ * Backed by baked 9-slice snow-white / periwinkle 3D tile `ui_card_floating_clean.png`.
+ */
+export function createModernFloatingCard(width: number, height: number): PIXI.Container {
+  const wrap = new PIXI.Container();
+  const shadow = new PIXI.Graphics();
+  shadow.beginFill(0x0A1530, 0.30);
+  shadow.drawRoundedRect(-width / 2 + 4, -height / 2 + 12, width - 8, height - 4, 34);
+  shadow.endFill();
+  wrap.addChild(shadow);
+
+  const panel = createNineSliceBox(
+    'subpkg_assets/images/ui/ui_card_floating_clean.png',
+    width,
+    height,
+    72,
+    72,
+    0xF6F9FF,
+    34,
+  );
+  panel.x = -width / 2;
+  panel.y = -height / 2;
+  wrap.addChild(panel);
+  return wrap;
+}
+
+/**
+ * Modern 2026 Glossy Toy-Plastic CTA Button (white-rimmed lime `Play`, crisp snow-white, or sky-blue).
+ */
+export function createModernPlayButton(opts: {
+  label: string;
+  subLabel?: string;
+  variant: 'play_lime' | 'white' | 'blue' | 'gold';
+  width: number;
+  height: number;
+  fontSize?: number;
+  onTap: () => void;
+}): PIXI.Container {
+  const { label, subLabel, variant, width, height, onTap } = opts;
+  const btn = new PIXI.Container();
+  btn.eventMode = 'static';
+  btn.cursor = 'pointer';
+  btn.hitArea = new PIXI.RoundedRectangle(-width / 2, -height / 2, width, height, height / 2);
+
+  const shadow = new PIXI.Graphics();
+  shadow.beginFill(0x0B1A3B, 0.28);
+  shadow.drawRoundedRect(-width / 2 + 4, -height / 2 + 8, width - 8, height - 4, height / 2);
+  shadow.endFill();
+  btn.addChild(shadow);
+
+  const pathMap: Record<typeof variant, { path: string; fallback: number; textFill: string | number | string[]; stroke: number; strokeThick: number }> = {
+    play_lime: {
+      path: 'subpkg_assets/images/ui/ui_btn_play_lime.png',
+      fallback: 0x45D91A,
+      textFill: '#FFFFFF',
+      stroke: 0x165E09,
+      strokeThick: 6,
+    },
+    white: {
+      path: 'subpkg_assets/images/ui/ui_pill_row_white.png',
+      fallback: 0xF3F7FF,
+      textFill: 0x28416E,
+      stroke: 0xFFFFFF,
+      strokeThick: 0,
+    },
+    blue: {
+      path: 'subpkg_assets/images/ui/ui_btn_play_blue.png',
+      fallback: 0x2F8AF5,
+      textFill: '#FFFFFF',
+      stroke: 0x0C3A73,
+      strokeThick: 5,
+    },
+    gold: {
+      path: 'subpkg_assets/images/ui/ui_btn_play_gold.png',
+      fallback: 0xF59E0B,
+      textFill: '#FFFFFF',
+      stroke: 0x7A3904,
+      strokeThick: 5,
+    },
+  };
+  const cfg = pathMap[variant];
+  const bg = createPillSliceBox(cfg.path, width, height, cfg.fallback);
+  bg.x = -width / 2;
+  bg.y = -height / 2;
+  btn.addChild(bg);
+
+  const fSize = opts.fontSize ?? Math.round(height * 0.36);
+  const titleStyle = cfg.strokeThick > 0
+    ? createCandyTextStyle({
+      fontSize: fSize,
+      fill: cfg.textFill,
+      stroke: cfg.stroke,
+      strokeThickness: cfg.strokeThick,
+      shadowColor: cfg.stroke,
+      shadowDistance: 2,
+    })
+    : new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: fSize,
+      fontWeight: 'bold',
+      fill: cfg.textFill,
+    });
+  const title = new PIXI.Text(label, titleStyle);
+  title.anchor.set(0.5, 0.5);
+  title.y = subLabel ? -Math.round(height * 0.15) : -2;
+  btn.addChild(title);
+
+  if (subLabel) {
+    const sub = new PIXI.Text(subLabel, cfg.strokeThick > 0
+      ? createCandyTextStyle({
+        fontSize: Math.max(15, Math.round(height * 0.165)),
+        fill: 0xF0FFF0,
+        stroke: cfg.stroke,
+        strokeThickness: 3.5,
+        shadowDistance: 1,
+      })
+      : new PIXI.TextStyle({
+        fontFamily: getHeavyFont(),
+        fontSize: Math.max(15, Math.round(height * 0.165)),
+        fontWeight: 'bold',
+        fill: 0x4E6894,
+      }));
+    sub.anchor.set(0.5, 0.5);
+    sub.y = Math.round(height * 0.185);
+    btn.addChild(sub);
+  }
+
+  btn.on('pointerdown', () => {
+    AudioManager.play('button');
+    TweenManager.to({ target: btn.scale, props: { x: 0.94, y: 0.94 }, duration: 0.07, ease: Ease.easeOutQuad });
+  });
+  const reset = () => {
+    TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.16, ease: Ease.easeOutBack });
+  };
+  btn.on('pointerup', () => {
+    reset();
+    onTap();
+  });
+  btn.on('pointerupoutside', reset);
+  btn.on('pointercancel', reset);
+
+  return btn;
+}
