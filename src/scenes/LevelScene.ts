@@ -429,10 +429,8 @@ export class LevelScene implements Scene {
   }
 
   private _startLevel1Tutorial(): void {
-    const previewAnchor = new PIXI.Point(
-      Game.logicWidth * 0.56,
-      this._topStage.y + 115,
-    );
+    const previewGlobal = this._topStage.getPreviewGlobalCenter();
+    const previewAnchor = this.container.toLocal(previewGlobal);
     const sourceLocal = this._boardView.getCellCenter(
       LEVEL1_TUTORIAL_LAYOUT.source.row,
       LEVEL1_TUTORIAL_LAYOUT.source.col,

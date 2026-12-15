@@ -127,22 +127,46 @@ class GameClass {
     const tryCreateRuntime = (view: any): { app: PIXI.Application | null; renderer: PIXI.IRenderer | null } => {
       let r: PIXI.IRenderer | null = null;
       let a: PIXI.Application | null = null;
-      try {
-        a = new PIXI.Application({
-          view, width: realWidth, height: realHeight,
-          backgroundColor: 0x2C3E50, resolution: 1, antialias: true,
-          preferWebGLVersion: 1,
-        } as any);
-      } catch (e) {
-        console.error('[Game] PIXI.Application 失败:', e);
+      let firstErr: unknown = null;
+      const rendererOpts = {
+        view,
+        width: realWidth,
+        height: realHeight,
+        backgroundColor: 0x2C3E50,
+        resolution: 1,
+        antialias: true,
+        preferWebGLVersion: 1,
+      } as any;
+
+      // On WeChat/Douyin MiniGame runtimes, PIXI.autoDetectRenderer inside new PIXI.Application often
+      // throws "Unable to auto-detect a suitable renderer" even though direct WebGL PIXI.Renderer works
+      // cleanly. Try direct PIXI.Renderer first on MiniGame to eliminate noisy red vConsole errors!
+      if (_api) {
+        try {
+          r = new PIXI.Renderer(rendererOpts);
+        } catch (e) {
+          firstErr = e;
+        }
       }
+
+      if (!r) {
+        try {
+          a = new PIXI.Application(rendererOpts);
+        } catch (e) {
+          if (!firstErr) firstErr = e;
+        }
+      }
+
       if (a?.stage && a?.ticker && a?.renderer) return { app: a, renderer: a.renderer };
       if (a?.renderer) r = a.renderer;
       if (!r) {
-        try { r = new PIXI.Renderer({ view, width: realWidth, height: realHeight, backgroundColor: 0x2C3E50, resolution: 1, antialias: true, preferWebGLVersion: 1 } as any); } catch {}
+        try { r = new PIXI.Renderer(rendererOpts); } catch (e) { if (!firstErr) firstErr = e; }
       }
       if (!r) {
-        try { r = PIXI.autoDetectRenderer({ view, width: realWidth, height: realHeight, backgroundColor: 0x2C3E50, resolution: 1, antialias: true, preferWebGLVersion: 1 } as any); } catch {}
+        try { r = PIXI.autoDetectRenderer(rendererOpts); } catch (e) { if (!firstErr) firstErr = e; }
+      }
+      if (!r && firstErr) {
+        console.error('[Game] PIXI 渲染器初始化全部失败:', firstErr);
       }
       return { app: a, renderer: r };
     };

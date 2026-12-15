@@ -80,6 +80,24 @@ export class BoardView extends PIXI.Container {
       this.y = 0;
       this._bgGraphics.clear();
       this._levelBoardArt.removeChildren();
+
+      // CRITICAL: Because the 3D tray is baked in game_bg.jpg, BoardView MUST define an explicit
+      // trapezoid hitArea (plus zero-visible backing poly) so tapping EMPTY tiles reliably fires pointerdown!
+      const tl = this._perspective.project(0, 0);
+      const tr = this._perspective.project(BOARD_SIZE, 0);
+      const br = this._perspective.project(BOARD_SIZE, BOARD_SIZE);
+      const bl = this._perspective.project(0, BOARD_SIZE);
+      const pad = 14;
+      const polyPts = [
+        tl.x - pad, tl.y - pad,
+        tr.x + pad, tr.y - pad,
+        br.x + pad, br.y + pad,
+        bl.x - pad, bl.y + pad,
+      ];
+      this.hitArea = new PIXI.Polygon(polyPts);
+      this._bgGraphics.beginFill(0x000000, 0.0001);
+      this._bgGraphics.drawPolygon(polyPts);
+      this._bgGraphics.endFill();
       return;
     }
 
@@ -97,6 +115,7 @@ export class BoardView extends PIXI.Container {
 
     this.x = metrics.boardX;
     this.y = metrics.boardY;
+    this.hitArea = new PIXI.Rectangle(-14, -14, this._boardPixelSize + 28, this._boardPixelSize + 28);
 
     this._drawBoard();
   }
