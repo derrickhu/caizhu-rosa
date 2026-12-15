@@ -8,13 +8,15 @@ import { AudioManager } from '@/core/AudioManager';
 import { SkinManager } from '@/managers/SkinManager';
 import { loadImageTexture } from '@/utils/imageTexture';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
+import { Game } from '@/core/Game';
 
-const PEDESTAL_SIZE = 138;
-const BTN_GAP = 34;
-const ICON_DISPLAY_SIZE = 108;
+// Exact 1:1 Prototype Proportions (matching toy_counter_gachapon_puzzle_ui on 750x1334!)
+const PEDESTAL_W = 160;
+const PEDESTAL_H = 126;
+const ICON_DISPLAY_SIZE = 132;
 
 export const PROP_BAR_TOP_OFFSET = 12;
-export const PROP_BAR_VISUAL_HEIGHT = PEDESTAL_SIZE + 26;
+export const PROP_BAR_VISUAL_HEIGHT = 176;
 
 const SHORT_NAMES: Record<PropType, string> = {
   [PropType.ColorBlast]: '吸色',
@@ -22,33 +24,97 @@ const SHORT_NAMES: Record<PropType, string> = {
   [PropType.WildNext]: '彩虹',
 };
 
+export interface PropBarOptions {
+  /** Optional handler for the bottom-right circular ivory-dish Settings gear button (1:1 prototype!) */
+  onSettingsTap?: () => void;
+}
+
 /**
- * Overseas T0 Sculpted 3D Ceramic Pedestal Prop Dock (Tail Team / game2D_cat standard).
- * ZERO cheap dark translucent code boxes — 3 chunky warm-ivory 3D pedestals sitting directly
- * on the sunlit bottom wooden rail with 3D sculpted Magnet / Mallet / Rainbow Bomb!
+ * 1:1 Prototype-Faithful Bottom Wooden Counter Prop Dock:
+ *  - Left 3 chunky two-tier sculpted ivory ceramic pedestals (`吸色` / `十字` / `彩虹`) with BIG bold
+ *    labels resting directly on the pedestal's front cylinder face + heroic 3D props rising above!
+ *  - Far-right circular ivory-dish Teal Settings gear button resting right on the wooden counter!
  */
 export class PropBar extends PIXI.Container {
   private _buttons: Map<PropType, PropButton> = new Map();
+  private _onSettingsTap?: () => void;
 
-  constructor() {
+  constructor(opts?: PropBarOptions) {
     super();
+    this._onSettingsTap = opts?.onSettingsTap;
     this._createButtons();
     this._bindEvents();
   }
 
   private _createButtons(): void {
     const props = ALL_PROPS;
-    const totalWidth = props.length * PEDESTAL_SIZE + (props.length - 1) * BTN_GAP;
-    let x = -totalWidth / 2 + PEDESTAL_SIZE / 2;
+    const W = Game.logicWidth;
+    const isToyshop = SkinManager.getSelectedTheme().topStageKind === 'toyshop_mascot';
 
-    for (const def of props) {
-      const btn = new PropButton(def.type);
-      btn.x = x;
-      btn.y = PEDESTAL_SIZE * 0.42;
-      this.addChild(btn);
-      this._buttons.set(def.type, btn);
-      x += PEDESTAL_SIZE + BTN_GAP;
+    if (isToyshop && this._onSettingsTap) {
+      // Exact 4-column prototype composition across the bottom cream wood counter!
+      const xs = [W * 0.174, W * 0.418, W * 0.662];
+      props.forEach((def, idx) => {
+        const btn = new PropButton(def.type, true);
+        btn.x = xs[idx] - W / 2;
+        btn.y = 0;
+        this.addChild(btn);
+        this._buttons.set(def.type, btn);
+      });
+
+      // Far-right circular ivory-dish Teal Settings button @ x = 89.2% of width, aligned cleanly to counter!
+      const gearBtn = this._createCounterSettingsButton();
+      gearBtn.x = W * 0.892 - W / 2;
+      gearBtn.y = 22;
+      this.addChild(gearBtn);
+    } else {
+      const gap = 36;
+      const totalWidth = props.length * PEDESTAL_W + (props.length - 1) * gap;
+      let x = -totalWidth / 2 + PEDESTAL_W / 2;
+      for (const def of props) {
+        const btn = new PropButton(def.type, isToyshop);
+        btn.x = x;
+        btn.y = 0;
+        this.addChild(btn);
+        this._buttons.set(def.type, btn);
+        x += PEDESTAL_W + gap;
+      }
     }
+  }
+
+  private _createCounterSettingsButton(): PIXI.Container {
+    const btn = new PIXI.Container();
+    btn.eventMode = 'static';
+    btn.cursor = 'pointer';
+    btn.hitArea = new PIXI.Circle(0, 0, 56);
+
+    const sh = new PIXI.Graphics();
+    sh.beginFill(0x523118, 0.28);
+    sh.drawEllipse(3, 18, 49, 44);
+    sh.endFill();
+    btn.addChild(sh);
+
+    loadImageTexture('subpkg_assets/images/ui/btn_settings_counter.png').then((tex) => {
+      if (!tex || btn.destroyed) return;
+      const sp = new PIXI.Sprite(tex);
+      sp.anchor.set(0.5, 0.5);
+      sp.width = 98;
+      sp.height = 98;
+      btn.addChild(sp);
+    });
+
+    btn.on('pointerdown', () => {
+      AudioManager.play('button');
+      TweenManager.to({ target: btn.scale, props: { x: 0.90, y: 0.90 }, duration: 0.08, ease: Ease.easeOutQuad });
+    });
+    btn.on('pointerup', () => {
+      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.16, ease: Ease.easeOutBack });
+      this._onSettingsTap?.();
+    });
+    btn.on('pointerupoutside', () => {
+      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutQuad });
+    });
+    return btn;
   }
 
   refresh(): void {
@@ -77,50 +143,58 @@ export class PropBar extends PIXI.Container {
 
 class PropButton extends PIXI.Container {
   private _type: PropType;
+  private _isToyshop: boolean;
   private _iconContainer: PIXI.Container;
   private _badgeContainer: PIXI.Container;
   private _badgeBg: PIXI.Graphics;
   private _badgeText: PIXI.Text;
   private _nameLabel: PIXI.Text;
 
-  constructor(type: PropType) {
+  constructor(type: PropType, isToyshop: boolean) {
     super();
     this._type = type;
+    this._isToyshop = isToyshop;
     const def = PROP_DEFS[type];
 
-    // 1. Soft grounding shadow on the wooden rail
+    // 1. Rich grounded cast shadow on the sunlit wooden counter
     const sh = new PIXI.Graphics();
-    sh.beginFill(0x4A2B16, 0.24);
-    sh.drawEllipse(0, 42, 60, 18);
+    sh.beginFill(0x523118, 0.28);
+    sh.drawEllipse(3, 46, 74, 24);
     sh.endFill();
     this.addChild(sh);
 
-    // 2. Theme-native 1:1 Pixar ceramic pedestal (Round two-tier ivory-gold on Toyshop, Square ivory-gold on Oak & Harbor!)
+    // 2. Chunky tall two-tier Pixar ceramic pedestal (Round tall ivory on Toyshop, Square cream-gold on Oak & Harbor!)
     const pedHolder = new PIXI.Container();
     this.addChild(pedHolder);
-    const pedPath = SkinManager.getSelectedTheme().topStageKind === 'toyshop_mascot'
+    const pedPath = isToyshop
       ? 'subpkg_assets/images/ui/prop_pedestal_round.png'
       : 'subpkg_assets/images/ui/prop_pedestal_square.png';
     loadImageTexture(pedPath).then((tex) => {
       if (!tex || pedHolder.destroyed) return;
       const sp = new PIXI.Sprite(tex);
       sp.anchor.set(0.5, 0.5);
-      sp.width = PEDESTAL_SIZE;
-      sp.height = PEDESTAL_SIZE;
-      sp.y = 14;
+      if (isToyshop) {
+        sp.width = PEDESTAL_W;
+        sp.height = PEDESTAL_H;
+        sp.y = 8;
+      } else {
+        sp.width = 148;
+        sp.height = 148;
+        sp.y = 6;
+      }
       pedHolder.addChild(sp);
     });
 
-    // 3. Sculpted 3D prop floating cleanly on top of the ceramic pedestal
+    // 3. Heroic 3D sculpted prop rising boldly above the pedestal rim (1:1 prototype size!)
     this._iconContainer = new PIXI.Container();
-    this._iconContainer.y = -18;
+    this._iconContainer.y = -48;
     this.addChild(this._iconContainer);
     this._buildIcon(def.icon);
 
-    // 4. Crisp coral circular count badge or green video-ad pill on right lip
+    // 4. Chunky warm caramel circular count badge nestled on the pedestal's right upper rim
     this._badgeContainer = new PIXI.Container();
-    this._badgeContainer.x = 46;
-    this._badgeContainer.y = 16;
+    this._badgeContainer.x = 54;
+    this._badgeContainer.y = -6;
     this.addChild(this._badgeContainer);
 
     this._badgeBg = new PIXI.Graphics();
@@ -128,30 +202,32 @@ class PropButton extends PIXI.Container {
 
     this._badgeText = new PIXI.Text('', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
-      fontSize: 19,
-      fill: 0xFFFFFF,
+      fontSize: 24,
+      fill: 0xFFFDF8,
       fontWeight: 'bold',
-      stroke: 0x4A1812,
-      strokeThickness: 3,
+      stroke: 0x5A2E0E,
+      strokeThickness: 3.5,
       lineJoin: 'round',
     }));
     this._badgeText.anchor.set(0.5, 0.5);
     this._badgeContainer.addChild(this._badgeText);
 
-    // 5. Crisp bold rounded short label seated cleanly below the pedestal
+    // 5. BIG chunky cream-yellow label directly on the front cylinder face of the pedestal (1:1 prototype!)
     this._nameLabel = new PIXI.Text(SHORT_NAMES[type] ?? def.name, createCandyTextStyle({
-      fontSize: 22,
-      stroke: 0x5A3418,
-      strokeThickness: 5,
-      shadowDistance: 2,
+      fontSize: 31,
+      fill: ['#FFFDF7', '#FEF0C7'],
+      stroke: 0x6A3A16,
+      strokeThickness: 6.5,
+      shadowColor: 0x4A260C,
+      shadowDistance: 2.5,
     }));
     this._nameLabel.anchor.set(0.5, 0.5);
-    this._nameLabel.y = 66;
+    this._nameLabel.y = isToyshop ? 46 : 66;
     this.addChild(this._nameLabel);
 
     this.eventMode = 'static';
     this.cursor = 'pointer';
-    this.hitArea = new PIXI.RoundedRectangle(-70, -68, 140, 148, 28);
+    this.hitArea = new PIXI.RoundedRectangle(-82, -108, 164, 184, 30);
     this.on('pointerdown', () => {
       AudioManager.play('button');
       this.animateUse();
@@ -172,7 +248,7 @@ class PropButton extends PIXI.Container {
       this._iconContainer.addChild(sprite);
     } else {
       const text = new PIXI.Text(fallbackEmoji, new PIXI.TextStyle({
-        fontSize: 36, fontFamily: 'Arial',
+        fontSize: 40, fontFamily: 'Arial',
       }));
       text.anchor.set(0.5, 0.5);
       this._iconContainer.addChild(text);
@@ -185,24 +261,23 @@ class PropButton extends PIXI.Container {
 
     this._badgeBg.clear();
     if (!canRequestUse) {
-      this._drawPill(0x64748B, 0xE2E8F0, 52, 28);
+      this._drawPill(0x64748B, 0xE2E8F0, 58, 30);
       this._badgeText.text = '已用';
-      this._badgeText.style.fontSize = 15;
+      this._badgeText.style.fontSize = 16;
     } else if (stock > 0) {
-      // Exact 1:1 warm honey-brown / coral circular count badge matching prototypes (3 / 2 / 1)
-      const isToyshop = SkinManager.getSelectedTheme().topStageKind === 'toyshop_mascot';
-      this._badgeBg.lineStyle(3, 0xFFF7E4, 0.98);
-      this._badgeBg.beginFill(isToyshop ? 0xB86D2E : 0xE05344, 1);
-      this._badgeBg.drawCircle(0, 0, 19);
+      // Exact 1:1 warm glossy caramel-brown circular count badge (`3 / 2 / 1`)
+      this._badgeBg.lineStyle(3.5, 0xFFF8E8, 0.98);
+      this._badgeBg.beginFill(this._isToyshop ? 0xB86A28 : 0xE05344, 1);
+      this._badgeBg.drawCircle(0, 0, 22);
       this._badgeBg.endFill();
       this._badgeText.text = String(stock);
-      this._badgeText.style.fontSize = 21;
-      this._badgeContainer.x = 46;
+      this._badgeText.style.fontSize = 24;
+      this._badgeContainer.x = 54;
     } else {
-      this._drawPill(0x16A34A, 0xFFF7E4, 66, 28);
+      this._drawPill(0x16A34A, 0xFFF7E4, 72, 30);
       this._badgeText.text = '▶广告';
-      this._badgeText.style.fontSize = 15;
-      this._badgeContainer.x = 42;
+      this._badgeText.style.fontSize = 16;
+      this._badgeContainer.x = 48;
     }
 
     this._iconContainer.alpha = canRequestUse ? 1 : 0.45;

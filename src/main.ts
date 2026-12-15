@@ -163,11 +163,13 @@ async function main(): Promise<void> {
 
     // Optional local browser visual QA bridge (never active on WeChat MiniGame)
     if (typeof window !== 'undefined' && (window as any).__CAIZHU_QA__) {
+      const { BoardManager } = await import('@/managers/BoardManager');
       (window as any).__CAIZHU_QA_API__ = {
         Game,
         SceneManager,
         SkinManager,
         LevelManager,
+        BoardManager,
         DailyChallengeManager,
         loadingScene,
         homeScene,

@@ -90,17 +90,17 @@ export class TopStageView extends PIXI.Container {
   // ─── Theme 1: Toyshop (1:1 Match to toy_counter_gachapon_puzzle_ui) ────────
 
   private _buildToyshopStage(W: number, SH: number): void {
-    // 1. Fluffy sitting Pixar Shiba resting right on the sunlit pale birch shelf (y = 334/1334)
-    const shelfY = SH * 0.252;
+    // 1. Fluffy sitting Pixar Shiba resting right on the sunlit pale birch shelf (1:1 prototype scale!)
+    const shelfY = Math.round(SH * 0.258);
     const mascotWrap = new PIXI.Container();
-    mascotWrap.x = W * 0.432;
+    mascotWrap.x = W * 0.428;
     mascotWrap.y = shelfY;
     this.addChild(mascotWrap);
     this._mascotWrap = mascotWrap;
 
     const sh = new PIXI.Graphics();
-    sh.beginFill(0x6D4525, 0.20);
-    sh.drawEllipse(0, 2, 74, 15);
+    sh.beginFill(0x6D4525, 0.26);
+    sh.drawEllipse(6, 4, 82, 18);
     sh.endFill();
     mascotWrap.addChild(sh);
 
@@ -109,7 +109,7 @@ export class TopStageView extends PIXI.Container {
     mascotWrap.addChild(sp);
     this._mascotSprite = sp;
 
-    const targetSize = Math.min(232, Math.round(W * 0.31));
+    const targetSize = Math.min(252, Math.round(W * 0.336));
     (Object.keys(SHIBA_PATHS) as Array<keyof typeof SHIBA_PATHS>).forEach((key) => {
       loadImageTexture(SHIBA_PATHS[key]).then((tex) => {
         if (!tex || this.destroyed) return;
@@ -123,17 +123,17 @@ export class TopStageView extends PIXI.Container {
     });
 
     // 2. 2-Layer Brass-Capped Retro Vertical Glass Gacha Tube right beside Shiba on birch shelf
-    const tubeH = Math.min(244, Math.round(SH * 0.184));
+    const tubeH = Math.min(266, Math.round(SH * 0.200));
     const tubeW = Math.round(tubeH * (179 / 420));
     const tubeWrap = new PIXI.Container();
-    tubeWrap.x = W * 0.634;
-    tubeWrap.y = shelfY - tubeH * 0.46;
+    tubeWrap.x = W * 0.638;
+    tubeWrap.y = shelfY - tubeH * 0.455;
     this.addChild(tubeWrap);
     this._previewContainer = tubeWrap;
 
     const tubeSh = new PIXI.Graphics();
-    tubeSh.beginFill(0x6D4525, 0.20);
-    tubeSh.drawEllipse(0, tubeH * 0.48, tubeW * 0.46, 12);
+    tubeSh.beginFill(0x6D4525, 0.26);
+    tubeSh.drawEllipse(4, tubeH * 0.48, tubeW * 0.48, 13);
     tubeSh.endFill();
     tubeWrap.addChild(tubeSh);
 
@@ -159,10 +159,10 @@ export class TopStageView extends PIXI.Container {
       glassLayer.addChild(g);
     });
 
-    // 3 live toys stacked cleanly inside the transparent barrel [18%..72% of tube height]
-    this._previewRadius = Math.max(20, Math.round(tubeW * 0.255));
-    const stepY = this._previewRadius * 1.92;
-    const centerBarrelY = -tubeH * 0.045;
+    // 3 chunky live toys packed snugly inside the transparent glass barrel [18%..74% of tube height]
+    this._previewRadius = Math.max(24, Math.round(tubeW * 0.260));
+    const stepY = this._previewRadius * 1.88;
+    const centerBarrelY = -tubeH * 0.042;
     for (let i = 0; i < 3; i++) {
       const slot = new PIXI.Container();
       slot.x = 0;
@@ -171,10 +171,10 @@ export class TopStageView extends PIXI.Container {
       this._previewSlots.push(slot);
     }
 
-    // 3. Left & Right 1:1 Pixar Turquoise Ceramic Beveled HUD Plaques (with built-in top pill tab!)
-    const plaqueW = Math.min(206, Math.round(W * 0.275));
-    const plaqueH = Math.round(plaqueW * (265 / 360)); // exact native 360:265 aspect — ZERO distortion!
-    const plaqueY = Math.round(SH * 0.068);
+    // 3. Left & Right 1:1 Pixar Turquoise Ceramic Beveled HUD Plaques (exact prototype size & bold typography!)
+    const plaqueW = Math.min(208, Math.round(W * 0.278));
+    const plaqueH = Math.round(plaqueW * (265 / 360));
+    const plaqueY = Math.round(SH * 0.062);
     this._buildToyshopPlaque(18, plaqueY, plaqueW, plaqueH, true);
     this._buildToyshopPlaque(W - plaqueW - 18, plaqueY, plaqueW, plaqueH, false);
   }
@@ -187,7 +187,7 @@ export class TopStageView extends PIXI.Container {
 
     // Subtle soft warm drop shadow behind the ceramic plaque
     const sh = new PIXI.Graphics();
-    sh.beginFill(0x523418, 0.22);
+    sh.beginFill(0x523418, 0.24);
     sh.drawRoundedRect(6, 22, w - 12, h - 18, 30);
     sh.endFill();
     box.addChild(sh);
@@ -202,40 +202,40 @@ export class TopStageView extends PIXI.Container {
       artLayer.addChild(sp);
     });
 
-    // Title sits cleanly inside the built-in top turquoise pill tab (~y = 14.5% of plaque height)
+    // Crisp BIG title inside the built-in top turquoise pill tab (matching prototype "目标" / "步数" scale!)
     const titleStr = isLeft ? this._cfg.leftTitle : this._cfg.rightTitle;
     const title = new PIXI.Text(titleStr, createCandyTextStyle({
-      fontSize: 21,
-      stroke: 0x0E525E,
-      strokeThickness: 4.5,
+      fontSize: titleStr.length <= 2 ? 27 : 24,
+      stroke: 0x0C4F5C,
+      strokeThickness: 5,
       shadowDistance: 1.5,
     }));
     title.anchor.set(0.5, 0.5);
     title.x = w / 2;
-    title.y = Math.round(h * 0.145);
+    title.y = Math.round(h * 0.142);
     box.addChild(title);
 
-    // Warm cream-and-coffee candy value matching `3/5` & `18` in toy_counter_gachapon_puzzle_ui!
+    // Hero chunky cream-and-coffee candy numbers matching prototype `3/5` & `18` 1:1!
     const showStars = isLeft && !!this._cfg.showStarBar;
     const valStr = isLeft ? this._cfg.leftValue : this._cfg.rightValue;
     const val = new PIXI.Text(valStr, createCandyTextStyle({
-      fontSize: showStars ? 38 : 44,
-      fill: ['#FFFDF6', '#FFF2D6'],
-      stroke: 0x8A4E1D,
-      strokeThickness: 6,
+      fontSize: showStars ? 44 : 60,
+      fill: ['#FFFDF7', '#FDECC8'],
+      stroke: 0x8A4C1A,
+      strokeThickness: showStars ? 6.5 : 8,
       shadowColor: 0x5C3110,
-      shadowDistance: 2,
+      shadowDistance: 2.5,
     }));
     val.anchor.set(0.5, 0.5);
     val.x = w / 2;
-    val.y = showStars ? Math.round(h * 0.51) : Math.round(h * 0.60);
+    val.y = showStars ? Math.round(h * 0.47) : Math.round(h * 0.60);
     box.addChild(val);
 
     if (isLeft) {
       this._leftTitleText = title;
       this._leftValueText = val;
       if (showStars) {
-        this._buildStarTrack(box, Math.round(w * 0.17), Math.round(h * 0.77), Math.round(w * 0.66), 9, 24);
+        this._buildStarTrack(box, Math.round(w * 0.16), Math.round(h * 0.73), Math.round(w * 0.68), 9, 27);
       }
     } else {
       this._rightTitleText = title;

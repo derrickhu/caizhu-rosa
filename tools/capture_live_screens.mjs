@@ -247,6 +247,37 @@ async function main() {
     await sleep(1000);
     await cdp.screenshot('06_game_toyshop_blindbox.png');
 
+    // 6b. Level Gameplay — Rich Mid-Game Board (45+ toys across all 9 rows to verify 3D perspective depth, contact shadows & Y-sorting!)
+    await cdp.eval(`(async () => {
+      const api = window.__CAIZHU_QA_API__;
+      const bm = api.levelScene._boardView;
+      const grid = api.BoardManager.grid;
+      const pattern = [
+        [0, 1, 3, 3, 2, 4, 1, 0, 5],
+        [1, 2, 0, 4, 5, 0, 2, 5, 6],
+        [3, 5, 4, 1, 3, 2, 5, 3, 1],
+        [2, 1, 1, 1, 1, 6, 4, 0, 2],
+        [0, 3, 2, 4, 1, 0, 4, 5, 3],
+        [2, 4, 5, 3, 2, 1, 4, 3, 6],
+        [1, 4, 1, 0, 4, 3, 2, 4, 5],
+        [0, 1, 2, 5, 3, 4, 2, 5, 0],
+        [6, 3, 0, 2, 1, 5, 6, 4, 1],
+      ];
+      for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+          // Leave some breathing tiles so grid perspective & contact shadows shine clearly
+          if ((r + c) % 4 === 0 && r !== 3) {
+            grid[r][c] = null;
+          } else {
+            grid[r][c] = { kind: 'normal', color: pattern[r][c] };
+          }
+        }
+      }
+      bm.syncWithBoard(false);
+    })()`);
+    await sleep(600);
+    await cdp.screenshot('06b_game_toyshop_populated.png');
+
     // 7. Classic Gameplay — Theme 2 Oak Tabletop + Crystal Core 3D Jewels
     await cdp.eval(`(async () => {
       const api = window.__CAIZHU_QA_API__;

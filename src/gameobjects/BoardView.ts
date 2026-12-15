@@ -11,6 +11,7 @@ import { getPieceDisplayColor, isMovablePiece, type Piece } from '@/config/Piece
 import { AudioManager } from '@/core/AudioManager';
 import { Platform } from '@/core/PlatformService';
 import { SkinManager } from '@/managers/SkinManager';
+import { BoardPerspective, TOYSHOP_BOARD_QUAD_NORM } from '@/utils/boardPerspective';
 
 export type BoardInteractionMode = 'normal' | 'crossClear' | 'colorBlast' | 'wildPick';
 export type BoardTheme = 'classic' | 'level';
@@ -24,6 +25,9 @@ export class BoardView extends PIXI.Container {
   private _boardPixelSize = 0;
   private _ballRadius = 0;
   private _theme: BoardTheme = 'classic';
+  private _perspective: BoardPerspective | null = null;
+  private _visualTopY = 0;
+  private _visualBottomY = 0;
 
   private _bgGraphics: PIXI.Graphics;
   private _levelBoardArt: PIXI.Container;
@@ -49,6 +53,7 @@ export class BoardView extends PIXI.Container {
     this.addChild(this._levelBoardArt);
 
     this._ballContainer = new PIXI.Container();
+    this._ballContainer.sortableChildren = true;
     this.addChild(this._ballContainer);
 
     this._overlayContainer = new PIXI.Container();
@@ -62,6 +67,23 @@ export class BoardView extends PIXI.Container {
   }
 
   layout(logicWidth: number, logicHeight: number, safeTop: number, opts?: BoardLayoutOptions): void {
+    const activeTheme = SkinManager.getSelectedTheme();
+    if (activeTheme.id === 'toyshop') {
+      // TRUE 2.5D Tabletop Perspective Mode: matches the baked 3D honey-oak wooden tray & 9x9 perspective tiles!
+      this._perspective = new BoardPerspective(TOYSHOP_BOARD_QUAD_NORM, logicWidth, logicHeight, BOARD_SIZE);
+      this._cellSize = Math.round(this._perspective.avgCellW);
+      this._boardPixelSize = Math.round(this._perspective.avgCellW * BOARD_SIZE);
+      this._ballRadius = Math.round(this._perspective.avgCellW * 0.455);
+      this._visualTopY = Math.round(logicHeight * (460 / 1334));
+      this._visualBottomY = Math.round(logicHeight * (1076 / 1334));
+      this.x = 0;
+      this.y = 0;
+      this._bgGraphics.clear();
+      this._levelBoardArt.removeChildren();
+      return;
+    }
+
+    this._perspective = null;
     const layoutOpts = this._theme === 'classic'
       ? { sidePadding: 10, maxCellSize: 100, bottomPadding: 130, ...opts }
       : opts;
@@ -69,12 +91,19 @@ export class BoardView extends PIXI.Container {
     this._cellSize = metrics.cellSize;
     this._boardPixelSize = metrics.boardPixelSize;
     this._ballRadius = Math.floor(this._cellSize * 0.45);
+    const pad = Math.round(this._boardPixelSize * 0.068);
+    this._visualTopY = metrics.boardY - pad;
+    this._visualBottomY = metrics.boardY + this._boardPixelSize + pad;
 
     this.x = metrics.boardX;
     this.y = metrics.boardY;
 
     this._drawBoard();
   }
+
+  get isPerspective(): boolean { return this._perspective !== null; }
+  get visualTopY(): number { return this._visualTopY; }
+  get visualBottomY(): number { return this._visualBottomY; }
 
   private _drawBoard(): void {
     const g = this._bgGraphics;
@@ -139,6 +168,9 @@ export class BoardView extends PIXI.Container {
   }
 
   private _cellPos(row: number, col: number): { x: number; y: number } {
+    if (this._perspective) {
+      return this._perspective.project(col, row);
+    }
     return {
       x: col * (this._cellSize + CELL_GAP),
       y: row * (this._cellSize + CELL_GAP),
@@ -146,6 +178,9 @@ export class BoardView extends PIXI.Container {
   }
 
   private _cellCenter(row: number, col: number): { x: number; y: number } {
+    if (this._perspective) {
+      return this._perspective.cellCenter(row, col);
+    }
     const pos = this._cellPos(row, col);
     return {
       x: pos.x + this._cellSize / 2,
@@ -153,7 +188,50 @@ export class BoardView extends PIXI.Container {
     };
   }
 
+  private _cellDepthScale(row: number, col: number): number {
+    if (!this._perspective) return 1;
+    return this._perspective.cellMetrics(row, col).scale;
+  }
+
+  private _applyBallTransform(ball: BallSprite, row: number, col: number): void {
+    const center = this._cellCenter(row, col);
+    ball.x = center.x;
+    ball.y = center.y;
+    const sc = this._cellDepthScale(row, col);
+    ball.scale.set(sc, sc);
+    // Front rows naturally overlap slightly over back rows for true 3D tabletop depth!
+    ball.zIndex = row * 20 + col;
+  }
+
+  private _drawCellPolygon(g: PIXI.Graphics, row: number, col: number, inset = 0): void {
+    if (this._perspective) {
+      const q = this._perspective.cellQuad(row, col);
+      if (inset > 0) {
+        const cx = (q[0].x + q[1].x + q[2].x + q[3].x) * 0.25;
+        const cy = (q[0].y + q[1].y + q[2].y + q[3].y) * 0.25;
+        const k = Math.max(0.5, 1 - inset / Math.max(10, this._cellSize));
+        g.moveTo(cx + (q[0].x - cx) * k, cy + (q[0].y - cy) * k);
+        g.lineTo(cx + (q[1].x - cx) * k, cy + (q[1].y - cy) * k);
+        g.lineTo(cx + (q[2].x - cx) * k, cy + (q[2].y - cy) * k);
+        g.lineTo(cx + (q[3].x - cx) * k, cy + (q[3].y - cy) * k);
+        g.closePath();
+      } else {
+        g.moveTo(q[0].x, q[0].y);
+        g.lineTo(q[1].x, q[1].y);
+        g.lineTo(q[2].x, q[2].y);
+        g.lineTo(q[3].x, q[3].y);
+        g.closePath();
+      }
+      return;
+    }
+    const { x, y } = this._cellPos(row, col);
+    g.drawRoundedRect(x + inset, y + inset, this._cellSize - inset * 2, this._cellSize - inset * 2, 6);
+  }
+
   private _posToCell(localX: number, localY: number): Point | null {
+    if (this._perspective) {
+      return this._perspective.screenToCell(localX, localY);
+    }
     for (let r = 0; r < BOARD_SIZE; r++) {
       for (let c = 0; c < BOARD_SIZE; c++) {
         const { x, y } = this._cellPos(r, c);
@@ -235,6 +313,8 @@ export class BoardView extends PIXI.Container {
 
       marker.x = center.x;
       marker.y = center.y;
+      const sc = this._cellDepthScale(pos.row, pos.col);
+      marker.scale.set(sc, this._perspective ? sc * 0.78 : sc);
       marker.alpha = 0;
       this._overlayContainer.addChild(marker);
       this._previewMarkers.push(marker);
@@ -348,10 +428,11 @@ export class BoardView extends PIXI.Container {
     const center = this._cellCenter(pos.row, pos.col);
     if (existing) {
       existing.setPiece({ kind: 'wild' });
-      existing.scale.set(1.22);
+      const baseSc = this._cellDepthScale(pos.row, pos.col);
+      existing.scale.set(baseSc * 1.22);
       TweenManager.to({
         target: existing.scale,
-        props: { x: 1, y: 1 },
+        props: { x: baseSc, y: baseSc },
         duration: 0.22,
         ease: Ease.easeOutBack,
       });
@@ -455,10 +536,9 @@ export class BoardView extends PIXI.Container {
   }
 
   private _flashCell(pos: Point): void {
-    const { x, y } = this._cellPos(pos.row, pos.col);
     const flash = new PIXI.Graphics();
-    flash.beginFill(0xFF0000, 0.3);
-    flash.drawRoundedRect(x, y, this._cellSize, this._cellSize, 4);
+    flash.beginFill(0xFF0000, 0.30);
+    this._drawCellPolygon(flash, pos.row, pos.col, 2);
     flash.endFill();
     this.addChild(flash);
 
@@ -495,8 +575,16 @@ export class BoardView extends PIXI.Container {
         const dc = nextPos.col - prevPos.col;
         ball.setTiltPose(dc < 0 ? 'tilt_l' : dc > 0 ? 'tilt_r' : 'front');
         const center = this._cellCenter(nextPos.row, nextPos.col);
+        const nextScale = this._cellDepthScale(nextPos.row, nextPos.col);
+        ball.zIndex = Math.max(prevPos.row, nextPos.row) * 20 + nextPos.col + 15;
         const hopState = { t: 0 };
 
+        TweenManager.to({
+          target: ball.scale,
+          props: { x: nextScale, y: nextScale },
+          duration: 0.048,
+          ease: Ease.linear,
+        });
         TweenManager.to({
           target: ball,
           props: { x: center.x, y: center.y },
@@ -504,10 +592,11 @@ export class BoardView extends PIXI.Container {
           ease: Ease.linear,
           onUpdate: () => {
             hopState.t = Math.min(1, hopState.t + 0.34);
-            ball.setLiftHeight(Math.sin(hopState.t * Math.PI) * 14);
+            ball.setLiftHeight(Math.sin(hopState.t * Math.PI) * 16);
           },
           onComplete: () => {
             ball.setLiftHeight(0);
+            ball.zIndex = nextPos.row * 20 + nextPos.col;
             stepIndex++;
             moveNext();
           },
@@ -854,16 +943,20 @@ export class BoardView extends PIXI.Container {
     };
   }
 
-  /** Colored glow behind the ball on the cell */
+  /** Luminous golden + colored perspective glow behind the ball on the cell */
   private _flashEliminateCell(pos: Point, color: number, intense = false): void {
-    const { x, y } = this._cellPos(pos.row, pos.col);
+    const center = this._cellCenter(pos.row, pos.col);
+    const sc = this._cellDepthScale(pos.row, pos.col);
     const glow = new PIXI.Graphics();
     glow.blendMode = PIXI.BLEND_MODES.ADD;
-    glow.beginFill(color, intense ? 0.3 : 0.16);
-    glow.drawRoundedRect(x + 2, y + 2, this._cellSize - 4, this._cellSize - 4, this._cellSize * 0.12);
+    glow.beginFill(0xFFE680, intense ? 0.42 : 0.28);
+    this._drawCellPolygon(glow, pos.row, pos.col, 1);
     glow.endFill();
-    glow.beginFill(0xFFFFFF, intense ? 0.18 : 0.08);
-    glow.drawCircle(x + this._cellSize / 2, y + this._cellSize / 2, this._cellSize * (intense ? 0.42 : 0.3));
+    glow.beginFill(color, intense ? 0.28 : 0.16);
+    this._drawCellPolygon(glow, pos.row, pos.col, 3);
+    glow.endFill();
+    glow.beginFill(0xFFFFFF, intense ? 0.36 : 0.24);
+    glow.drawCircle(center.x, center.y, this._cellSize * sc * (intense ? 0.48 : 0.38));
     glow.endFill();
 
     const idx = this.getChildIndex(this._ballContainer);
@@ -1271,11 +1364,10 @@ export class BoardView extends PIXI.Container {
     if (newBalls.length > 0) {
       AudioManager.play('nextBalls');
     }
+    const grounded = this._perspective !== null;
     for (const ball of newBalls) {
-      const center = this._cellCenter(ball.position.row, ball.position.col);
-      const sprite = new BallSprite(ball.piece, this._ballRadius);
-      sprite.x = center.x;
-      sprite.y = center.y;
+      const sprite = new BallSprite(ball.piece, this._ballRadius, grounded);
+      this._applyBallTransform(sprite, ball.position.row, ball.position.col);
       this._ballContainer.addChild(sprite);
       this._balls[ball.position.row][ball.position.col] = sprite;
       sprite.animateAppear();
@@ -1284,6 +1376,7 @@ export class BoardView extends PIXI.Container {
 
   private _refreshChangedPieces(changedPieces: ChangedPiece[] | undefined): void {
     if (!changedPieces || changedPieces.length === 0) return;
+    const grounded = this._perspective !== null;
     for (const changed of changedPieces) {
       const { row, col } = changed.position;
       const old = this._balls[row][col];
@@ -1291,10 +1384,8 @@ export class BoardView extends PIXI.Container {
         this._ballContainer.removeChild(old);
         old.destroy();
       }
-      const center = this._cellCenter(row, col);
-      const sprite = new BallSprite(changed.piece, this._ballRadius);
-      sprite.x = center.x;
-      sprite.y = center.y;
+      const sprite = new BallSprite(changed.piece, this._ballRadius, grounded);
+      this._applyBallTransform(sprite, row, col);
       this._ballContainer.addChild(sprite);
       this._balls[row][col] = sprite;
       sprite.animateAppear();
@@ -1314,13 +1405,12 @@ export class BoardView extends PIXI.Container {
     }
 
     const grid = BoardManager.grid;
+    const grounded = this._perspective !== null;
     for (let r = 0; r < BOARD_SIZE; r++) {
       for (let c = 0; c < BOARD_SIZE; c++) {
         if (grid[r][c] !== null) {
-          const center = this._cellCenter(r, c);
-          const sprite = new BallSprite(grid[r][c]!, this._ballRadius);
-          sprite.x = center.x;
-          sprite.y = center.y;
+          const sprite = new BallSprite(grid[r][c]!, this._ballRadius, grounded);
+          this._applyBallTransform(sprite, r, c);
           this._ballContainer.addChild(sprite);
           this._balls[r][c] = sprite;
           if (animateAppear) {

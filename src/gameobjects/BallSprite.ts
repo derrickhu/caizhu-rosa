@@ -32,11 +32,13 @@ export class BallSprite extends PIXI.Container {
   private _bounceTween: any = null;
   private _pose: OrbPose = 'front';
   private _drawVersion = 0;
+  private _grounded3D = false;
 
-  constructor(piece: Piece, radius: number) {
+  constructor(piece: Piece, radius: number, grounded3D = false) {
     super();
     this._piece = piece;
     this._radius = radius;
+    this._grounded3D = grounded3D;
 
     // Layer 1: Independent grounded Contact AO shadow (shrinks & softens when piece lifts!)
     this._shadowLayer = new PIXI.Container();
@@ -104,17 +106,34 @@ export class BallSprite extends PIXI.Container {
   private _initContactShadow(): void {
     const r = this._radius;
     this._shadowFallback.clear();
-    this._shadowFallback.beginFill(0x162A36, 0.30);
-    this._shadowFallback.drawEllipse(0, r * 0.66, r * 0.76, r * 0.28);
-    this._shadowFallback.endFill();
+    if (this._grounded3D) {
+      // Directional tabletop cast shadow + tight warm AO core right on the perspective tile!
+      this._shadowFallback.beginFill(0x203238, 0.36);
+      this._shadowFallback.drawEllipse(r * 0.10, r * 0.44, r * 0.88, r * 0.36);
+      this._shadowFallback.endFill();
+    } else {
+      this._shadowFallback.beginFill(0x162A36, 0.24);
+      this._shadowFallback.drawEllipse(0, r * 0.56, r * 0.72, r * 0.26);
+      this._shadowFallback.endFill();
+    }
 
     loadImageTexture(SHADOW_PATH).then((tex) => {
       if (!tex || this.destroyed) return;
       const sp = new PIXI.Sprite(tex);
       sp.anchor.set(0.5, 0.5);
-      sp.width = r * 2.15;
-      sp.height = r * 2.15;
-      sp.y = r * 0.14;
+      if (this._grounded3D) {
+        // Rich grounded directional tabletop contact shadow hugging the bottom-right rim of the toy!
+        sp.width = r * 2.68;
+        sp.height = r * 2.18;
+        sp.x = r * 0.14;
+        sp.y = r * 0.48;
+        sp.alpha = 1.0;
+      } else {
+        sp.width = r * 1.95;
+        sp.height = r * 1.65;
+        sp.y = r * 0.28;
+        sp.alpha = 0.65;
+      }
       this._shadowLayer.addChild(sp);
       this._shadowSprite = sp;
       this._shadowFallback.visible = false;
@@ -161,10 +180,19 @@ export class BallSprite extends PIXI.Container {
   private _drawOrbSprite(tex: PIXI.Texture): void {
     const r = this._radius;
     const sprite = new PIXI.Sprite(tex);
-    const displaySize = r * 2.12;
-    sprite.width = displaySize;
-    sprite.height = displaySize;
-    sprite.anchor.set(0.5, 0.5);
+    if (this._grounded3D) {
+      // Plump 3/4-angle toy planted solidly deep inside its perspective tile (base seated cleanly, crown rising in 3D!)
+      const displaySize = r * 2.34;
+      sprite.width = displaySize;
+      sprite.height = displaySize;
+      sprite.anchor.set(0.5, 0.84);
+      sprite.y = r * 0.72;
+    } else {
+      const displaySize = r * 2.08;
+      sprite.width = displaySize;
+      sprite.height = displaySize;
+      sprite.anchor.set(0.5, 0.5);
+    }
     this._inner.addChild(sprite);
     this._sprite = sprite;
   }
@@ -194,14 +222,26 @@ export class BallSprite extends PIXI.Container {
     const palette = color === null ? null : BALL_PALETTE[color];
     const ringColor = palette ? palette[0] : 0xFDE047;
     this._selectRing.clear();
-    this._selectRing.beginFill(ringColor, 0.22);
-    this._selectRing.drawCircle(0, 0, r * 1.16);
-    this._selectRing.endFill();
-    this._selectRing.lineStyle(4, 0xFFFFFF, 0.96);
-    this._selectRing.drawCircle(0, 0, r * 1.08);
-    this._selectRing.lineStyle(2.5, ringColor, 0.95);
-    this._selectRing.drawCircle(0, 0, r * 1.18);
-    this._selectRing.lineStyle(0);
+    if (this._grounded3D) {
+      // Foreshortened luminous tabletop halo right under the selected 3D toy on the perspective tile!
+      this._selectRing.beginFill(0xFFF3A4, 0.34);
+      this._selectRing.drawEllipse(0, r * 0.34, r * 1.18, r * 0.72);
+      this._selectRing.endFill();
+      this._selectRing.lineStyle(4, 0xFFFFFF, 0.96);
+      this._selectRing.drawEllipse(0, r * 0.34, r * 1.06, r * 0.62);
+      this._selectRing.lineStyle(2.5, ringColor, 0.95);
+      this._selectRing.drawEllipse(0, r * 0.34, r * 1.18, r * 0.72);
+      this._selectRing.lineStyle(0);
+    } else {
+      this._selectRing.beginFill(ringColor, 0.22);
+      this._selectRing.drawCircle(0, 0, r * 1.16);
+      this._selectRing.endFill();
+      this._selectRing.lineStyle(4, 0xFFFFFF, 0.96);
+      this._selectRing.drawCircle(0, 0, r * 1.08);
+      this._selectRing.lineStyle(2.5, ringColor, 0.95);
+      this._selectRing.drawCircle(0, 0, r * 1.18);
+      this._selectRing.lineStyle(0);
+    }
   }
 
   private _drawImageSprite(path: string, drawVersion: number, scaleMul = 2.12): void {
@@ -212,9 +252,16 @@ export class BallSprite extends PIXI.Container {
         sprite.renderable = false;
         return;
       }
-      sprite.width = r * scaleMul;
-      sprite.height = r * scaleMul;
-      sprite.anchor.set(0.5, 0.5);
+      if (this._grounded3D) {
+        sprite.width = r * Math.max(scaleMul, 2.30);
+        sprite.height = r * Math.max(scaleMul, 2.30);
+        sprite.anchor.set(0.5, 0.84);
+        sprite.y = r * 0.72;
+      } else {
+        sprite.width = r * scaleMul;
+        sprite.height = r * scaleMul;
+        sprite.anchor.set(0.5, 0.5);
+      }
     });
   }
 

@@ -11,6 +11,7 @@ import { LevelCompleteOverlay } from '@/ui/LevelCompleteOverlay';
 import { LevelFailOverlay } from '@/ui/LevelFailOverlay';
 import { SpecialPieceIntroOverlay } from '@/ui/SpecialPieceIntroOverlay';
 import { LevelTutorialOverlay } from '@/ui/LevelTutorialOverlay';
+import { SettingsOverlay } from '@/ui/SettingsOverlay';
 import { PROP_BAR_TOP_OFFSET, PROP_BAR_VISUAL_HEIGHT, PropBar } from '@/ui/PropBar';
 import { PropInfoOverlay } from '@/ui/PropInfoOverlay';
 import { getLevelDef, getLevelStars, getMaxStarScore, getPassScore, TOTAL_LEVELS, type LevelDef } from '@/config/LevelConfig';
@@ -57,6 +58,7 @@ export class LevelScene implements Scene {
   private _introOverlay!: SpecialPieceIntroOverlay;
   private _propInfoOverlay!: PropInfoOverlay;
   private _tutorialOverlay!: LevelTutorialOverlay;
+  private _settingsOverlay: SettingsOverlay | null = null;
   private _levelDef!: LevelDef;
 
   private _timerActive = false;
@@ -109,7 +111,7 @@ export class LevelScene implements Scene {
       mode: 'level',
       leftTitle: `第 ${def.id} 关`,
       leftValue: '0',
-      rightTitle: def.type === 'timed' ? '剩余时间' : '剩余步数',
+      rightTitle: def.type === 'timed' ? '时间' : '步数',
       rightValue: String(def.type === 'timed' ? def.timeLimit ?? 0 : def.stepLimit ?? 0),
       showStarBar: true,
       starThresholds: def.starScores,
@@ -117,29 +119,35 @@ export class LevelScene implements Scene {
     this._topStage.y = 0;
     this.container.addChild(this._topStage);
 
-    // Sculpted 3D Back Button top-left (crisp clearance above HUD plaque!)
+    // Compact sculpted 3D Back Button top-left (crisp clearance well above left HUD plaque!)
     const backBtn = this._createBackButton();
-    backBtn.x = 40;
-    backBtn.y = Math.max(Game.safeTop + 6, 36);
+    backBtn.x = 36;
+    backBtn.y = Math.max(Game.safeTop + 4, 34);
     this.container.addChild(backBtn);
 
-    // 3. Center 3D Beveled Board inside calm 60% tile band
+    // 3. Center 3D Perspective (Toyshop) / Beveled (Oak/Harbor) Board inside calm middle tile band
     this._boardView = new BoardView('level');
     this._boardView.layout(Game.logicWidth, Game.logicHeight, Game.safeTop, {
       sidePadding: LEVEL_BOARD_SIDE_PADDING,
       maxCellSize: layout.boardCellSize,
       bottomPadding: 0,
     });
-    this._boardView.y = layout.boardY;
+    if (!this._boardView.isPerspective) {
+      this._boardView.y = layout.boardY;
+    }
     this.container.addChild(this._boardView);
 
-    // 4. Bottom 15% Warm Ceramic Pedestal Prop Dock
-    this._propBar = new PropBar();
+    // 4. Bottom Warm Ceramic Pedestal Prop Dock + Counter Settings Gear (1:1 prototype!)
+    this._propBar = new PropBar({
+      onSettingsTap: () => this._openSettingsOverlay(),
+    });
     this._propBar.x = Game.logicWidth / 2;
-    this._propBar.y = layout.propY;
+    this._propBar.y = this._boardView.isPerspective
+      ? Math.round(Game.logicHeight * 0.916)
+      : layout.propY;
     this.container.addChild(this._propBar);
 
-    this._createTargetingBanner(layout.boardY - 46);
+    this._createTargetingBanner(this._boardView.isPerspective ? this._boardView.visualTopY - 24 : layout.boardY - 46);
 
     // Overlays
     this._completeOverlay = new LevelCompleteOverlay();
@@ -227,6 +235,7 @@ export class LevelScene implements Scene {
     this._timerActive = false;
     this._tutorialActive = false;
     this._activeTargetingProp = null;
+    this._settingsOverlay = null;
     this._boardView?.setTutorialGate(null);
     this._tutorialOverlay?.hide();
     this._topStage?.destroy();
@@ -288,14 +297,14 @@ export class LevelScene implements Scene {
     if (this._levelDef.type !== 'steps') return;
     const rem = Math.max(0, this._effectiveStepLimit - used);
     const danger: 0 | 1 | 2 = rem <= 3 ? 2 : rem <= 5 ? 1 : 0;
-    this._topStage.setRight('剩余步数', String(rem), danger);
+    this._topStage.setRight('步数', String(rem), danger);
   }
 
   private _updateHudTime(remaining: number): void {
     if (this._levelDef.type !== 'timed') return;
     const secs = Math.ceil(Math.max(0, remaining));
     const danger: 0 | 1 | 2 = secs <= 10 ? 2 : secs <= 20 ? 1 : 0;
-    this._topStage.setRight('剩余时间', `${secs}s`, danger);
+    this._topStage.setRight('时间', `${secs}s`, danger);
   }
 
   private _syncMascotTension(): void {
@@ -904,8 +913,8 @@ export class LevelScene implements Scene {
     if (tex) {
       const sp = new PIXI.Sprite(tex);
       sp.anchor.set(0.5, 0.5);
-      sp.width = 58;
-      sp.height = 58;
+      sp.width = 50;
+      sp.height = 50;
       btn.addChild(sp);
     } else {
       const g = new PIXI.Graphics();
@@ -930,6 +939,14 @@ export class LevelScene implements Scene {
       SceneManager.switchTo('levelSelect');
     });
     return btn;
+  }
+
+  private _openSettingsOverlay(): void {
+    if (!this._settingsOverlay) {
+      this._settingsOverlay = new SettingsOverlay();
+    }
+    this.container.addChild(this._settingsOverlay);
+    this._settingsOverlay.show();
   }
 
   private _shouldRunLevel1Tutorial(levelId: number): boolean {

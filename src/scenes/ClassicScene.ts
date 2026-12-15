@@ -131,11 +131,15 @@ export class ClassicScene implements Scene {
     });
     const boardPad = Math.round(this._boardView.boardPixelSize * 0.068);
     const boardVisualH = this._boardView.boardPixelSize + boardPad * 2;
-    this._boardView.y = middleTop + Math.max(4, Math.round((availH - boardVisualH) * 0.34)) + boardPad;
+    if (!this._boardView.isPerspective) {
+      this._boardView.y = middleTop + Math.max(4, Math.round((availH - boardVisualH) * 0.34)) + boardPad;
+    }
     this.container.addChild(this._boardView);
 
     // Tactile bottom assist bar strictly BELOW the board frame with >= 36px clean air & room for WeChat bottom ad!
-    const boardBottom = this._boardView.y + this._boardView.boardPixelSize + boardPad;
+    const boardBottom = this._boardView.isPerspective
+      ? this._boardView.visualBottomY
+      : this._boardView.y + this._boardView.boardPixelSize + boardPad;
     const assistY = Math.min(H - 134, Math.max(boardBottom + 64, maxSafeAssistY));
     this._createAssistBar(assistY);
 
