@@ -218,29 +218,35 @@ def build_grounded_blindbox_sheet() -> list[tuple[str, Image.Image]]:
 
 def build_realistic_contact_shadow():
     """
-    Creates a lush Pixar tabletop directional contact shadow (192x192):
-      - Crisp grounded dark warm-brown/teal AO core directly beneath the toy's base
-      - Softer directional sunlit shadow cast gently down-right (matching top-left sunlight!)
+    Creates a 100% organic, edge-free 3-lobe PURE GAUSSIAN (exp(-d^2)) Pixar tabletop contact shadow
+    centered cleanly at (96, 96) inside 192x192 so BallSprite places it right under the toy's base:
+      - Lobe 1: Tight contact crevice AO hugging the underside of the toy base
+      - Lobe 2: Soft directional sunlit penumbra spreading gently down-right (+x, +y)
+      - Lobe 3: Ultra-soft ambient ground bounce falloff (zero hard line, zero drawn ellipse!)
     """
     S = 192
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
 
-    # 1. Crisp grounded dark warm-teal-espresso AO directly under the toy's seated base
-    cx0, cy0 = 96.0, 108.0
-    rx0, ry0 = 60.0, 29.0
-    d0 = np.sqrt(((xx - cx0) / rx0) ** 2 + ((yy - cy0) / ry0) ** 2)
-    ao = np.clip(1.0 - d0, 0.0, 1.0) ** 1.55 * 0.72
+    # Pure Gaussian falloff exp(-d^2) -> infinitely smooth, zero visible contour line!
+    d0_sq = ((xx - 94.0) / 44.0) ** 2 + ((yy - 94.0) / 17.0) ** 2
+    lobe_ao = np.exp(-d0_sq) * 0.68
 
-    # 2. Unmistakable warm sunlit directional cast shadow shifted down-right (+18px, +11px)
-    cx1, cy1 = 114.0, 119.0
-    rx1, ry1 = 72.0, 36.0
-    d1 = np.sqrt(((xx - cx1) / rx1) ** 2 + ((yy - cy1) / ry1) ** 2)
-    cast = np.clip(1.0 - d1, 0.0, 1.0) ** 1.85 * 0.44
+    d1_sq = ((xx - 110.0) / 58.0) ** 2 + ((yy - 102.0) / 26.0) ** 2
+    lobe_cast = np.exp(-d1_sq) * 0.46
 
-    alpha = np.clip(ao + cast - ao * cast, 0.0, 0.80)
-    # Warm shaded tabletop shadow tone (never muddy grey — deep warm teal-espresso!)
+    d2_sq = ((xx - 104.0) / 70.0) ** 2 + ((yy - 100.0) / 36.0) ** 2
+    lobe_soft = np.exp(-d2_sq) * 0.16
+
+    # Combine smoothly via probabilistic screen union (never clips into a flat plateau!)
+    alpha = 1.0 - (1.0 - lobe_ao) * (1.0 - lobe_cast) * (1.0 - lobe_soft)
+    # Feather outer 10px margin to strict 0 so texture quad edge is invisible
+    edge_x = np.clip(np.minimum(xx, S - 1 - xx) / 12.0, 0.0, 1.0)
+    edge_y = np.clip(np.minimum(yy, S - 1 - yy) / 12.0, 0.0, 1.0)
+    alpha = np.clip(alpha * edge_x * edge_y, 0.0, 0.84)
+
+    # Warm shaded tabletop ceramic shadow tint (natural over cream & aqua tiles!)
     arr = np.zeros((S, S, 4), dtype=np.uint8)
-    arr[:, :, 0] = 28
+    arr[:, :, 0] = 26
     arr[:, :, 1] = 44
     arr[:, :, 2] = 48
     arr[:, :, 3] = np.clip(alpha * 255.0, 0, 255).astype(np.uint8)
@@ -250,10 +256,64 @@ def build_realistic_contact_shadow():
     return sh_im
 
 
+def build_tall_gacha_tube() -> tuple[Image.Image, Image.Image]:
+    """
+    Re-extracts the exact 1:1 Pixar gacha tube from ui_toyshop_kit_pixar_1to1 and extends ONLY
+    the uniform vertical clear-glass middle cylinder (+116px -> 179x536) so 3 blindbox toys sit
+    comfortably inside the clear glass chamber with generous margin from BOTH brass caps!
+    """
+    kit = base.q4_cells(BRAIN / "ui_toyshop_kit_pixar_1to1_1797293303567.jpg")
+    tube_raw = base.trim_alpha(base.exterior_white_cutout(kit[1], thresh=244, sat_max=14), pad=2)
+    # Resize base extract to canonical 179x420 first (exact deterministic baseline!)
+    base_h = 420
+    base_w = int(round(tube_raw.width * (base_h / tube_raw.height)))
+    tube_420 = tube_raw.resize((base_w, base_h), Image.LANCZOS)
+
+    # Vertical 3-slice extension of ONLY the clean clear-glass cylinder [y=110..270]
+    y1, y2 = 110, 270
+    extra_h = 116
+    new_h = base_h + extra_h  # 536
+    top_cap = tube_420.crop((0, 0, base_w, y1))
+    mid_glass = tube_420.crop((0, y1, base_w, y2)).resize((base_w, (y2 - y1) + extra_h), Image.LANCZOS)
+    bot_base = tube_420.crop((0, y2, base_w, base_h))
+
+    tall = Image.new("RGBA", (base_w, new_h), (0, 0, 0, 0))
+    tall.paste(top_cap, (0, 0))
+    tall.paste(mid_glass, (0, y1))
+    tall.paste(bot_base, (0, y2 + extra_h))
+
+    # Split cleanly into Back Layer (brass cap/base + faint back glass wall) & Front Glass Specular Overlay
+    # Clear glass chamber spans y in [87..410] inside 536px (~16.2% .. 76.5%!)
+    arr = np.asarray(tall, dtype=np.float32)
+    h, w = arr.shape[:2]
+    back = arr.copy()
+    glass = np.zeros_like(arr)
+    for y in range(int(h * 0.165), int(h * 0.760)):
+        for x in range(int(w * 0.10), int(w * 0.90)):
+            r, g, b, a = arr[y, x]
+            if a < 10:
+                continue
+            sat = max(r, g, b) - min(r, g, b)
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            if sat < 24 and lum > 175:
+                back[y, x, 3] = min(a, 34.0)
+                if lum > 224:
+                    glass[y, x] = [255.0, 255.0, 255.0, min(145.0, (lum - 216.0) * 3.8)]
+                elif x < w * 0.21 or x > w * 0.79:
+                    glass[y, x] = [232.0, 248.0, 250.0, 68.0]
+
+    tube_back = Image.fromarray(np.clip(back, 0, 255).astype(np.uint8), mode="RGBA")
+    tube_glass = Image.fromarray(np.clip(glass, 0, 255).astype(np.uint8), mode="RGBA")
+    base.save_png(tube_back, MINIGAME / "subpkg_assets/images/themes/toyshop/gacha_tube_back.png")
+    base.save_png(tube_glass, MINIGAME / "subpkg_assets/images/themes/toyshop/gacha_tube_glass.png")
+    print(f"[tube] Extended clear-glass gacha tube: {tube_back.size} (chamber y=16.5%..76.0%)")
+    return tube_back, tube_glass
+
+
 def build_hero_bottom_bar_kit() -> list[tuple[str, Image.Image]]:
     """
     Installs the tall 28-deg two-tier ceramic pedestal, bottom-right ivory-dish teal gear button,
-    and upgraded props_3d_sheet.png (Magnet + Hero Crimson-Gold Star Hammer + Hero Glowing Rainbow Star Bomb).
+    harmonized top-left ivory-dish teal back button, and upgraded props_3d_sheet.png.
     """
     qa: list[tuple[str, Image.Image]] = []
     kit = base.q4_cells(BRAIN / "toyshop_bottom_bar_kit_1to1_1797295502896.jpg")
@@ -266,10 +326,15 @@ def build_hero_bottom_bar_kit() -> list[tuple[str, Image.Image]]:
     base.save_png(ped, MINIGAME / "subpkg_assets/images/ui/prop_pedestal_round.png")
     qa.append(("pedestal_tall", ped))
 
-    # 2. Bottom-right round ivory-dish teal settings button
+    # 2. Bottom-right round ivory-dish teal settings button + harmonized top-left ivory-dish back button!
     gear_btn = base.fit_square(base.exterior_white_cutout(kit[1], thresh=244, sat_max=14), 192, 0.94)
     base.save_png(gear_btn, MINIGAME / "subpkg_assets/images/ui/btn_settings_counter.png")
     qa.append(("btn_settings_counter", gear_btn))
+
+    back_raw = Image.open(BRAIN / "btn_back_saucer_1to1_1797338466416.jpg").convert("RGB")
+    back_btn = base.fit_square(base.exterior_white_cutout(back_raw, thresh=244, sat_max=14), 192, 0.94)
+    base.save_png(back_btn, MINIGAME / "subpkg_assets/images/ui/btn_back_counter.png")
+    qa.append(("btn_back_counter", back_btn))
 
     # 3. Upgraded props_3d_sheet.png (keep crisp Magnet from existing slot 0, upgrade Mallet & Rainbow Bomb!)
     old_props = Image.open(MINIGAME / "subpkg_assets/images/ui/props_3d_sheet.png").convert("RGBA")
@@ -291,10 +356,11 @@ def main():
     bg_3d = bake_3d_perspective_toyshop_bg()
     qa_toys = build_grounded_blindbox_sheet()
     sh = build_realistic_contact_shadow()
+    tube_back, _ = build_tall_gacha_tube()
     qa_bar = build_hero_bottom_bar_kit()
 
-    # Save visual QA sheet showing all new toys + contact shadow + pedestal + props on checkerboard!
-    items = qa_toys + [("contact_shadow", sh)] + qa_bar
+    # Save visual QA sheet showing all new toys + contact shadow + tall tube + pedestal + props!
+    items = qa_toys + [("contact_shadow", sh), ("tall_tube", tube_back)] + qa_bar
     cols = 4
     rows = (len(items) + cols - 1) // cols
     cell = 220

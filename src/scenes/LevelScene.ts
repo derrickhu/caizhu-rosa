@@ -22,6 +22,8 @@ import { PropType, PROP_REWARDED_AD_UNIT_ID, REVIVE_REWARDED_AD_UNIT_ID } from '
 import { LEVEL1_TUTORIAL_KEY } from '@/config/CloudConfig';
 import { BOARD_SIZE, CELL_GAP } from '@/config/GameConfig';
 import { createBgSprite } from '@/utils/bgHelper';
+import { loadImageTexture } from '@/utils/imageTexture';
+import { TweenManager, Ease } from '@/core/TweenManager';
 import { BallSprite } from '@/gameobjects/BallSprite';
 import { SkinManager } from '@/managers/SkinManager';
 import { getUiIconTexture } from '@/utils/iconLoader';
@@ -119,10 +121,11 @@ export class LevelScene implements Scene {
     this._topStage.y = 0;
     this.container.addChild(this._topStage);
 
-    // Compact sculpted 3D Back Button top-left (crisp clearance well above left HUD plaque!)
+    // Harmonized Ivory-Ceramic-Saucer Back Button top-left (exact sister material to bottom-right Settings dish,
+    // aligned cleanly with WeChat top-right capsule & generously clear above the left HUD plaque!)
     const backBtn = this._createBackButton();
-    backBtn.x = 36;
-    backBtn.y = Math.max(Game.safeTop + 4, 34);
+    backBtn.x = 58;
+    backBtn.y = Math.max(Game.safeTop + 28, 56);
     this.container.addChild(backBtn);
 
     // 3. Center 3D Perspective (Toyshop) / Beveled (Oak/Harbor) Board inside calm middle tile band
@@ -907,27 +910,40 @@ export class LevelScene implements Scene {
     const btn = new PIXI.Container();
     btn.eventMode = 'static';
     btn.cursor = 'pointer';
-    btn.hitArea = new PIXI.Circle(0, 0, 38);
+    btn.hitArea = new PIXI.Circle(0, 0, 44);
 
-    const tex = getUiIconTexture('back');
-    if (tex) {
+    // Soft feathered Gaussian cast shadow (zero hard vector circle edge!)
+    const shHolder = new PIXI.Container();
+    btn.addChild(shHolder);
+    loadImageTexture('subpkg_assets/images/pieces/contact_shadow.png').then((tex) => {
+      if (!tex || shHolder.destroyed) return;
+      const shSp = new PIXI.Sprite(tex);
+      shSp.anchor.set(0.5, 0.5);
+      shSp.width = 112;
+      shSp.height = 104;
+      shSp.x = 2;
+      shSp.y = 14;
+      shSp.alpha = 0.55;
+      shHolder.addChild(shSp);
+    });
+
+    loadImageTexture('subpkg_assets/images/ui/btn_back_counter.png').then((tex) => {
+      if (!tex || btn.destroyed) return;
       const sp = new PIXI.Sprite(tex);
       sp.anchor.set(0.5, 0.5);
-      sp.width = 50;
-      sp.height = 50;
+      sp.width = 76;
+      sp.height = 76;
       btn.addChild(sp);
-    } else {
-      const g = new PIXI.Graphics();
-      g.lineStyle(3, 0xFFF7E4, 0.95);
-      g.beginFill(0x168A90, 1);
-      g.drawCircle(0, 0, 30);
-      g.endFill();
-      btn.addChild(g);
-    }
+    });
 
     btn.on('pointerdown', () => {
       if (this._tutorialActive) return;
       AudioManager.play('button');
+      TweenManager.to({ target: btn.scale, props: { x: 0.90, y: 0.90 }, duration: 0.07, ease: Ease.easeOutQuad });
+    });
+    btn.on('pointerup', () => {
+      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutBack });
+      if (this._tutorialActive) return;
       analytics.track('level_quit', {
         mode: 'level',
         level_id: this._levelDef.id,
@@ -937,6 +953,9 @@ export class LevelScene implements Scene {
         source: 'top_back',
       });
       SceneManager.switchTo('levelSelect');
+    });
+    btn.on('pointerupoutside', () => {
+      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutQuad });
     });
     return btn;
   }

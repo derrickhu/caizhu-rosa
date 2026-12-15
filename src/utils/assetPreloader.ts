@@ -15,6 +15,7 @@ export const IMAGE_ASSETS: readonly string[] = [
   'subpkg_assets/images/ui/prop_pedestal_round.png',
   'subpkg_assets/images/ui/prop_pedestal_square.png',
   'subpkg_assets/images/ui/btn_settings_counter.png',
+  'subpkg_assets/images/ui/btn_back_counter.png',
   'subpkg_assets/images/ui/chapter_pill_cream.png',
   'subpkg_assets/images/ui/star_3d_gold.png',
   'subpkg_assets/images/ui/star_3d_empty.png',

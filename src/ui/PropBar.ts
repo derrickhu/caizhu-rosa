@@ -88,11 +88,19 @@ export class PropBar extends PIXI.Container {
     btn.cursor = 'pointer';
     btn.hitArea = new PIXI.Circle(0, 0, 56);
 
-    const sh = new PIXI.Graphics();
-    sh.beginFill(0x523118, 0.28);
-    sh.drawEllipse(3, 18, 49, 44);
-    sh.endFill();
-    btn.addChild(sh);
+    const shHolder = new PIXI.Container();
+    btn.addChild(shHolder);
+    loadImageTexture('subpkg_assets/images/pieces/contact_shadow.png').then((tex) => {
+      if (!tex || shHolder.destroyed) return;
+      const shSp = new PIXI.Sprite(tex);
+      shSp.anchor.set(0.5, 0.5);
+      shSp.width = 142;
+      shSp.height = 128;
+      shSp.x = 3;
+      shSp.y = 18;
+      shSp.alpha = 0.62;
+      shHolder.addChild(shSp);
+    });
 
     loadImageTexture('subpkg_assets/images/ui/btn_settings_counter.png').then((tex) => {
       if (!tex || btn.destroyed) return;

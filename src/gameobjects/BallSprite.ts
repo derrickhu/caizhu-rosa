@@ -33,19 +33,24 @@ export class BallSprite extends PIXI.Container {
   private _pose: OrbPose = 'front';
   private _drawVersion = 0;
   private _grounded3D = false;
+  private _showShadow = true;
 
-  constructor(piece: Piece, radius: number, grounded3D = false) {
+  constructor(piece: Piece, radius: number, grounded3D = false, showShadow = true) {
     super();
     this._piece = piece;
     this._radius = radius;
     this._grounded3D = grounded3D;
+    this._showShadow = showShadow;
 
     // Layer 1: Independent grounded Contact AO shadow (shrinks & softens when piece lifts!)
     this._shadowLayer = new PIXI.Container();
+    this._shadowLayer.visible = showShadow;
     this.addChild(this._shadowLayer);
     this._shadowFallback = new PIXI.Graphics();
     this._shadowLayer.addChild(this._shadowFallback);
-    this._initContactShadow();
+    if (showShadow) {
+      this._initContactShadow();
+    }
 
     // Layer 2: Luminous selection halo under piece
     this._selectRing = new PIXI.Graphics();
@@ -122,11 +127,11 @@ export class BallSprite extends PIXI.Container {
       const sp = new PIXI.Sprite(tex);
       sp.anchor.set(0.5, 0.5);
       if (this._grounded3D) {
-        // Rich grounded directional tabletop contact shadow hugging the bottom-right rim of the toy!
-        sp.width = r * 2.68;
-        sp.height = r * 2.18;
-        sp.x = r * 0.14;
-        sp.y = r * 0.48;
+        // Pure 3-lobe Gaussian tabletop contact AO + sunlit down-right penumbra centered right under the toy's base!
+        sp.width = r * 2.86;
+        sp.height = r * 2.34;
+        sp.x = r * 0.09;
+        sp.y = r * 0.83;
         sp.alpha = 1.0;
       } else {
         sp.width = r * 1.95;
@@ -181,12 +186,12 @@ export class BallSprite extends PIXI.Container {
     const r = this._radius;
     const sprite = new PIXI.Sprite(tex);
     if (this._grounded3D) {
-      // Plump 3/4-angle toy planted solidly deep inside its perspective tile (base seated cleanly, crown rising in 3D!)
-      const displaySize = r * 2.34;
+      // Plump 3/4-angle toy seated solidly on the tile so its bottom contact shadow breathes naturally below!
+      const displaySize = r * 2.30;
       sprite.width = displaySize;
       sprite.height = displaySize;
       sprite.anchor.set(0.5, 0.84);
-      sprite.y = r * 0.72;
+      sprite.y = r * 0.60;
     } else {
       const displaySize = r * 2.08;
       sprite.width = displaySize;
@@ -253,10 +258,10 @@ export class BallSprite extends PIXI.Container {
         return;
       }
       if (this._grounded3D) {
-        sprite.width = r * Math.max(scaleMul, 2.30);
-        sprite.height = r * Math.max(scaleMul, 2.30);
+        sprite.width = r * Math.max(scaleMul, 2.26);
+        sprite.height = r * Math.max(scaleMul, 2.26);
         sprite.anchor.set(0.5, 0.84);
-        sprite.y = r * 0.72;
+        sprite.y = r * 0.60;
       } else {
         sprite.width = r * scaleMul;
         sprite.height = r * scaleMul;

@@ -6,6 +6,7 @@ import { BallSprite } from '@/gameobjects/BallSprite';
 import { loadImageTexture } from '@/utils/imageTexture';
 import { createCandyTextStyle, createCreamTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import { AudioManager } from '@/core/AudioManager';
+import { Game } from '@/core/Game';
 import type { Piece } from '@/config/PieceConfig';
 
 export type MascotMood = 'idle' | 'cheer' | 'nervous';
@@ -122,9 +123,9 @@ export class TopStageView extends PIXI.Container {
       });
     });
 
-    // 2. 2-Layer Brass-Capped Retro Vertical Glass Gacha Tube right beside Shiba on birch shelf
-    const tubeH = Math.min(266, Math.round(SH * 0.200));
-    const tubeW = Math.round(tubeH * (179 / 420));
+    // 2. 2-Layer Brass-Capped Retro Vertical Glass Gacha Tube (extended clear glass chamber — ZERO cap clipping!)
+    const tubeH = Math.min(296, Math.round(SH * 0.222));
+    const tubeW = Math.round(tubeH * (175 / 536) * 1.12);
     const tubeWrap = new PIXI.Container();
     tubeWrap.x = W * 0.638;
     tubeWrap.y = shelfY - tubeH * 0.455;
@@ -141,6 +142,18 @@ export class TopStageView extends PIXI.Container {
     const ballsLayer = new PIXI.Container();
     const glassLayer = new PIXI.Container();
     tubeWrap.addChild(backLayer, ballsLayer, glassLayer);
+
+    // Hard clip mask locked strictly to the clear glass chamber [17.0%..75.5% of tubeH] so ZERO horns/feet poke out!
+    const chamberTop = -tubeH * 0.330;
+    const chamberBot = tubeH * 0.255;
+    const chamberH = chamberBot - chamberTop;
+    const chamberMask = new PIXI.Graphics();
+    chamberMask.beginFill(0xFFFFFF, 1);
+    chamberMask.drawRoundedRect(-tubeW * 0.38, chamberTop, tubeW * 0.76, chamberH, 10);
+    chamberMask.endFill();
+    chamberMask.renderable = false;
+    tubeWrap.addChild(chamberMask);
+    ballsLayer.mask = chamberMask;
 
     loadImageTexture('subpkg_assets/images/themes/toyshop/gacha_tube_back.png').then((tex) => {
       if (!tex || backLayer.destroyed) return;
@@ -159,22 +172,23 @@ export class TopStageView extends PIXI.Container {
       glassLayer.addChild(g);
     });
 
-    // 3 chunky live toys packed snugly inside the transparent glass barrel [18%..74% of tube height]
-    this._previewRadius = Math.max(24, Math.round(tubeW * 0.260));
-    const stepY = this._previewRadius * 1.88;
-    const centerBarrelY = -tubeH * 0.042;
+    // 3 chunky live toys gravity-stacked gently on the bottom glass floor (zero awkward levitation & generous top glass headroom!)
+    this._previewRadius = Math.max(23, Math.min(26, Math.floor(chamberH / 6.7)));
+    const stepY = Math.round(this._previewRadius * 1.98);
+    const bottomBallY = chamberBot - this._previewRadius - 4;
     for (let i = 0; i < 3; i++) {
       const slot = new PIXI.Container();
       slot.x = 0;
-      slot.y = centerBarrelY - stepY + i * stepY;
+      // i=0 top, i=1 middle, i=2 bottom resting snugly on the glass floor!
+      slot.y = bottomBallY - (2 - i) * stepY;
       ballsLayer.addChild(slot);
       this._previewSlots.push(slot);
     }
 
-    // 3. Left & Right 1:1 Pixar Turquoise Ceramic Beveled HUD Plaques (exact prototype size & bold typography!)
+    // 3. Left & Right 1:1 Pixar Turquoise Ceramic Beveled HUD Plaques (clean clearance below top Back button & WeChat capsule!)
     const plaqueW = Math.min(208, Math.round(W * 0.278));
     const plaqueH = Math.round(plaqueW * (265 / 360));
-    const plaqueY = Math.round(SH * 0.062);
+    const plaqueY = Math.max(Math.round(SH * 0.088), Game.safeTop + 78);
     this._buildToyshopPlaque(18, plaqueY, plaqueW, plaqueH, true);
     this._buildToyshopPlaque(W - plaqueW - 18, plaqueY, plaqueW, plaqueH, false);
   }
@@ -616,12 +630,13 @@ export class TopStageView extends PIXI.Container {
   }
 
   setNextPieces(pieces: Piece[]): void {
+    const isTube = SkinManager.getSelectedTheme().topStageKind === 'toyshop_mascot';
     for (let i = 0; i < this._previewSlots.length; i++) {
       const slot = this._previewSlots[i];
       slot.removeChildren();
       const piece = pieces[i];
       if (!piece) continue;
-      const ball = new BallSprite(piece, this._previewRadius);
+      const ball = new BallSprite(piece, this._previewRadius, false, !isTube);
       ball.scale.set(0.35);
       slot.addChild(ball);
       TweenManager.to({
