@@ -21,14 +21,15 @@ class AudioManagerClass {
     this._sounds.set(name, { src, volume });
   }
 
-  play(name: string): void {
+  play(name: string, opts?: { volumeMul?: number; throttleMs?: number }): void {
     if (this._sfxMuted || !_api) return;
     const entry = this._sounds.get(name);
     if (!entry) return;
 
     const now = Date.now();
+    const throttle = opts?.throttleMs ?? THROTTLE_MS;
     const last = this._lastPlayTime.get(name) || 0;
-    if (now - last < THROTTLE_MS) return;
+    if (now - last < throttle) return;
     this._lastPlayTime.set(name, now);
 
     try {
@@ -36,7 +37,8 @@ class AudioManagerClass {
       if (!audio) return;
       let done = false;
       const cleanup = () => { if (done) return; done = true; try { audio.destroy(); } catch {} };
-      audio.volume = entry.volume;
+      const mul = opts?.volumeMul ?? 1;
+      audio.volume = Math.max(0.05, Math.min(1, entry.volume * mul));
       audio.onError(() => cleanup());
       audio.onEnded(() => cleanup());
       audio.src = entry.src;

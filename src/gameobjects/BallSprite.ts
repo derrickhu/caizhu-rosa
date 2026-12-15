@@ -7,6 +7,9 @@ import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
 import { getHeavyFont } from '@/utils/fontLoader';
 
 const SHADOW_PATH = 'subpkg_assets/images/pieces/contact_shadow.png';
+const SOFT_GLOW_PATH = 'subpkg_assets/images/vfx/vfx_soft_glow.png';
+const MATCH_STARBURST_PATH = 'subpkg_assets/images/vfx/vfx_match_starburst.png';
+const SPARKLE_4PT_PATH = 'subpkg_assets/images/vfx/vfx_sparkle_4pt.png';
 
 const RAINBOW: [number, number, number][] = [
   [0xDC3545, 0xFF6B7A, 0x8B0000],
@@ -22,8 +25,11 @@ export class BallSprite extends PIXI.Container {
   private _shadowLayer: PIXI.Container;
   private _shadowSprite: PIXI.Sprite | null = null;
   private _shadowFallback: PIXI.Graphics;
-  private _selectRing: PIXI.Graphics;
+  private _selectGlowLayer: PIXI.Container;
+  private _selectGlowSprite: PIXI.Sprite | null = null;
+  private _vfxBehindLayer: PIXI.Container;
   private _inner: PIXI.Container;
+  private _vfxFrontLayer: PIXI.Container;
   private _gfx: PIXI.Graphics;
   private _sprite: PIXI.Sprite | null = null;
   private _piece: Piece;
@@ -42,7 +48,7 @@ export class BallSprite extends PIXI.Container {
     this._grounded3D = grounded3D;
     this._showShadow = showShadow;
 
-    // Layer 1: Independent grounded Contact AO shadow (shrinks & softens when piece lifts!)
+    // Layer 1: Independent grounded Contact AO shadow (stays pinned to tile floor when piece hops!)
     this._shadowLayer = new PIXI.Container();
     this._shadowLayer.visible = showShadow;
     this.addChild(this._shadowLayer);
@@ -52,14 +58,23 @@ export class BallSprite extends PIXI.Container {
       this._initContactShadow();
     }
 
-    // Layer 2: Luminous selection halo under piece
-    this._selectRing = new PIXI.Graphics();
-    this._selectRing.visible = false;
-    this.addChild(this._selectRing);
+    // Layer 2: Soft feathered optical warmth on tile surface when selected (ZERO harsh vector ring!)
+    this._selectGlowLayer = new PIXI.Container();
+    this._selectGlowLayer.visible = false;
+    this.addChild(this._selectGlowLayer);
+    this._initSelectGlow();
 
-    // Layer 3: Elevated 3D-baked piece body (hops/squashes independently of grounded shadow)
+    // Layer 3: Behind-toy radiant burst (prototype golden starburst during match anticipation / arrival flash)
+    this._vfxBehindLayer = new PIXI.Container();
+    this.addChild(this._vfxBehindLayer);
+
+    // Layer 4: Elevated 3D-baked piece body (hops/squashes independently of grounded shadow)
     this._inner = new PIXI.Container();
     this.addChild(this._inner);
+
+    // Layer 5: Front sparkle glints (4-point diamond stars twinkling over toy rim)
+    this._vfxFrontLayer = new PIXI.Container();
+    this.addChild(this._vfxFrontLayer);
 
     this._gfx = new PIXI.Graphics();
     this._inner.addChild(this._gfx);
@@ -221,31 +236,37 @@ export class BallSprite extends PIXI.Container {
     this._inner.addChild(t);
   }
 
-  private _redrawSelectRing(): void {
+  /** Soft feathered floor spotlight under selected piece (zero vector stroke line!). */
+  private _initSelectGlow(): void {
     const r = this._radius;
-    const color = getPieceColor(this._piece);
-    const palette = color === null ? null : BALL_PALETTE[color];
-    const ringColor = palette ? palette[0] : 0xFDE047;
-    this._selectRing.clear();
-    if (this._grounded3D) {
-      // Foreshortened luminous tabletop halo right under the selected 3D toy on the perspective tile!
-      this._selectRing.beginFill(0xFFF3A4, 0.34);
-      this._selectRing.drawEllipse(0, r * 0.34, r * 1.18, r * 0.72);
-      this._selectRing.endFill();
-      this._selectRing.lineStyle(4, 0xFFFFFF, 0.96);
-      this._selectRing.drawEllipse(0, r * 0.34, r * 1.06, r * 0.62);
-      this._selectRing.lineStyle(2.5, ringColor, 0.95);
-      this._selectRing.drawEllipse(0, r * 0.34, r * 1.18, r * 0.72);
-      this._selectRing.lineStyle(0);
-    } else {
-      this._selectRing.beginFill(ringColor, 0.22);
-      this._selectRing.drawCircle(0, 0, r * 1.16);
-      this._selectRing.endFill();
-      this._selectRing.lineStyle(4, 0xFFFFFF, 0.96);
-      this._selectRing.drawCircle(0, 0, r * 1.08);
-      this._selectRing.lineStyle(2.5, ringColor, 0.95);
-      this._selectRing.drawCircle(0, 0, r * 1.18);
-      this._selectRing.lineStyle(0);
+    loadImageTexture(SOFT_GLOW_PATH).then((tex) => {
+      if (!tex || this.destroyed) return;
+      const warm = new PIXI.Sprite(tex);
+      warm.anchor.set(0.5, 0.5);
+      warm.blendMode = PIXI.BLEND_MODES.NORMAL;
+      warm.tint = 0xFFD966;
+      warm.width = r * 2.45;
+      warm.height = this._grounded3D ? r * 1.42 : r * 2.15;
+      warm.y = this._grounded3D ? r * 0.62 : 0;
+      warm.alpha = 0.52;
+      this._selectGlowLayer.addChild(warm);
+
+      const sp = new PIXI.Sprite(tex);
+      sp.anchor.set(0.5, 0.5);
+      sp.blendMode = PIXI.BLEND_MODES.ADD;
+      sp.width = r * 2.55;
+      sp.height = this._grounded3D ? r * 1.48 : r * 2.20;
+      sp.y = this._grounded3D ? r * 0.62 : 0;
+      sp.alpha = 0.66;
+      this._selectGlowLayer.addChild(sp);
+      this._selectGlowSprite = sp;
+    });
+  }
+
+  private _redrawSelectRing(): void {
+    // Intentionally soft optical glow only (no harsh vector circle outline!)
+    if (this._selectGlowSprite) {
+      this._selectGlowSprite.alpha = 0.62;
     }
   }
 
@@ -339,13 +360,25 @@ export class BallSprite extends PIXI.Container {
       TweenManager.cancel(this._bounceTween);
       this._bounceTween = null;
     }
+    TweenManager.cancelTarget(this._inner.scale);
 
     if (selected) {
-      this._redrawSelectRing();
-      this._selectRing.visible = true;
-      this._startBounce();
+      this._selectGlowLayer.visible = true;
+      // Instant tactile squash-pop anticipation on tap before upbeat bouncy loop!
+      this._inner.scale.set(1.18, 0.82);
+      TweenManager.to({
+        target: this._inner.scale,
+        props: { x: 1.04, y: 1.04 },
+        duration: 0.11,
+        ease: Ease.easeOutBack,
+        onComplete: () => {
+          if (this._selected && !this.destroyed) {
+            this._startBounce();
+          }
+        },
+      });
     } else {
-      this._selectRing.visible = false;
+      this._selectGlowLayer.visible = false;
       this.setLiftHeight(0);
       this.setTiltPose('front');
       this._inner.scale.set(1, 1);
@@ -358,27 +391,275 @@ export class BallSprite extends PIXI.Container {
       if (!this._selected || this.destroyed) return;
       toggle = !toggle;
       this.setTiltPose(toggle ? 'tilt_l' : 'tilt_r');
+      // Upward stretch as toy springs into the air!
+      TweenManager.to({
+        target: this._inner.scale,
+        props: { x: 0.96, y: 1.10 },
+        duration: 0.21,
+        ease: Ease.easeOutQuad,
+      });
       const state = { lift: 0 };
       this._bounceTween = TweenManager.to({
         target: state,
-        props: { lift: 10 },
-        duration: 0.26,
+        props: { lift: 16 },
+        duration: 0.22,
         ease: Ease.easeOutQuad,
         onUpdate: () => this.setLiftHeight(state.lift),
         onComplete: () => {
           if (!this._selected || this.destroyed) return;
+          TweenManager.to({
+            target: this._inner.scale,
+            props: { x: 1.04, y: 0.97 },
+            duration: 0.18,
+            ease: Ease.easeInQuad,
+          });
           this._bounceTween = TweenManager.to({
             target: state,
             props: { lift: 0 },
-            duration: 0.26,
+            duration: 0.20,
             ease: Ease.easeInQuad,
             onUpdate: () => this.setLiftHeight(state.lift),
-            onComplete: step,
+            onComplete: () => {
+              if (!this._selected || this.destroyed) return;
+              // Cute soft landing cushion squash right as toy kisses the tile!
+              this._inner.scale.set(1.12, 0.88);
+              TweenManager.to({
+                target: this._inner.scale,
+                props: { x: 1.0, y: 1.0 },
+                duration: 0.09,
+                ease: Ease.easeOutQuad,
+                onComplete: step,
+              });
+            },
           });
         },
       });
     };
     step();
+  }
+
+  /**
+   * Prototype 5-in-a-Row Match Anticipation Ceremony:
+   * Swells the toy proudly (1.0 -> 1.26) & blooms a radiant warm golden starburst + twinkling
+   * 4-point diamond glints behind & around it right before the pop wave!
+   */
+  animateMatchCharge(durationSec = 0.34): void {
+    this.setSelected(false);
+    this.setTiltPose('front');
+    const r = this._radius;
+
+    // 1. Proud triumphant swell + slight air lift
+    TweenManager.cancelTarget(this._inner.scale);
+    TweenManager.to({
+      target: this._inner.scale,
+      props: { x: 1.24, y: 1.24 },
+      duration: Math.min(0.20, durationSec * 0.6),
+      ease: Ease.easeOutBack,
+    });
+    const liftState = { lift: 0 };
+    TweenManager.to({
+      target: liftState,
+      props: { lift: 7 },
+      duration: Math.min(0.18, durationSec * 0.55),
+      ease: Ease.easeOutQuad,
+      onUpdate: () => this.setLiftHeight(liftState.lift),
+    });
+
+    // 2. Dual-pass golden starburst bloom right behind the swollen toy (1:1 prototype glowing ducks!
+    //    Bright-arena dual-pass: warm honey-gold NORMAL base under luminous ADD glow so sunbeams
+    //    never wash out to pure white over cream tiles!)
+    loadImageTexture(MATCH_STARBURST_PATH).then((tex) => {
+      if (!tex || this.destroyed) return;
+      const targetSz = r * 4.35;
+
+      const warmBase = new PIXI.Sprite(tex);
+      warmBase.anchor.set(0.5, 0.5);
+      warmBase.blendMode = PIXI.BLEND_MODES.NORMAL;
+      warmBase.tint = 0xFFD038;
+      warmBase.y = this._grounded3D ? -r * 0.14 : 0;
+      warmBase.width = targetSz * 0.45;
+      warmBase.height = targetSz * 0.45;
+      warmBase.alpha = 0;
+      this._vfxBehindLayer.addChild(warmBase);
+
+      TweenManager.to({
+        target: warmBase,
+        props: { width: targetSz, height: targetSz, alpha: 0.80, rotation: 0.40 },
+        duration: durationSec * 0.78,
+        ease: Ease.easeOutBack,
+      });
+
+      const burst = new PIXI.Sprite(tex);
+      burst.anchor.set(0.5, 0.5);
+      burst.blendMode = PIXI.BLEND_MODES.ADD;
+      burst.y = this._grounded3D ? -r * 0.14 : 0;
+      burst.width = targetSz * 0.42;
+      burst.height = targetSz * 0.42;
+      burst.alpha = 0;
+      this._vfxBehindLayer.addChild(burst);
+
+      TweenManager.to({
+        target: burst,
+        props: { width: targetSz * 0.96, height: targetSz * 0.96, alpha: 0.90, rotation: -0.28 },
+        duration: durationSec * 0.78,
+        ease: Ease.easeOutBack,
+      });
+    });
+
+    // 3. Two twinkling 4-point diamond stars hugging the toy's sunny rim!
+    loadImageTexture(SPARKLE_4PT_PATH).then((tex) => {
+      if (!tex || this.destroyed) return;
+      const spots = [
+        { x: -r * 0.95, y: -r * 0.82, sz: r * 1.05, delay: 0.02 },
+        { x: r * 0.98, y: -r * 0.52, sz: r * 0.88, delay: 0.08 },
+      ];
+      for (const s of spots) {
+        const sp = new PIXI.Sprite(tex);
+        sp.anchor.set(0.5, 0.5);
+        sp.blendMode = PIXI.BLEND_MODES.ADD;
+        sp.x = s.x;
+        sp.y = s.y;
+        sp.width = 4;
+        sp.height = 4;
+        sp.alpha = 0;
+        this._vfxFrontLayer.addChild(sp);
+        TweenManager.to({
+          target: sp,
+          props: { width: s.sz, height: s.sz, alpha: 1, rotation: 0.4 },
+          duration: 0.18,
+          delay: s.delay,
+          ease: Ease.easeOutBack,
+        });
+      }
+    });
+  }
+
+  /**
+   * 3x Crisp Attention Shimmer Flashes immediately after a newly spawned toy flies in and lands,
+   * making every newly arrived piece unmistakable on a busy board (zero harsh borders!).
+   */
+  animateNewArrivalAlert(): void {
+    const r = this._radius;
+    // Elastic arrival squash first
+    this.animateLandSquash();
+
+    loadImageTexture(SOFT_GLOW_PATH).then((tex) => {
+      if (!tex || this.destroyed) return;
+      // Dual-pass golden shimmer (warm NORMAL base + bright ADD glow) so 3 flashes read clearly on cream tiles!
+      const haloWrap = new PIXI.Container();
+      haloWrap.y = this._grounded3D ? -r * 0.10 : 0;
+      haloWrap.alpha = 0;
+
+      const warmBase = new PIXI.Sprite(tex);
+      warmBase.anchor.set(0.5, 0.5);
+      warmBase.blendMode = PIXI.BLEND_MODES.NORMAL;
+      warmBase.tint = 0xFFD24D;
+      warmBase.width = r * 3.25;
+      warmBase.height = r * 3.25;
+      warmBase.alpha = 0.78;
+      haloWrap.addChild(warmBase);
+
+      const halo = new PIXI.Sprite(tex);
+      halo.anchor.set(0.5, 0.5);
+      halo.blendMode = PIXI.BLEND_MODES.ADD;
+      halo.width = r * 3.05;
+      halo.height = r * 3.05;
+      halo.alpha = 0.92;
+      haloWrap.addChild(halo);
+
+      this._vfxBehindLayer.addChild(haloWrap);
+
+      // 3 crisp rhythmic attention flashes (~0.21s each)
+      let pulseIdx = 0;
+      const runPulse = () => {
+        if (this.destroyed || pulseIdx >= 3) {
+          if (!haloWrap.destroyed) {
+            this._vfxBehindLayer.removeChild(haloWrap);
+            haloWrap.destroy({ children: true });
+          }
+          return;
+        }
+        pulseIdx++;
+        // Soft radial bloom + lively scale pulse on the newly arrived toy
+        TweenManager.to({
+          target: haloWrap,
+          props: { alpha: 1 },
+          duration: 0.09,
+          ease: Ease.easeOutQuad,
+          onComplete: () => {
+            if (this.destroyed || haloWrap.destroyed) return;
+            TweenManager.to({
+              target: haloWrap,
+              props: { alpha: 0.08 },
+              duration: 0.12,
+              ease: Ease.easeInQuad,
+              onComplete: runPulse,
+            });
+          },
+        });
+        if (!this._selected) {
+          TweenManager.to({
+            target: this._inner.scale,
+            props: { x: 1.11, y: 1.11 },
+            duration: 0.09,
+            ease: Ease.easeOutQuad,
+            onComplete: () => {
+              if (!this.destroyed && !this._selected) {
+                TweenManager.to({
+                  target: this._inner.scale,
+                  props: { x: 1, y: 1 },
+                  duration: 0.11,
+                  ease: Ease.easeOutQuad,
+                });
+              }
+            },
+          });
+        }
+      };
+      runPulse();
+    });
+
+    // Two crisp twinkling 4-pt diamond glints above the newly landed toy's crown
+    loadImageTexture(SPARKLE_4PT_PATH).then((tex) => {
+      if (!tex || this.destroyed) return;
+      const glints = [
+        { x: -r * 0.72, y: -r * 0.92, delay: 0.04, sz: r * 0.92 },
+        { x: r * 0.76, y: -r * 0.74, delay: 0.24, sz: r * 0.80 },
+      ];
+      for (const gl of glints) {
+        const sp = new PIXI.Sprite(tex);
+        sp.anchor.set(0.5, 0.5);
+        sp.blendMode = PIXI.BLEND_MODES.ADD;
+        sp.x = gl.x;
+        sp.y = gl.y;
+        sp.width = 4;
+        sp.height = 4;
+        sp.alpha = 0;
+        this._vfxFrontLayer.addChild(sp);
+        TweenManager.to({
+          target: sp,
+          props: { width: gl.sz, height: gl.sz, alpha: 1, rotation: 0.5 },
+          duration: 0.16,
+          delay: gl.delay,
+          ease: Ease.easeOutBack,
+          onComplete: () => {
+            if (this.destroyed || sp.destroyed) return;
+            TweenManager.to({
+              target: sp,
+              props: { alpha: 0, width: gl.sz * 0.3, height: gl.sz * 0.3 },
+              duration: 0.22,
+              ease: Ease.easeInQuad,
+              onComplete: () => {
+                if (!sp.destroyed) {
+                  this._vfxFrontLayer.removeChild(sp);
+                  sp.destroy();
+                }
+              },
+            });
+          },
+        });
+      }
+    });
   }
 
   animateAppear(): void {

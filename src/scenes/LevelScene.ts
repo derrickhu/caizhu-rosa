@@ -138,6 +138,17 @@ export class LevelScene implements Scene {
     if (!this._boardView.isPerspective) {
       this._boardView.y = layout.boardY;
     }
+    this._boardView.setFeedbackHooks({
+      getScoreTargetGlobal: () => this._topStage.getLeftScoreGlobalCenter(),
+      onScoreStarArrived: (partialTotal, isFinal, totalDelta) => {
+        this._topStage.pulseLeftScore(partialTotal, isFinal ? totalDelta : undefined);
+        const maxScore = getMaxStarScore(this._levelDef.starScores);
+        const stars = getLevelStars(partialTotal, this._levelDef.starScores);
+        this._topStage.setStarProgress(maxScore > 0 ? partialTotal / maxScore : 0, stars);
+      },
+      getSpawnOriginGlobal: () => this._topStage.getPreviewGlobalCenter(),
+      onSpawnDispense: () => this._topStage.animateTubeDispense(),
+    });
     this.container.addChild(this._boardView);
 
     // 4. Bottom Warm Ceramic Pedestal Prop Dock + Counter Settings Gear (1:1 prototype!)
@@ -324,10 +335,18 @@ export class LevelScene implements Scene {
 
   // ─── Game State Handlers ─────────────────────────────────
 
-  private _onScoreChanged = (_total: number, _delta: number) => {
+  private _onScoreChanged = (_total: number, delta: number) => {
     if (this._finished) return;
     const score = BoardManager.score;
-    this._updateHudScore(score);
+    const maxScore = getMaxStarScore(this._levelDef.starScores);
+    const stars = getLevelStars(score, this._levelDef.starScores);
+    // Smooth rolling odometer update (never abruptly snaps ahead of flying score stars!)
+    if (delta > 0) {
+      this._topStage.pulseLeftScore(score);
+    } else {
+      this._topStage.setLeft(`第 ${this._levelDef.id} 关`, String(score));
+    }
+    this._topStage.setStarProgress(maxScore > 0 ? score / maxScore : 0, stars);
 
     if (this._levelDef.type === 'steps') {
       this._updateHudSteps(BoardManager.stepsUsed);
@@ -347,9 +366,7 @@ export class LevelScene implements Scene {
 
   private _onBoardEliminated = () => {
     if (this._finished) return;
-    const score = BoardManager.score;
-    this._updateHudScore(score);
-
+    // Let flying score stars & _onScoreChanged drive the HUD score roll cleanly after match ceremony!
     if (this._levelDef.type === 'steps') {
       this._updateHudSteps(BoardManager.stepsUsed);
     }

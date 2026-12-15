@@ -134,6 +134,14 @@ export class ClassicScene implements Scene {
     if (!this._boardView.isPerspective) {
       this._boardView.y = middleTop + Math.max(4, Math.round((availH - boardVisualH) * 0.34)) + boardPad;
     }
+    this._boardView.setFeedbackHooks({
+      getScoreTargetGlobal: () => this._topStage.getLeftScoreGlobalCenter(),
+      onScoreStarArrived: (partialTotal, isFinal, totalDelta) => {
+        this._topStage.pulseLeftScore(partialTotal, isFinal ? totalDelta : undefined);
+      },
+      getSpawnOriginGlobal: () => this._topStage.getPreviewGlobalCenter(),
+      onSpawnDispense: () => this._topStage.animateTubeDispense(),
+    });
     this.container.addChild(this._boardView);
 
     // Tactile bottom assist bar strictly BELOW the board frame with >= 36px clean air & room for WeChat bottom ad!
@@ -213,8 +221,12 @@ export class ClassicScene implements Scene {
     this._topStage?.update(dt);
   }
 
-  private _onScoreChanged = (total: number, _delta: number) => {
-    this._topStage.setLeft(null, String(total));
+  private _onScoreChanged = (total: number, delta: number) => {
+    if (delta > 0) {
+      this._topStage.pulseLeftScore(total);
+    } else {
+      this._topStage.setLeft(null, String(total));
+    }
     const compareBest = this._isDaily
       ? Math.max(this._roundStartBestScore, DailyChallengeManager.bestScoreToday)
       : BoardManager.bestScore;

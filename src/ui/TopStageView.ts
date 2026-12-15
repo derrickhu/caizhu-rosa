@@ -64,6 +64,9 @@ export class TopStageView extends PIXI.Container {
   private _previewSlots: PIXI.Container[] = [];
   private _previewRadius = 24;
   private _previewContainer!: PIXI.Container;
+  private _leftPlaqueWrap: PIXI.Container | null = null;
+  private _displayedLeftScore = 0;
+  private _scoreRollState = { val: 0 };
 
   constructor(cfg: TopStageConfig) {
     super();
@@ -195,9 +198,14 @@ export class TopStageView extends PIXI.Container {
 
   private _buildToyshopPlaque(x: number, y: number, w: number, h: number, isLeft: boolean): void {
     const box = new PIXI.Container();
-    box.x = x;
-    box.y = y;
+    // Pivot around center so elastic score-arrival pop-bounce expands evenly from center!
+    box.x = x + w / 2;
+    box.y = y + h / 2;
+    box.pivot.set(w / 2, h / 2);
     this.addChild(box);
+    if (isLeft) {
+      this._leftPlaqueWrap = box;
+    }
 
     // Subtle soft warm drop shadow behind the ceramic plaque
     const sh = new PIXI.Graphics();
@@ -519,7 +527,162 @@ export class TopStageView extends PIXI.Container {
         this._leftTitleText.text = title;
       }
     }
-    if (this._leftValueText) this._leftValueText.text = value;
+    if (this._leftValueText) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) {
+        this._displayedLeftScore = parsed;
+        this._scoreRollState.val = parsed;
+      }
+      this._leftValueText.text = value;
+    }
+  }
+
+  /** Returns the exact global screen point of the top-left score value for flying score-star targeting! */
+  getLeftScoreGlobalCenter(): PIXI.Point {
+    if (this._leftValueText && !this._leftValueText.destroyed) {
+      return this._leftValueText.toGlobal(new PIXI.Point(0, 0));
+    }
+    return this.toGlobal(new PIXI.Point(this._cfg.width * 0.16, 175));
+  }
+
+  /**
+   * Commercial HUD arrival feedback when flying score stars land in the top-left score plaque:
+   *  - Elastic plaque & number bounce
+   *  - Smooth rolling odometer counter up to targetScore
+   *  - Warm golden flash shimmer inside the plaque
+   *  - Crisp floating `+N` candy micro-popup right under the score plaque
+   */
+  pulseLeftScore(targetScore: number, popupDelta?: number): void {
+    if (this.destroyed) return;
+
+    // 1. Smooth rolling score counter
+    if (this._leftValueText && !this._leftValueText.destroyed) {
+      const from = this._displayedLeftScore;
+      const to = Math.max(from, targetScore);
+      this._displayedLeftScore = to;
+      TweenManager.cancelTarget(this._scoreRollState);
+      this._scoreRollState.val = from;
+      TweenManager.to({
+        target: this._scoreRollState,
+        props: { val: to },
+        duration: 0.24,
+        ease: Ease.easeOutQuad,
+        onUpdate: () => {
+          if (this._leftValueText && !this._leftValueText.destroyed) {
+            this._leftValueText.text = String(Math.round(this._scoreRollState.val));
+          }
+        },
+        onComplete: () => {
+          if (this._leftValueText && !this._leftValueText.destroyed) {
+            this._leftValueText.text = String(to);
+          }
+        },
+      });
+
+      // Number micro-pop
+      TweenManager.cancelTarget(this._leftValueText.scale);
+      this._leftValueText.scale.set(1.26, 1.26);
+      TweenManager.to({
+        target: this._leftValueText.scale,
+        props: { x: 1, y: 1 },
+        duration: 0.24,
+        ease: Ease.easeOutBack,
+      });
+    }
+
+    // 2. Plaque elastic pop + warm golden shimmer flash
+    if (this._leftPlaqueWrap && !this._leftPlaqueWrap.destroyed) {
+      TweenManager.cancelTarget(this._leftPlaqueWrap.scale);
+      this._leftPlaqueWrap.scale.set(1.12, 1.12);
+      TweenManager.to({
+        target: this._leftPlaqueWrap.scale,
+        props: { x: 1, y: 1 },
+        duration: 0.26,
+        ease: Ease.easeOutBack,
+      });
+    }
+
+    const localTarget = this.toLocal(this.getLeftScoreGlobalCenter());
+    loadImageTexture('subpkg_assets/images/vfx/vfx_soft_glow.png').then((tex) => {
+      if (!tex || this.destroyed) return;
+      const flash = new PIXI.Sprite(tex);
+      flash.anchor.set(0.5, 0.5);
+      flash.blendMode = PIXI.BLEND_MODES.ADD;
+      flash.x = localTarget.x;
+      flash.y = localTarget.y;
+      flash.width = 160;
+      flash.height = 120;
+      flash.alpha = 0.85;
+      this.addChild(flash);
+      TweenManager.to({
+        target: flash,
+        props: { alpha: 0, width: 220, height: 165 },
+        duration: 0.26,
+        ease: Ease.easeOutQuad,
+        onComplete: () => {
+          if (!flash.destroyed) {
+            this.removeChild(flash);
+            flash.destroy();
+          }
+        },
+      });
+    });
+
+    // 3. Optional crisp `+N` candy popup directly below score plaque (diegetic currency-to-HUD closure!)
+    if (popupDelta && popupDelta > 0) {
+      const pop = new PIXI.Text(`+${popupDelta}`, createCandyTextStyle({
+        fontSize: 30,
+        fill: ['#FFFDF4', '#FDE047'],
+        stroke: 0x8A4C1A,
+        strokeThickness: 5.5,
+        shadowColor: 0x4A260C,
+        shadowDistance: 2,
+      }));
+      pop.anchor.set(0.5, 0.5);
+      // Place cleanly below/right of the plaque rim so it never overlaps the big rolling score digits
+      pop.x = localTarget.x + 56;
+      pop.y = localTarget.y + 66;
+      pop.scale.set(0.4);
+      this.addChild(pop);
+
+      TweenManager.to({
+        target: pop.scale,
+        props: { x: 1.05, y: 1.05 },
+        duration: 0.16,
+        ease: Ease.easeOutBack,
+      });
+      TweenManager.to({
+        target: pop,
+        props: { y: pop.y - 24 },
+        duration: 0.56,
+        ease: Ease.easeOutQuad,
+      });
+      TweenManager.to({
+        target: pop,
+        props: { alpha: 0 },
+        duration: 0.24,
+        delay: 0.36,
+        onComplete: () => {
+          if (!pop.destroyed) {
+            this.removeChild(pop);
+            pop.destroy();
+          }
+        },
+      });
+    }
+  }
+
+  /** Tactile recoil jiggle on the gacha tube / chute / boat when dispensing 3 new pieces onto the board! */
+  animateTubeDispense(): void {
+    if (!this._previewContainer || this._previewContainer.destroyed) return;
+    TweenManager.cancelTarget(this._previewContainer.scale);
+    this._previewContainer.scale.set(1.09, 0.92);
+    TweenManager.to({
+      target: this._previewContainer.scale,
+      props: { x: 1, y: 1 },
+      duration: 0.28,
+      ease: Ease.easeOutBack,
+    });
   }
 
   setRight(title: string | null, value: string, urgent: boolean | 0 | 1 | 2 = false): void {

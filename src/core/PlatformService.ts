@@ -92,8 +92,13 @@ class PlatformServiceClass {
     try { return this._api?.getMenuButtonBoundingClientRect?.() || null; } catch { return null; }
   }
 
-  vibrateShort(): void {
-    try { this._api?.vibrateShort?.({ type: 'light' }); } catch {}
+  private _lastVibrateAt = 0;
+
+  vibrateShort(type: 'light' | 'medium' | 'heavy' = 'light'): void {
+    const now = Date.now();
+    if (type !== 'heavy' && now - this._lastVibrateAt < 55) return;
+    this._lastVibrateAt = now;
+    try { this._api?.vibrateShort?.({ type }); } catch {}
   }
 
   createRewardedVideoAd(adUnitId: string): any {
