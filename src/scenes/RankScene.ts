@@ -1,12 +1,11 @@
 import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { SceneManager, type Scene } from '@/core/SceneManager';
-import { TweenManager } from '@/core/TweenManager';
+import { TweenManager, Ease } from '@/core/TweenManager';
 import { Platform } from '@/core/PlatformService';
 import { LeaderboardManager } from '@/managers/LeaderboardManager';
 import { UserProfileManager } from '@/managers/UserProfileManager';
 import { LevelManager } from '@/managers/LevelManager';
-import { TOTAL_LEVELS } from '@/config/LevelConfig';
 import {
   type LeaderboardClassicEntry,
   type LeaderboardLevelEntry,
@@ -22,40 +21,35 @@ import { BackendService } from '@/core/BackendService';
 import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
 import { AudioManager } from '@/core/AudioManager';
 import { AUDIO_ASSETS, AUDIO_VOLUME } from '@/config/AudioConfig';
+import { createCandyTextStyle, createCreamTextStyle, getHeavyFont } from '@/utils/fontLoader';
+import { createPillSliceBox } from '@/ui/NineSliceUi';
 
 type ModeTab = 'classic' | 'level';
 type ScopeTab = 'world' | 'friends';
 
-// 列表行/间距与水果（hot-pot）保持一致量级，避免单行渲染时间被字体或描边推高
-const ROW_HEIGHT = 76;
-const ROW_GAP = 8;
+// 列表行/间距保持轻量化复用，避免真机滚动掉帧
+const ROW_HEIGHT = 78;
+const ROW_GAP = 10;
 const LIST_PADDING_X = 30;
-const TOP3_HEIGHT = 300;
-// 50 名上限：与 hot-pot RankService.list(board, 50, 0) 对齐
+const TOP3_HEIGHT = 348;
 const WORLD_LIST_MAX = 50;
 
 const RANK_ASSET_PREFIX = 'subpkg_rank/images/';
-const RANK_PODIUM_SHEET = `${RANK_ASSET_PREFIX}rank_top_podium_sheet.png`;
-const RANK_PODIUM_FRAMES = {
-  top2: { x: 4, y: 88, w: 451, h: 663 },
-  top1: { x: 467, y: 4, w: 494, h: 832 },
-  top3: { x: 973, y: 104, w: 436, h: 632 },
-} as const;
 const RANK_PRELOAD_ASSETS = [
-  RANK_PODIUM_SHEET,
-  `${RANK_ASSET_PREFIX}rank_title_banner.png`,
-  `${RANK_ASSET_PREFIX}rank_back_normal.png`,
-  `${RANK_ASSET_PREFIX}rank_tab_mode_active_blue.png`,
-  `${RANK_ASSET_PREFIX}rank_tab_mode_active_green.png`,
-  `${RANK_ASSET_PREFIX}rank_tab_mode_inactive.png`,
-  `${RANK_ASSET_PREFIX}rank_tab_scope_active.png`,
-  `${RANK_ASSET_PREFIX}rank_tab_scope_inactive.png`,
-  `${RANK_ASSET_PREFIX}rank_my_rank_panel.png`,
+  `${RANK_ASSET_PREFIX}rank_toyshop_bg.jpg`,
+  `${RANK_ASSET_PREFIX}rank_championship_crest.png`,
+  `${RANK_ASSET_PREFIX}rank_podium_1.png`,
+  `${RANK_ASSET_PREFIX}rank_podium_2.png`,
+  `${RANK_ASSET_PREFIX}rank_podium_3.png`,
+  `${RANK_ASSET_PREFIX}rank_me_bar_frame.png`,
+  'subpkg_assets/images/ui/btn_back_counter.png',
+  'subpkg_assets/images/vfx/vfx_soft_glow.png',
+  'subpkg_assets/images/vfx/fx_star_gold.png',
 ] as const;
-const MODE_TAB_W = 230;
-const MODE_TAB_H = 106;
-const SCOPE_TAB_W = 118;
-const SCOPE_TAB_H = 45;
+const MODE_TAB_W = 240;
+const MODE_TAB_H = 72;
+const SCOPE_TAB_W = 132;
+const SCOPE_TAB_H = 44;
 // 虚拟列表上下额外预渲染 2 行，避免快速拖动时露白
 const WORLD_VIRTUAL_BUFFER_ROWS = 2;
 
@@ -156,11 +150,14 @@ export class RankScene implements Scene {
   readonly name = 'rank';
   readonly container = new PIXI.Container();
 
-  private _modeTab: ModeTab = 'classic';
+  private _modeTab: ModeTab = 'level';
   private _scopeTab: ScopeTab = 'world';
 
-  private _modeTabBtns: { tab: ModeTab; container: PIXI.Container; label: PIXI.Text }[] = [];
-  private _scopeTabBtns: { tab: ScopeTab; container: PIXI.Container; label: PIXI.Text }[] = [];
+  private _modeTabBtns: { tab: ModeTab; container: PIXI.Container; label: PIXI.Text; bgActive: PIXI.Container; bgIdle: PIXI.Graphics }[] = [];
+  private _scopeTabBtns: { tab: ScopeTab; container: PIXI.Container; label: PIXI.Text; bgActive: PIXI.Container; bgIdle: PIXI.Graphics }[] = [];
+  private _podiumSunburst: PIXI.Graphics | null = null;
+  private _ambientMotes: { g: PIXI.Graphics; baseY: number; phase: number }[] = [];
+  private _animClock = 0;
 
   private _listArea!: PIXI.Container;
   private _meBar!: PIXI.Container;
@@ -227,41 +224,65 @@ export class RankScene implements Scene {
     this.container.removeChildren();
     this._preloadRankAssets();
     AudioManager.playBGM(AUDIO_ASSETS.bgmClassic, AUDIO_VOLUME.bgmClassic);
-    this._modeTab = 'classic';
+    this._modeTab = 'level';
     this._scopeTab = 'world';
     this._worldScrollY = 0;
     this._friendScrollY = 0;
+    this._animClock = 0;
+    this._podiumSunburst = null;
+    this._ambientMotes = [];
     this._resetWorldRowPool();
 
     const W = Game.logicWidth;
     const H = Game.logicHeight;
 
-    const bg = createBgSprite('subpkg_assets/images/home_bg_clean.png', W, H, 0x1C2833);
+    // 1. Sunlit Pixar Toyshop Championship Hall 9:16 Backdrop (ZERO dark purple space!)
+    const bg = createBgSprite(`${RANK_ASSET_PREFIX}rank_toyshop_bg.jpg`, W, H, 0x35AFC2);
     this.container.addChild(bg);
 
-    const dim = new PIXI.Graphics();
-    dim.beginFill(0x000000, 0.35);
-    dim.drawRect(0, 0, W, H);
-    dim.endFill();
-    this.container.addChild(dim);
+    // Subtle floating sunlit dust sparkles for festive living atmosphere
+    this._spawnAmbientMotes(W, H);
 
+    // 2. Harmonized Pixar Ivory-Ceramic Counter Back Button (exact sister of LevelScene!)
     const backBtn = this._createBackButton();
-    backBtn.x = 24;
-    backBtn.y = Game.safeTop + 14;
+    backBtn.x = 58;
+    backBtn.y = Math.max(Game.safeTop + 28, 56);
     this.container.addChild(backBtn);
 
-    const title = this._createImageAsset('rank_title_banner.png', 560);
-    title.x = W / 2;
-    title.y = Game.safeTop - 4;
-    this.container.addChild(title);
+    // 3. Grand Sculpted Pixar 3D Golden-Turquoise Trophy Championship Crest
+    const titleWrap = new PIXI.Container();
+    titleWrap.x = W / 2;
+    titleWrap.y = Math.max(Game.safeTop + 76, 98);
+    this.container.addChild(titleWrap);
 
-    let cursorY = Game.safeTop + 182;
+    const crestHolder = new PIXI.Container();
+    titleWrap.addChild(crestHolder);
+    const crestW = Math.min(476, W - 210);
+    addImageSprite(crestHolder, `${RANK_ASSET_PREFIX}rank_championship_crest.png`, (sprite) => {
+      sprite.anchor.set(0.5, 0.5);
+      sprite.width = crestW;
+      sprite.height = crestW * (sprite.texture.height / Math.max(1, sprite.texture.width));
+    });
+
+    const titleText = new PIXI.Text('排行榜', createCandyTextStyle({
+      fontSize: 44,
+      fill: ['#FFFDF6', '#FEF08A'],
+      stroke: 0x0C4F5C,
+      strokeThickness: 7.5,
+      shadowColor: 0x062D36,
+      shadowDistance: 3,
+    }));
+    titleText.anchor.set(0.5, 0.5);
+    titleText.y = 22;
+    titleWrap.addChild(titleText);
+
+    let cursorY = titleWrap.y + 104;
 
     this._createModeTabs(W, cursorY);
-    cursorY += 112;
+    cursorY += MODE_TAB_H + 14;
 
     this._createScopeTabs(W, cursorY);
-    cursorY += 60;
+    cursorY += SCOPE_TAB_H + 10;
 
     this._listArea = new PIXI.Container();
     this._listArea.x = 0;
@@ -270,7 +291,7 @@ export class RankScene implements Scene {
 
     this._meBar = this._createMeBar(W);
     this._meBar.x = 0;
-    this._meBar.y = H - 210;
+    this._meBar.y = H - 224;
     this.container.addChild(this._meBar);
 
     // 计算列表可视区域（绝对设计像素），拖动判定和虚拟列表都用它
@@ -283,11 +304,35 @@ export class RankScene implements Scene {
     void this._loadInitialData();
     this._renderList();
     this._refreshMeBar();
-    // 未授权微信资料时，在 me-bar 上方显示 CTA + 覆盖透明原生按钮，跨 tab 常驻
     this._refreshWxProfileCta();
 
-    title.alpha = 0;
-    TweenManager.to({ target: title, props: { alpha: 1 }, duration: 0.4 });
+    titleWrap.scale.set(0.45);
+    titleWrap.alpha = 0;
+    TweenManager.to({ target: titleWrap.scale, props: { x: 1, y: 1 }, duration: 0.38, ease: Ease.easeOutBack });
+    TweenManager.to({ target: titleWrap, props: { alpha: 1 }, duration: 0.22 });
+  }
+
+  private _spawnAmbientMotes(W: number, H: number): void {
+    const specs = [
+      { x: W * 0.16, y: H * 0.16, r: 5, p: 0.2 },
+      { x: W * 0.84, y: H * 0.18, r: 4.5, p: 1.4 },
+      { x: W * 0.24, y: H * 0.33, r: 4, p: 2.6 },
+      { x: W * 0.76, y: H * 0.31, r: 5.5, p: 3.5 },
+      { x: W * 0.50, y: H * 0.28, r: 4, p: 4.7 },
+    ];
+    for (const s of specs) {
+      const g = new PIXI.Graphics();
+      g.beginFill(0xFFF6B8, 0.75);
+      g.drawCircle(0, 0, s.r);
+      g.endFill();
+      g.beginFill(0xFFFFFF, 0.92);
+      g.drawCircle(0, 0, s.r * 0.45);
+      g.endFill();
+      g.x = s.x;
+      g.y = s.y;
+      this.container.addChild(g);
+      this._ambientMotes.push({ g, baseY: s.y, phase: s.p });
+    }
   }
 
   onExit(): void {
@@ -308,16 +353,25 @@ export class RankScene implements Scene {
     this._worldListRecords = [];
   }
 
-  /** 每帧由 SceneManager → main.ts ticker 转发回来，仅做最近一次拖动 Y 的 commit */
-  update(_dt: number): void {
+  /** 每帧由 SceneManager → main.ts ticker 转发回来：提交拖动 + 驱动 #1 太阳光芒与飘浮光点 */
+  update(dt: number): void {
+    this._animClock += dt;
     if (this._pendingDragY != null) {
       this._commitPendingDrag();
+    }
+    if (this._podiumSunburst && !this._podiumSunburst.destroyed) {
+      this._podiumSunburst.rotation += dt * 0.25;
+    }
+    for (const m of this._ambientMotes) {
+      if (m.g.destroyed) continue;
+      m.g.y = m.baseY + Math.sin(this._animClock * 1.8 + m.phase) * 9;
+      m.g.alpha = 0.45 + (Math.sin(this._animClock * 2.6 + m.phase) * 0.5 + 0.5) * 0.55;
     }
   }
 
   private _recalcListAreaRect(): void {
     const W = Game.logicWidth;
-    const visibleH = Math.max(120, Game.logicHeight - 226 - this._listArea.y - 8);
+    const visibleH = Math.max(120, Game.logicHeight - 232 - this._listArea.y - 6);
     this._listAreaRect = {
       x: LIST_PADDING_X,
       y: this._listArea.y,
@@ -343,33 +397,45 @@ export class RankScene implements Scene {
     this._renderList();
   }
 
-  // ─── Tabs ──────────────────────────────────────────────────
+  // ─── Tabs (Unified Pixar 3D Glossy Toyshop Pill Switches) ──
 
   private _createModeTabs(W: number, y: number): void {
-    const gap = 16;
+    const gap = 18;
     const totalW = MODE_TAB_W * 2 + gap;
     const startX = (W - totalW) / 2;
 
     this._modeTabBtns = [];
-    (['classic', 'level'] as ModeTab[]).forEach((tab, idx) => {
+    (['level', 'classic'] as ModeTab[]).forEach((tab, idx) => {
       const c = new PIXI.Container();
       c.x = startX + idx * (MODE_TAB_W + gap);
       c.y = y;
       c.eventMode = 'static';
       c.cursor = 'pointer';
-      c.hitArea = new PIXI.RoundedRectangle(0, 0, MODE_TAB_W, MODE_TAB_H, 26);
+      c.hitArea = new PIXI.RoundedRectangle(0, 0, MODE_TAB_W, MODE_TAB_H, MODE_TAB_H / 2);
       c.on('pointertap', () => {
         AudioManager.play('button');
         this._switchMode(tab);
       });
 
-      const label = new PIXI.Text(tab === 'classic' ? '经典版' : '关卡版', new PIXI.TextStyle({
-        fontSize: 28,
-        fill: 0xFFFFFF,
-        fontWeight: 'bold',
-        fontFamily: 'Arial',
-        stroke: 0x0A4D9B,
-        strokeThickness: 5,
+      const bgIdle = new PIXI.Graphics();
+      bgIdle.lineStyle(3, 0xD6B485, 0.95);
+      bgIdle.beginFill(0xFFF6E3, 0.94);
+      bgIdle.drawRoundedRect(0, 4, MODE_TAB_W, MODE_TAB_H - 8, (MODE_TAB_H - 8) / 2);
+      bgIdle.endFill();
+      c.addChild(bgIdle);
+
+      const pillPath = tab === 'level'
+        ? 'subpkg_assets/images/ui/btn_green_9slice.png'
+        : 'subpkg_assets/images/ui/btn_blue_9slice.png';
+      const bgActive = createPillSliceBox(pillPath, MODE_TAB_W, MODE_TAB_H, tab === 'level' ? 0x22C55E : 0x1D8CF8);
+      c.addChild(bgActive);
+
+      const label = new PIXI.Text(tab === 'level' ? '闯关榜' : '经典榜', createCandyTextStyle({
+        fontSize: 29,
+        fill: ['#FFFDF6', '#FEF08A'],
+        stroke: tab === 'level' ? 0x0D5417 : 0x0A3E7C,
+        strokeThickness: 5.5,
+        shadowDistance: 2,
       }));
       label.anchor.set(0.5, 0.5);
       label.x = MODE_TAB_W / 2;
@@ -377,7 +443,7 @@ export class RankScene implements Scene {
       c.addChild(label);
 
       this.container.addChild(c);
-      this._modeTabBtns.push({ tab, container: c, label });
+      this._modeTabBtns.push({ tab, container: c, label, bgActive, bgIdle });
     });
     this._restyleModeTabs();
   }
@@ -385,16 +451,24 @@ export class RankScene implements Scene {
   private _restyleModeTabs(): void {
     for (const item of this._modeTabBtns) {
       const active = item.tab === this._modeTab;
-      const asset = active
-        ? item.tab === 'classic' ? 'rank_tab_mode_active_blue.png' : 'rank_tab_mode_active_green.png'
-        : 'rank_tab_mode_inactive.png';
-      this._setButtonAsset(item.container, asset, MODE_TAB_W);
-      item.label.alpha = active ? 1 : 0.82;
+      item.bgActive.visible = active;
+      item.bgIdle.visible = !active;
+      if (active) {
+        item.label.style.fill = ['#FFFDF6', '#FEF08A'];
+        item.label.style.stroke = item.tab === 'level' ? 0x0D5417 : 0x0A3E7C;
+        item.label.style.strokeThickness = 5.5;
+        item.label.alpha = 1;
+      } else {
+        item.label.style.fill = 0x7A532E;
+        item.label.style.stroke = 0xFFFDF5;
+        item.label.style.strokeThickness = 3;
+        item.label.alpha = 0.92;
+      }
     }
   }
 
   private _createScopeTabs(W: number, y: number): void {
-    const gap = 12;
+    const gap = 14;
     const totalW = SCOPE_TAB_W * 2 + gap;
     const startX = (W - totalW) / 2;
 
@@ -405,19 +479,31 @@ export class RankScene implements Scene {
       c.y = y;
       c.eventMode = 'static';
       c.cursor = 'pointer';
-      c.hitArea = new PIXI.RoundedRectangle(0, 0, SCOPE_TAB_W, SCOPE_TAB_H, 18);
+      c.hitArea = new PIXI.RoundedRectangle(0, 0, SCOPE_TAB_W, SCOPE_TAB_H, SCOPE_TAB_H / 2);
       c.on('pointertap', () => {
         AudioManager.play('button');
         void this._switchScope(tab);
       });
 
-      const label = new PIXI.Text(tab === 'world' ? '全服' : '好友', new PIXI.TextStyle({
-        fontSize: 18,
+      const bgIdle = new PIXI.Graphics();
+      bgIdle.lineStyle(2.5, 0xD6B485, 0.92);
+      bgIdle.beginFill(0xFFF6E3, 0.92);
+      bgIdle.drawRoundedRect(0, 2, SCOPE_TAB_W, SCOPE_TAB_H - 4, (SCOPE_TAB_H - 4) / 2);
+      bgIdle.endFill();
+      c.addChild(bgIdle);
+
+      const pillPath = tab === 'world'
+        ? 'subpkg_assets/images/ui/btn_gold_9slice.png'
+        : 'subpkg_assets/images/ui/btn_coral_9slice.png';
+      const bgActive = createPillSliceBox(pillPath, SCOPE_TAB_W, SCOPE_TAB_H, tab === 'world' ? 0xF59E0B : 0xEF4444);
+      c.addChild(bgActive);
+
+      const label = new PIXI.Text(tab === 'world' ? '全服' : '好友', createCandyTextStyle({
+        fontSize: 20,
         fill: 0xFFFFFF,
-        fontWeight: 'bold',
-        fontFamily: 'Arial',
-        stroke: 0x7C3F00,
-        strokeThickness: 3,
+        stroke: 0x7A3D04,
+        strokeThickness: 4,
+        shadowDistance: 1,
       }));
       label.anchor.set(0.5, 0.5);
       label.x = SCOPE_TAB_W / 2;
@@ -425,7 +511,7 @@ export class RankScene implements Scene {
       c.addChild(label);
 
       this.container.addChild(c);
-      this._scopeTabBtns.push({ tab, container: c, label });
+      this._scopeTabBtns.push({ tab, container: c, label, bgActive, bgIdle });
     });
     this._restyleScopeTabs();
   }
@@ -433,8 +519,17 @@ export class RankScene implements Scene {
   private _restyleScopeTabs(): void {
     for (const item of this._scopeTabBtns) {
       const active = item.tab === this._scopeTab;
-      this._setButtonAsset(item.container, active ? 'rank_tab_scope_active.png' : 'rank_tab_scope_inactive.png', SCOPE_TAB_W);
-      item.label.alpha = active ? 1 : 0.78;
+      item.bgActive.visible = active;
+      item.bgIdle.visible = !active;
+      if (active) {
+        item.label.style.fill = 0xFFFFFF;
+        item.label.style.stroke = item.tab === 'world' ? 0x7A3D04 : 0x7A1616;
+        item.label.style.strokeThickness = 4;
+      } else {
+        item.label.style.fill = 0x7A532E;
+        item.label.style.stroke = 0xFFFDF5;
+        item.label.style.strokeThickness = 2;
+      }
     }
   }
 
@@ -925,38 +1020,94 @@ export class RankScene implements Scene {
     this._pendingDragY = null;
   }
 
-  // ─── Top3 podium ───────────────────────────────────────────
+  // ─── Top3 Pixar 3D Sculpted Winner Podium Stage ───────────
 
   private _renderTop3Podium(
     container: PIXI.Container,
     items: WorldEntry[],
     W: number,
   ): void {
-    const sideW = 165;
-    const centerW = 190;
-    const leftX = 56;
+    // Rotating golden sunshine god-rays gleaming behind Champion #1!
+    const rays = new PIXI.Graphics();
+    const rayCount = 12;
+    const step = (Math.PI * 2) / rayCount;
+    for (let i = 0; i < rayCount; i++) {
+      const a = i * step;
+      rays.beginFill(0xFFE066, 0.24);
+      rays.moveTo(0, 0);
+      rays.lineTo(Math.cos(a - step * 0.22) * 196, Math.sin(a - step * 0.22) * 196);
+      rays.lineTo(Math.cos(a + step * 0.22) * 196, Math.sin(a + step * 0.22) * 196);
+      rays.closePath();
+      rays.endFill();
+    }
+    rays.x = W / 2;
+    rays.y = 148;
+    rays.blendMode = PIXI.BLEND_MODES.ADD;
+    container.addChild(rays);
+    this._podiumSunburst = rays;
+
+    const sideW = 178;
+    const centerW = 204;
+    const leftX = Math.max(30, W / 2 - centerW / 2 - sideW - 14);
     const centerX = W / 2 - centerW / 2;
-    const rightX = W - sideW - 64;
+    const rightX = Math.min(W - sideW - 30, W / 2 + centerW / 2 + 14);
+
     const placements = [
-      { item: items[1], x: leftX, y: 80, frame: 'top2' as const, w: sideW },
-      { item: items[0], x: centerX, y: 0, frame: 'top1' as const, w: centerW },
-      { item: items[2], x: rightX, y: 78, frame: 'top3' as const, w: sideW },
+      { item: items[1], rankNum: '2', x: leftX, y: 42, asset: 'rank_podium_2.png', w: sideW, h: Math.round(sideW * (383 / 232)), stroke: 0x0C5A6E, delay: 0.10 },
+      { item: items[2], rankNum: '3', x: rightX, y: 42, asset: 'rank_podium_3.png', w: sideW, h: Math.round(sideW * (383 / 232)), stroke: 0x7C3810, delay: 0.04 },
+      { item: items[0], rankNum: '1', x: centerX, y: 0, asset: 'rank_podium_1.png', w: centerW, h: Math.round(centerW * (445 / 268)), stroke: 0x8A3B06, delay: 0.18 },
     ];
 
     for (const p of placements) {
+      const isTop1 = p.rankNum === '1';
       const card = new PIXI.Container();
       card.x = p.x;
-      card.y = p.y;
+      card.y = p.y + 38;
+      card.alpha = 0;
       container.addChild(card);
+
+      // Soft warm ground contact shadow under each sculpted pedestal
+      const sh = new PIXI.Graphics();
+      sh.beginFill(0x523110, 0.28);
+      sh.drawEllipse(p.w / 2, p.h - 16, p.w * 0.40, 12);
+      sh.endFill();
+      card.addChild(sh);
 
       const panelHolder = new PIXI.Container();
       card.addChild(panelHolder);
-      this._addPodiumFrameSprite(panelHolder, p.frame, p.w);
+      addImageSprite(panelHolder, `${RANK_ASSET_PREFIX}${p.asset}`, (sprite) => {
+        sprite.width = p.w;
+        sprite.height = p.h;
+      });
+
+      // Crisp centered rank number stamped DEAD CENTER inside the sculpted bottom rosette medallion!
+      const badgeNum = new PIXI.Text(p.rankNum, createCandyTextStyle({
+        fontSize: isTop1 ? 26 : 22,
+        fill: ['#FFFFFF', '#FEF08A'],
+        stroke: p.stroke,
+        strokeThickness: 4.5,
+        shadowDistance: 1.5,
+      }));
+      badgeNum.anchor.set(0.5, 0.5);
+      badgeNum.x = p.w / 2;
+      badgeNum.y = Math.round(p.h * (isTop1 ? 0.836 : 0.846));
+      card.addChild(badgeNum);
+
+      // Choreographed staggered podium rise!
+      TweenManager.to({ target: card, props: { y: p.y, alpha: 1 }, duration: 0.36, delay: p.delay, ease: Ease.easeOutBack });
 
       if (!p.item) continue;
 
-      const avatarR = p.frame === 'top1' ? 40 : 34;
-      const avatarY = p.frame === 'top1' ? 100 : 50;
+      const avatarR = isTop1 ? 42 : 35;
+      const avatarY = Math.round(p.h * (isTop1 ? 0.255 : 0.225));
+      // Warm metallic frame ring around avatar
+      const ring = new PIXI.Graphics();
+      ring.lineStyle(4, isTop1 ? 0xF59E0B : p.rankNum === '2' ? 0x22C7DC : 0xD97736, 0.95);
+      ring.beginFill(0xFFFDF5, 1);
+      ring.drawCircle(p.w / 2, avatarY + avatarR, avatarR + 4);
+      ring.endFill();
+      card.addChild(ring);
+
       const avatar = createAvatarSprite(p.item.avatarUrl, avatarR, p.item.userId);
       avatar.x = p.w / 2 - avatarR;
       avatar.y = avatarY;
@@ -964,46 +1115,36 @@ export class RankScene implements Scene {
 
       const name = new PIXI.Text(
         this._truncateNickname(resolveDisplayNickname(p.item.nickname, p.item.userId)),
-        new PIXI.TextStyle({
-          fontSize: p.frame === 'top1' ? 20 : 17,
-          fill: 0x1E3A5F,
-          fontWeight: 'bold',
-          fontFamily: 'Arial',
-          stroke: 0xFFFFFF,
-          strokeThickness: 2,
+        createCreamTextStyle({
+          fontSize: isTop1 ? 20 : 17,
+          fill: 0x3D2512,
+          heavy: true,
         }),
       );
       name.anchor.set(0.5, 0);
       name.x = p.w / 2;
-      name.y = avatarY + avatarR * 2 + 6;
+      name.y = avatarY + avatarR * 2 + 8;
       card.addChild(name);
 
       const value = this._modeTab === 'classic'
         ? `${(p.item as LeaderboardClassicEntry).bestScore}`
         : `${this._clearedOf(p.item as LeaderboardLevelEntry)} 关`;
-      const score = new PIXI.Text(value, new PIXI.TextStyle({
-        fontSize: p.frame === 'top1' ? 26 : 22,
-        fill: 0xFFF8E7,
-        fontWeight: 'bold',
-        fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
-        stroke: 0x7A3A08,
-        strokeThickness: 5,
-        dropShadow: true,
-        dropShadowColor: 0x1A0F05,
-        dropShadowBlur: 3,
-        dropShadowDistance: 2,
-        dropShadowAlpha: 0.45,
+      const score = new PIXI.Text(value, createCandyTextStyle({
+        fontSize: isTop1 ? 28 : 23,
+        fill: ['#FFFDF4', '#FFE066'],
+        stroke: p.stroke,
+        strokeThickness: 5.5,
+        shadowColor: 0x3D1C04,
+        shadowDistance: 2,
       }));
-      const scoreGapBelowName = p.frame === 'top1' ? 10 : 8;
-      const nameLineH = p.frame === 'top1' ? 24 : 20;
       score.anchor.set(0.5, 0);
-      score.x = this._modeTab === 'level' ? p.w / 2 + 12 : p.w / 2;
-      score.y = name.y + nameLineH + scoreGapBelowName;
+      score.x = p.w / 2;
+      score.y = name.y + (isTop1 ? 26 : 22);
       card.addChild(score);
     }
   }
 
-  // ─── Rank row template & in-place update ──────────────────
+  // ─── Rank row template & in-place update (Warm Toyshop Ceramic Cards!) ─
 
   private _createRankRowTemplate(W: number): RankRowView {
     const row = new PIXI.Container() as RankRowView;
@@ -1012,47 +1153,41 @@ export class RankScene implements Scene {
     const h = ROW_HEIGHT;
 
     const bg = new PIXI.Graphics();
-    bg.beginFill(0xF8FBFF, 0.96);
-    bg.lineStyle(2, 0xB9D9F2, 0.9);
-    bg.drawRoundedRect(0, 0, w, h, 20);
-    bg.endFill();
+    this._drawRowBg(bg, w, h, false);
     row.addChild(bg);
     row.__bg = bg;
 
-    const rankText = new PIXI.Text('', new PIXI.TextStyle({
-      fontSize: 24,
-      fill: 0x0B4A8B,
-      fontWeight: 'bold',
-      fontFamily: 'Arial',
-      stroke: 0xFFFFFF,
-      strokeThickness: 3,
+    const rankText = new PIXI.Text('', createCandyTextStyle({
+      fontSize: 22,
+      fill: 0xFFFFFF,
+      stroke: 0x0C5B6B,
+      strokeThickness: 4,
+      shadowDistance: 1,
     }));
     rankText.anchor.set(0.5, 0.5);
-    rankText.x = 30;
+    rankText.x = 38;
     rankText.y = h / 2;
     row.addChild(rankText);
     row.__rankText = rankText;
 
     // 头像 sprite：行复用时只切 .texture，不重建/不挂 Graphics mask。
-    // 真机上 Graphics mask 会破坏 batch（每行一个 stencil），是滚动卡顿的最大头。
     const avatarSprite = new PIXI.Sprite();
     avatarSprite.width = ROW_AVATAR_RADIUS * 2;
     avatarSprite.height = ROW_AVATAR_RADIUS * 2;
-    avatarSprite.x = 60;
+    avatarSprite.x = 74;
     avatarSprite.y = h / 2 - ROW_AVATAR_RADIUS;
     avatarSprite.eventMode = 'none';
     row.addChild(avatarSprite);
     row.__avatarSprite = avatarSprite;
     row.__avatarSeq = 0;
 
-    const nick = new PIXI.Text('', new PIXI.TextStyle({
+    const nick = new PIXI.Text('', createCreamTextStyle({
       fontSize: 22,
-      fill: 0x102F64,
-      fontWeight: 'bold',
-      fontFamily: 'Arial',
+      fill: 0x3D2512,
+      heavy: true,
     }));
     nick.anchor.set(0, 0.5);
-    nick.x = 116;
+    nick.x = 134;
     nick.y = h / 2;
     row.addChild(nick);
     row.__nickText = nick;
@@ -1062,25 +1197,39 @@ export class RankScene implements Scene {
     row.addChild(meTag);
     row.__meTag = meTag;
 
-    // 分数/星数：单行展示。
-    //  - 经典模式：`{best} 分`
-    //  - 关卡模式：`★ {stars}`（★ 与奖台一致，避免再单独画一颗星图标）
-    // 不再单独显示 "星/分" 副文字，也不再展示 "累计 XX"，避免右侧多行挤在一起。
-    const valueT = new PIXI.Text('', new PIXI.TextStyle({
+    const valueT = new PIXI.Text('', createCandyTextStyle({
       fontSize: 26,
-      fill: 0xD25A36,
-      fontWeight: 'bold',
-      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
-      stroke: 0xFFFFFF,
-      strokeThickness: 2,
+      fill: ['#FFF9E6', '#FFCC33'],
+      stroke: 0x9A3412,
+      strokeThickness: 5,
+      shadowColor: 0x4A1804,
+      shadowDistance: 1.5,
     }));
     valueT.anchor.set(1, 0.5);
-    valueT.x = w - 22;
+    valueT.x = w - 24;
     valueT.y = h / 2;
     row.addChild(valueT);
     row.__valueText = valueT;
 
     return row;
+  }
+
+  private _drawRowBg(bg: PIXI.Graphics, w: number, h: number, isMe: boolean): void {
+    bg.clear();
+    // Subtle warm drop rim
+    bg.beginFill(isMe ? 0xC87D14 : 0xA8845B, 0.34);
+    bg.drawRoundedRect(0, 5, w, h - 2, 22);
+    bg.endFill();
+    // Ceramic card body
+    bg.lineStyle(isMe ? 3 : 2.5, isMe ? 0xF59E0B : 0xE6CCA3, 1);
+    bg.beginFill(isMe ? 0xFFF3BF : 0xFFFBF2, 0.98);
+    bg.drawRoundedRect(0, 0, w, h - 4, 22);
+    bg.endFill();
+    // Sculpted circular rank medallion pill on left!
+    bg.lineStyle(2, 0xFFFDF5, 0.95);
+    bg.beginFill(isMe ? 0xFF6B35 : 0x18B5C9, 1);
+    bg.drawCircle(38, h / 2 - 1, 21);
+    bg.endFill();
   }
 
   private _updateRankRowContent(
@@ -1091,21 +1240,10 @@ export class RankScene implements Scene {
   ): void {
     const w = W - LIST_PADDING_X * 2;
     const h = ROW_HEIGHT;
-    // 自己行高亮（背景变金）：只在 isMe 状态变化时重画
     const desiredIsMe = !!entry.isMe;
     if (row.__lastIsMe !== desiredIsMe) {
       row.__lastIsMe = desiredIsMe;
-      const bg = row.__bg;
-      bg.clear();
-      if (desiredIsMe) {
-        bg.beginFill(0xFFEDB0, 1);
-        bg.lineStyle(2, 0xEFBD48, 1);
-      } else {
-        bg.beginFill(0xF8FBFF, 0.96);
-        bg.lineStyle(2, 0xB9D9F2, 0.9);
-      }
-      bg.drawRoundedRect(0, 0, w, h, 20);
-      bg.endFill();
+      this._drawRowBg(row.__bg, w, h, desiredIsMe);
     }
 
     const rankText = String(entry.rank);
@@ -1175,96 +1313,84 @@ export class RankScene implements Scene {
     return tagWrap;
   }
 
-  // ─── Bottom me bar ─────────────────────────────────────────
+  // ─── Bottom me bar (Sculpted Pixar 3D Honey-Oak & Turquoise Console!) ─
 
   private _createMeBar(W: number): PIXI.Container {
     const bar = new PIXI.Container();
-    const h = 190;
     const w = W;
+    const frameW = Math.min(684, w - 32);
+    const frameH = Math.round(frameW * (248 / 700));
 
-    const bg = new PIXI.Graphics();
-    bg.beginFill(0x0F172A, 0.001);
-    bg.drawRoundedRect(18, 0, w - 36, h, 18);
-    bg.endFill();
-    bar.addChild(bg);
+    // Soft cast shadow under bottom console dock
+    const sh = new PIXI.Graphics();
+    sh.beginFill(0x3D2108, 0.34);
+    sh.drawRoundedRect((w - frameW) / 2 + 6, 44, frameW - 12, frameH - 36, 48);
+    sh.endFill();
+    bar.addChild(sh);
+
     const panelHolder = new PIXI.Container();
     bar.addChild(panelHolder);
-    addImageSprite(panelHolder, RANK_ASSET_PREFIX + 'rank_my_rank_panel.png', (sprite) => {
+    addImageSprite(panelHolder, `${RANK_ASSET_PREFIX}rank_me_bar_frame.png`, (sprite) => {
       sprite.anchor.set(0.5, 0);
       sprite.x = w / 2;
       sprite.y = 0;
-      sprite.width = w - 44;
-      sprite.height = sprite.width * (sprite.texture.height / sprite.texture.width);
+      sprite.width = frameW;
+      sprite.height = frameH;
     });
 
-    const title = new PIXI.Text('MY RANK', new PIXI.TextStyle({
-      fontSize: 24,
-      fill: 0xFFE66D,
-      fontFamily: 'Arial',
-      fontWeight: 'bold',
-      stroke: 0x233B65,
-      strokeThickness: 5,
+    const contentY = Math.round(frameH * 0.585);
+
+    const title = new PIXI.Text('我的排名', createCandyTextStyle({
+      fontSize: 17,
+      fill: ['#FFFDF6', '#FEF08A'],
+      stroke: 0x0A4754,
+      strokeThickness: 4,
+      shadowDistance: 1,
     }));
     title.anchor.set(0.5, 0.5);
     title.x = w / 2;
-    title.y = 32;
+    title.y = Math.round(frameH * 0.345);
     bar.addChild(title);
 
-    const meTag = new PIXI.Text('我', new PIXI.TextStyle({
-      fontSize: 24,
-      fill: 0x8A3A00,
-      fontFamily: 'Arial',
-      fontWeight: 'bold',
-      stroke: 0xFFF0A8,
-      strokeThickness: 3,
-    }));
-    meTag.anchor.set(0.5, 0.5);
-    meTag.x = w - 70;
-    meTag.y = 65;
-    bar.addChild(meTag);
-
-    this._meBarRankText = new PIXI.Text('', new PIXI.TextStyle({
-      fontSize: 34,
-      fill: 0xFFFFFF,
-      fontFamily: 'Arial',
-      fontWeight: 'bold',
-      stroke: 0x0B2445,
-      strokeThickness: 5,
+    this._meBarRankText = new PIXI.Text('', createCandyTextStyle({
+      fontSize: 30,
+      fill: ['#FFFDF6', '#FFE066'],
+      stroke: 0x0A4754,
+      strokeThickness: 5.5,
+      shadowDistance: 2,
     }));
     this._meBarRankText.anchor.set(0, 0.5);
-    this._meBarRankText.x = 62;
-    this._meBarRankText.y = 108;
+    this._meBarRankText.x = Math.round((w - frameW) / 2 + 54);
+    this._meBarRankText.y = contentY;
     bar.addChild(this._meBarRankText);
 
     this._meBarAvatarHolder = new PIXI.Container();
-    this._meBarAvatarHolder.x = 235;
-    this._meBarAvatarHolder.y = 72;
+    this._meBarAvatarHolder.x = Math.round((w - frameW) / 2 + 206);
+    this._meBarAvatarHolder.y = contentY - 36;
     bar.addChild(this._meBarAvatarHolder);
 
-    this._meBarNameText = new PIXI.Text('', new PIXI.TextStyle({
-      fontSize: 34,
+    this._meBarNameText = new PIXI.Text('', createCandyTextStyle({
+      fontSize: 28,
       fill: 0xFFFFFF,
-      fontFamily: 'Arial',
-      fontWeight: 'bold',
-      stroke: 0x0B2445,
+      stroke: 0x0A4754,
       strokeThickness: 5,
+      shadowDistance: 1.5,
     }));
     this._meBarNameText.anchor.set(0, 0.5);
-    this._meBarNameText.x = 320;
-    this._meBarNameText.y = 108;
+    this._meBarNameText.x = Math.round((w - frameW) / 2 + 292);
+    this._meBarNameText.y = contentY;
     bar.addChild(this._meBarNameText);
 
-    this._meBarScoreText = new PIXI.Text('', new PIXI.TextStyle({
-      fontSize: 34,
-      fill: 0xFFFFFF,
-      fontFamily: 'Arial',
-      fontWeight: 'bold',
-      stroke: 0x0B2445,
-      strokeThickness: 5,
+    this._meBarScoreText = new PIXI.Text('', createCandyTextStyle({
+      fontSize: 30,
+      fill: ['#FFFDF5', '#FFE066'],
+      stroke: 0x7A3206,
+      strokeThickness: 5.5,
+      shadowDistance: 2,
     }));
     this._meBarScoreText.anchor.set(1, 0.5);
-    this._meBarScoreText.x = w - 54;
-    this._meBarScoreText.y = 108;
+    this._meBarScoreText.x = Math.round((w + frameW) / 2 - 52);
+    this._meBarScoreText.y = contentY;
     bar.addChild(this._meBarScoreText);
 
     return bar;
@@ -1738,62 +1864,6 @@ export class RankScene implements Scene {
     for (const path of RANK_PRELOAD_ASSETS) void loadImageTexture(path);
   }
 
-  private _createImageAsset(path: string, width: number): PIXI.Container {
-    const c = new PIXI.Container();
-    addImageSprite(c, RANK_ASSET_PREFIX + path, (sprite) => {
-      sprite.anchor.set(0.5, 0);
-      sprite.width = width;
-      sprite.height = width * (sprite.texture.height / sprite.texture.width);
-    });
-    return c;
-  }
-
-  private _addPodiumFrameSprite(
-    parent: PIXI.Container,
-    frameKey: keyof typeof RANK_PODIUM_FRAMES,
-    width: number,
-  ): void {
-    void loadImageTexture(RANK_PODIUM_SHEET).then((texture) => {
-      if (!texture || parent.destroyed) return;
-      const frame = RANK_PODIUM_FRAMES[frameKey];
-      const cropped = new PIXI.Texture(
-        texture.baseTexture,
-        new PIXI.Rectangle(frame.x, frame.y, frame.w, frame.h),
-      );
-      const sprite = new PIXI.Sprite(cropped);
-      sprite.width = width;
-      sprite.height = width * (frame.h / frame.w);
-      parent.addChild(sprite);
-    });
-  }
-
-  /**
-   * Tab 按钮的图片复用：同一个 container 内的不同 asset 都保留为子节点，
-   * 切 tab 时只切换 visible，不重新解码/上传纹理。
-   */
-  private _setButtonAsset(container: PIXI.Container, path: string, width: number): void {
-    let matched: (PIXI.Container & { __assetPath?: string }) | null = null;
-    for (const child of container.children) {
-      const holder = child as PIXI.Container & { __assetPath?: string };
-      if (holder.name !== 'assetBg') continue;
-      if (holder.__assetPath === path) {
-        matched = holder;
-        holder.visible = true;
-      } else {
-        holder.visible = false;
-      }
-    }
-    if (matched) return;
-    const holder = new PIXI.Container();
-    holder.name = 'assetBg';
-    (holder as PIXI.Container & { __assetPath?: string }).__assetPath = path;
-    container.addChildAt(holder, 0);
-    addImageSprite(holder, RANK_ASSET_PREFIX + path, (sprite) => {
-      sprite.width = width;
-      sprite.height = width * (sprite.texture.height / sprite.texture.width);
-    });
-  }
-
   private _destroyChildren(container: PIXI.Container): void {
     const children = container.removeChildren();
     for (const child of children) {
@@ -1811,20 +1881,41 @@ export class RankScene implements Scene {
     const btn = new PIXI.Container();
     btn.eventMode = 'static';
     btn.cursor = 'pointer';
+    btn.hitArea = new PIXI.Circle(0, 0, 44);
 
-    const bg = new PIXI.Graphics();
-    bg.beginFill(0xFFFFFF, 0.001);
-    bg.drawRoundedRect(0, 0, 88, 54, 18);
-    bg.endFill();
-    btn.addChild(bg);
-    addImageSprite(btn, RANK_ASSET_PREFIX + 'rank_back_normal.png', (sprite) => {
-      sprite.width = 88;
-      sprite.height = 54;
+    const shHolder = new PIXI.Container();
+    btn.addChild(shHolder);
+    loadImageTexture('subpkg_assets/images/pieces/contact_shadow.png').then((tex) => {
+      if (!tex || shHolder.destroyed) return;
+      const shSp = new PIXI.Sprite(tex);
+      shSp.anchor.set(0.5, 0.5);
+      shSp.width = 112;
+      shSp.height = 104;
+      shSp.x = 2;
+      shSp.y = 14;
+      shSp.alpha = 0.52;
+      shHolder.addChild(shSp);
     });
 
-    btn.on('pointertap', () => {
+    loadImageTexture('subpkg_assets/images/ui/btn_back_counter.png').then((tex) => {
+      if (!tex || btn.destroyed) return;
+      const sp = new PIXI.Sprite(tex);
+      sp.anchor.set(0.5, 0.5);
+      sp.width = 76;
+      sp.height = 76;
+      btn.addChild(sp);
+    });
+
+    btn.on('pointerdown', () => {
       AudioManager.play('button');
+      TweenManager.to({ target: btn.scale, props: { x: 0.90, y: 0.90 }, duration: 0.07, ease: Ease.easeOutQuad });
+    });
+    btn.on('pointerup', () => {
+      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutBack });
       SceneManager.switchTo('home');
+    });
+    btn.on('pointerupoutside', () => {
+      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutQuad });
     });
     return btn;
   }

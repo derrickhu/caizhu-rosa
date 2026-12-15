@@ -258,6 +258,8 @@ export class LevelScene implements Scene {
   update(dt: number): void {
     this._topStage?.update(dt);
     this._boardView?.update(dt);
+    this._completeOverlay?.update(dt);
+    this._failOverlay?.update(dt);
   }
 
   private _clearWinPopupTimer(): void {
