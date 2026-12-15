@@ -47,14 +47,11 @@ class RankManagerClass {
   }
 
   getLevelStats(): { completed: number; total: number; totalStars: number } {
-    let completed = 0;
-    for (let i = 1; i <= TOTAL_LEVELS; i++) {
-      if (LevelManager.getStars(i) > 0) completed++;
-    }
+    const completed = LevelManager.clearedCount;
     return {
       completed,
-      total: TOTAL_LEVELS,
-      totalStars: LevelManager.getTotalStars(),
+      total: Math.max(TOTAL_LEVELS, completed),
+      totalStars: completed,
     };
   }
 

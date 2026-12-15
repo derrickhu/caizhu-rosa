@@ -21,6 +21,8 @@ export interface TopStageConfig {
   leftValue: string;
   rightTitle: string;
   rightValue: string;
+  /** Pure starless golden progress bar (0..100% toward targetScore) */
+  showProgressBar?: boolean;
   showStarBar?: boolean;
   starThresholds?: readonly [number, number, number];
 }
@@ -109,6 +111,7 @@ export class TopStageView extends PIXI.Container {
   private _previewRadius = 24;
   private _previewContainer!: PIXI.Container;
   private _leftPlaqueWrap: PIXI.Container | null = null;
+  private _rightPlaqueWrap: PIXI.Container | null = null;
   private _displayedLeftScore = 0;
   private _scoreRollState = { val: 0 };
 
@@ -289,6 +292,8 @@ export class TopStageView extends PIXI.Container {
     this.addChild(box);
     if (isLeft) {
       this._leftPlaqueWrap = box;
+    } else {
+      this._rightPlaqueWrap = box;
     }
 
     // Subtle soft warm drop shadow behind the ceramic plaque
@@ -321,27 +326,35 @@ export class TopStageView extends PIXI.Container {
     title.y = Math.round(h * 0.142);
     box.addChild(title);
 
-    // Hero chunky cream-and-coffee candy numbers matching prototype `3/5` & `18` 1:1!
+    // Hero chunky cream-and-coffee candy numbers matching prototype 1:1!
     const showStars = isLeft && !!this._cfg.showStarBar;
+    const showBar = isLeft && !!(this._cfg.showProgressBar || this._cfg.showStarBar);
     const valStr = isLeft ? this._cfg.leftValue : this._cfg.rightValue;
     const val = new PIXI.Text(valStr, createCandyTextStyle({
-      fontSize: showStars ? 44 : 60,
+      fontSize: showBar ? 46 : (valStr.length >= 4 ? 52 : 58),
       fill: ['#FFFDF7', '#FDECC8'],
       stroke: 0x8A4C1A,
-      strokeThickness: showStars ? 6.5 : 8,
+      strokeThickness: showBar ? 6.5 : 8,
       shadowColor: 0x5C3110,
       shadowDistance: 2.5,
     }));
     val.anchor.set(0.5, 0.5);
     val.x = w / 2;
-    val.y = showStars ? Math.round(h * 0.47) : Math.round(h * 0.60);
+    val.y = showBar ? Math.round(h * 0.46) : Math.round(h * 0.60);
     box.addChild(val);
 
     if (isLeft) {
       this._leftTitleText = title;
       this._leftValueText = val;
-      if (showStars) {
-        this._buildStarTrack(box, Math.round(w * 0.16), Math.round(h * 0.73), Math.round(w * 0.68), 9, 27);
+      if (showBar) {
+        this._buildProgressTrack(
+          box,
+          Math.round(w * 0.14),
+          Math.round(h * 0.72),
+          Math.round(w * 0.72),
+          12,
+          showStars ? 27 : 0,
+        );
       }
     } else {
       this._rightTitleText = title;
@@ -408,9 +421,16 @@ export class TopStageView extends PIXI.Container {
     this._rightValueText.y = SH * 0.150;
     this.addChild(this._rightValueText);
 
-    if (this._cfg.showStarBar) {
-      // Compact 3-star indicator neatly under left score on Oak plate
-      this._buildStarTrack(this, Math.round(W * 0.255), Math.round(SH * 0.171), Math.round(W * 0.19), 7, 20);
+    if (this._cfg.showProgressBar || this._cfg.showStarBar) {
+      // Compact pure golden progress bar neatly under left score on Oak plate
+      this._buildProgressTrack(
+        this,
+        Math.round(W * 0.255),
+        Math.round(SH * 0.173),
+        Math.round(W * 0.19),
+        8,
+        this._cfg.showStarBar ? 20 : 0,
+      );
     }
 
     // Horizontal Chrome Glass Marble Chute @ (375, 314)
@@ -457,12 +477,19 @@ export class TopStageView extends PIXI.Container {
   // ─── Theme 3: Sunny Harbor (1:1 Registered onto harbor/game_bg.jpg!) ──────
 
   private _buildHarborStage(W: number, SH: number): void {
-    // 1. Carved wooden recessed star bar slot @ x=312..614, y=124 in 750x1334 plate!
-    if (this._cfg.showStarBar) {
-      this._buildStarTrack(this, Math.round(W * 0.42), Math.round(SH * 0.088), Math.round(W * 0.38), 16, 38);
+    // 1. Carved wooden recessed progress slot @ x=312..614, y=124 in 750x1334 plate!
+    if (this._cfg.showProgressBar || this._cfg.showStarBar) {
+      this._buildProgressTrack(
+        this,
+        Math.round(W * 0.42),
+        Math.round(SH * 0.088),
+        Math.round(W * 0.38),
+        16,
+        this._cfg.showStarBar ? 38 : 0,
+      );
     } else {
       // Classic mode: show 3 gleaming ambient nautical stars neatly inside the carved wood track!
-      this._buildStarTrack(this, Math.round(W * 0.42), Math.round(SH * 0.088), Math.round(W * 0.38), 16, 36);
+      this._buildProgressTrack(this, Math.round(W * 0.42), Math.round(SH * 0.088), Math.round(W * 0.38), 16, 36);
       this._refreshStars(3);
     }
 
@@ -503,7 +530,7 @@ export class TopStageView extends PIXI.Container {
 
     // 4. Right stitched cream canvas plaque @ (364, 244)
     this._rightTitleText = new PIXI.Text(
-      this._cfg.mode === 'level' ? '步数' : this._cfg.rightTitle,
+      this._cfg.rightTitle,
       createCreamTextStyle({ fontSize: 20, fill: 0x4E6470, heavy: true }),
     );
     this._rightTitleText.anchor.set(0.5, 0.5);
@@ -556,9 +583,9 @@ export class TopStageView extends PIXI.Container {
     boatWrap.addChild(lbl);
   }
 
-  // ─── Shared Pixar 3D Star Progress Track ───────────────────────────────────
+  // ─── Shared Pixar 3D Progress Track (starless by default for linear level mode!) ──
 
-  private _buildStarTrack(
+  private _buildProgressTrack(
     parent: PIXI.Container,
     bx: number,
     by: number,
@@ -570,7 +597,8 @@ export class TopStageView extends PIXI.Container {
     this._starBarH = barH;
 
     const track = new PIXI.Graphics();
-    track.beginFill(0xB8A68C, 0.65);
+    track.lineStyle(1.5, 0x9C8464, 0.55);
+    track.beginFill(0xC9B79C, 0.65);
     track.drawRoundedRect(bx, by, barW, barH, barH / 2);
     track.endFill();
     parent.addChild(track);
@@ -580,25 +608,27 @@ export class TopStageView extends PIXI.Container {
     this._starFillGfx.y = by;
     parent.addChild(this._starFillGfx);
 
-    Promise.all([
-      loadImageTexture('subpkg_assets/images/ui/star_3d_gold.png'),
-      loadImageTexture('subpkg_assets/images/ui/star_3d_empty.png'),
-    ]).then(([goldTex, emptyTex]) => {
-      if (this.destroyed) return;
-      this._starGoldTex = goldTex;
-      this._starEmptyTex = emptyTex;
-      for (let i = 0; i < 3; i++) {
-        const sp = new PIXI.Sprite(emptyTex ?? PIXI.Texture.EMPTY);
-        sp.anchor.set(0.5, 0.5);
-        sp.width = starSize;
-        sp.height = starSize;
-        sp.x = bx + barW * ((i + 1) / 3);
-        sp.y = by + barH / 2;
-        parent.addChild(sp);
-        this._starIcons.push(sp);
-      }
-      this._refreshStars(this._earnedStars);
-    });
+    if (starSize > 0) {
+      Promise.all([
+        loadImageTexture('subpkg_assets/images/ui/star_3d_gold.png'),
+        loadImageTexture('subpkg_assets/images/ui/star_3d_empty.png'),
+      ]).then(([goldTex, emptyTex]) => {
+        if (this.destroyed) return;
+        this._starGoldTex = goldTex;
+        this._starEmptyTex = emptyTex;
+        for (let i = 0; i < 3; i++) {
+          const sp = new PIXI.Sprite(emptyTex ?? PIXI.Texture.EMPTY);
+          sp.anchor.set(0.5, 0.5);
+          sp.width = starSize;
+          sp.height = starSize;
+          sp.x = bx + barW * ((i + 1) / 3);
+          sp.y = by + barH / 2;
+          parent.addChild(sp);
+          this._starIcons.push(sp);
+        }
+        this._refreshStars(this._earnedStars);
+      });
+    }
   }
 
   // ─── Public Update API ────────────────────────────────────────────────────
@@ -782,6 +812,37 @@ export class TopStageView extends PIXI.Container {
         this._rightValueText.style.fill = 0xF59E0B;
       }
     }
+  }
+
+  /** Smooth starless 0→100% golden-orange progress bar fill (shifts to luminous emerald-gold at 100%) */
+  setTargetProgress(ratioRaw: number): void {
+    const ratio = Math.min(1, Math.max(0, ratioRaw));
+    if (!this._starFillGfx) return;
+    this._starFillGfx.clear();
+    const fw = Math.round(this._starBarMaxW * ratio);
+    if (fw > 3) {
+      const fillColor = ratio >= 1 ? 0x22C55E : ratio >= 0.8 ? 0xFB923C : 0xFBBF24;
+      const hiColor = ratio >= 1 ? 0xDCFCE7 : 0xFEF3C7;
+      this._starFillGfx.beginFill(fillColor, 1);
+      this._starFillGfx.drawRoundedRect(0, 0, fw, this._starBarH, this._starBarH / 2);
+      this._starFillGfx.endFill();
+      this._starFillGfx.beginFill(hiColor, 0.72);
+      this._starFillGfx.drawRoundedRect(3, 1.5, Math.max(0, fw - 6), Math.max(2, this._starBarH * 0.36), 2);
+      this._starFillGfx.endFill();
+    }
+  }
+
+  /** Gentle warm anticipation pulse on the right "目标" plaque when player is within 1 line of clearing! */
+  pulseRightTarget(): void {
+    if (!this._rightPlaqueWrap || this._rightPlaqueWrap.destroyed) return;
+    TweenManager.cancelTarget(this._rightPlaqueWrap.scale);
+    this._rightPlaqueWrap.scale.set(1.09, 1.09);
+    TweenManager.to({
+      target: this._rightPlaqueWrap.scale,
+      props: { x: 1, y: 1 },
+      duration: 0.32,
+      ease: Ease.easeOutBack,
+    });
   }
 
   setStarProgress(ratioOrScore: number, starsOrThresholds: number | readonly [number, number, number]): void {

@@ -4,12 +4,17 @@ import {
 import {
   cloneCell,
   clonePiece,
+  createNormalPiece,
   createSpecialPiece,
   damagePieceByExplosion,
   damagePieceByLine,
   getPieceColor,
+  isBlockPiece,
   isBombPiece,
   isMovablePiece,
+  isMysteryPiece,
+  isPillarPiece,
+  isRocketPiece,
   rollSpawnPiece,
   type CellValue,
   type Piece,
@@ -17,7 +22,7 @@ import {
   type SpecialPieceChances,
 } from '@/config/PieceConfig';
 import { findPath, type Point } from '@/systems/PathFinder';
-import { detectLines } from '@/systems/LineDetector';
+import { detectLineDetails, type LineDetectDetails } from '@/systems/LineDetector';
 import { EventBus } from '@/core/EventBus';
 
 export type { CellValue, Piece } from '@/config/PieceConfig';
@@ -29,12 +34,24 @@ export interface LevelModeConfig extends SpecialPieceChances {
   noSpawnThreshold: number;
   guaranteedInitialPieces?: readonly PieceSpawnKind[];
   guaranteedNextPieces?: readonly PieceSpawnKind[];
+  /** Gold ×2 double-score ceramic tile coordinates */
+  goldTiles?: readonly Point[];
+  /** Whether 6-in-a-row synthesizes a Rocket and 7+/cross synthesizes a Wild ball (true from Level 11+) */
+  enableSynthesis?: boolean;
+  /** Deterministic RNG seed for reproducible handcrafted/generated level boards */
+  rngSeed?: number;
 }
 
 export interface FixedLevelLayout {
   initialCells: readonly { row: number; col: number; piece: Piece }[];
   nextPieces: readonly Piece[];
   nextLandingPositions?: readonly Point[];
+}
+
+export interface RocketBeam {
+  row: number;
+  col: number;
+  axis: 'h' | 'v';
 }
 
 function createMulberry32(seed: number): () => number {
@@ -53,8 +70,16 @@ interface UndoSnapshot {
   nextPositions: Point[] | null;
   score: number;
   stepsUsed: number;
+  comboStreak: number;
   gameOver: boolean;
 }
+
+const ORTHO_DIRS: readonly [number, number][] = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [0, 1],
+];
 
 class BoardManagerClass {
   private _grid: CellValue[][] = [];
@@ -63,6 +88,7 @@ class BoardManagerClass {
   private _bestScore = 0;
   private _gameOver = false;
   private _stepsUsed = 0;
+  private _comboStreak = 0;
 
   private _colorCount = CLASSIC_COLOR_COUNT;
   private _initialBalls = INITIAL_BALLS;
@@ -73,6 +99,9 @@ class BoardManagerClass {
   private _dailySeed: number | null = null;
   private _rng: () => number = Math.random;
   private _noSpawnThreshold = 8;
+  private _enableSynthesis = false;
+  private _goldTiles = new Set<string>();
+  private _goldTileList: Point[] = [];
   private _specialChances: SpecialPieceChances = {};
   private _guaranteedInitialPieces: readonly PieceSpawnKind[] = [];
   private _guaranteedNextPieces: readonly PieceSpawnKind[] = [];
@@ -87,11 +116,17 @@ class BoardManagerClass {
   get bestScore(): number { return this._bestScore; }
   get gameOver(): boolean { return this._gameOver; }
   get stepsUsed(): number { return this._stepsUsed; }
+  get comboStreak(): number { return this._comboStreak; }
   get isLevelMode(): boolean { return this._isLevelMode; }
   get isDailyMode(): boolean { return this._isDailyMode; }
+  get goldTiles(): readonly Point[] { return this._goldTileList; }
   get canUndo(): boolean { return this._undoSnapshot !== null && !this._gameOver; }
 
-  /** Classic mode init */
+  isGoldTile(row: number, col: number): boolean {
+    return this._goldTiles.has(`${row},${col}`);
+  }
+
+  /** Classic mode init (100% pure original fair rules) */
   init(): void {
     this._isLevelMode = false;
     this._isDailyMode = false;
@@ -101,6 +136,8 @@ class BoardManagerClass {
     this._initialBalls = INITIAL_BALLS;
     this._ballsPerTurn = BALLS_PER_TURN;
     this._noSpawnThreshold = 99;
+    this._enableSynthesis = false;
+    this._setGoldTiles([]);
     this._specialChances = {};
     this._guaranteedInitialPieces = [];
     this._guaranteedNextPieces = [];
@@ -117,6 +154,8 @@ class BoardManagerClass {
     this._initialBalls = INITIAL_BALLS;
     this._ballsPerTurn = BALLS_PER_TURN;
     this._noSpawnThreshold = 99;
+    this._enableSynthesis = false;
+    this._setGoldTiles([]);
     this._specialChances = {};
     this._guaranteedInitialPieces = [];
     this._guaranteedNextPieces = [];
@@ -128,43 +167,65 @@ class BoardManagerClass {
     this._isLevelMode = true;
     this._isDailyMode = false;
     this._dailySeed = null;
-    this._rng = Math.random;
+    this._rng = config.rngSeed !== undefined ? createMulberry32(config.rngSeed) : Math.random;
     this._colorCount = config.colorCount;
     this._initialBalls = config.initialBalls;
     this._ballsPerTurn = config.ballsPerTurn;
     this._noSpawnThreshold = config.noSpawnThreshold;
+    this._enableSynthesis = Boolean(config.enableSynthesis);
+    this._setGoldTiles(config.goldTiles ?? []);
     this._specialChances = {
       wildBallChance: config.wildBallChance ?? 0,
       bombBallChance: config.bombBallChance ?? 0,
+      rocketBallChance: config.rocketBallChance ?? 0,
       frozenBallChance: config.frozenBallChance ?? 0,
       chainBallChance: config.chainBallChance ?? 0,
       blockChance: config.blockChance ?? 0,
+      mysteryChance: config.mysteryChance ?? 0,
     };
     this._guaranteedInitialPieces = config.guaranteedInitialPieces ?? [];
     this._guaranteedNextPieces = config.guaranteedNextPieces ?? [];
     this._commonInit();
   }
 
-  /** Level mode init with a deterministic board for forced tutorials. */
+  /** Level mode init with a deterministic board layout (handcrafted or seeded blueprint). */
   initLevelWithLayout(config: LevelModeConfig, layout: FixedLevelLayout): void {
     this._isLevelMode = true;
     this._isDailyMode = false;
     this._dailySeed = null;
-    this._rng = Math.random;
+    this._rng = config.rngSeed !== undefined ? createMulberry32(config.rngSeed) : Math.random;
     this._colorCount = config.colorCount;
     this._initialBalls = config.initialBalls;
     this._ballsPerTurn = config.ballsPerTurn;
     this._noSpawnThreshold = config.noSpawnThreshold;
+    this._enableSynthesis = Boolean(config.enableSynthesis);
+    this._setGoldTiles(config.goldTiles ?? []);
     this._specialChances = {
       wildBallChance: config.wildBallChance ?? 0,
       bombBallChance: config.bombBallChance ?? 0,
+      rocketBallChance: config.rocketBallChance ?? 0,
       frozenBallChance: config.frozenBallChance ?? 0,
       chainBallChance: config.chainBallChance ?? 0,
       blockChance: config.blockChance ?? 0,
+      mysteryChance: config.mysteryChance ?? 0,
     };
     this._guaranteedInitialPieces = [];
     this._guaranteedNextPieces = [];
     this._commonInit(layout);
+  }
+
+  private _setGoldTiles(tiles: readonly Point[]): void {
+    this._goldTiles.clear();
+    this._goldTileList = [];
+    for (const p of tiles) {
+      if (p.row >= 0 && p.row < BOARD_SIZE && p.col >= 0 && p.col < BOARD_SIZE) {
+        const key = `${p.row},${p.col}`;
+        if (!this._goldTiles.has(key)) {
+          this._goldTiles.add(key);
+          this._goldTileList.push({ row: p.row, col: p.col });
+        }
+      }
+    }
   }
 
   private _commonInit(layout?: FixedLevelLayout): void {
@@ -173,6 +234,7 @@ class BoardManagerClass {
     );
     this._score = 0;
     this._stepsUsed = 0;
+    this._comboStreak = 0;
     this._gameOver = false;
     this._nextPositions = null;
     this._undoSnapshot = null;
@@ -239,17 +301,19 @@ class BoardManagerClass {
 
   moveBall(from: Point, to: Point): MoveResult {
     const piece = this._grid[from.row][from.col];
-    if (!piece || !isMovablePiece(piece)) return { moved: false, eliminated: [], score: 0, newBalls: [], gameOver: false, stepsUsed: 0 };
+    if (!piece || !isMovablePiece(piece)) {
+      return { moved: false, eliminated: [], score: 0, newBalls: [], gameOver: false, stepsUsed: this._stepsUsed };
+    }
 
     this._grid[from.row][from.col] = null;
     const path = findPath(this._grid, from, to);
 
     if (!path) {
       this._grid[from.row][from.col] = piece;
-      return { moved: false, eliminated: [], score: 0, newBalls: [], gameOver: false, stepsUsed: 0 };
+      return { moved: false, eliminated: [], score: 0, newBalls: [], gameOver: false, stepsUsed: this._stepsUsed };
     }
 
-    // Lock nextPositions & capture 1-step undo snapshot before mutating (prevents SL reroll cheating)
+    // Lock nextPositions & capture 1-step undo snapshot before mutating
     const lockedNextPositions = this.getNextPositions().map(p => ({ ...p }));
     const undoSnapshot: UndoSnapshot = {
       grid: this._grid.map(row => row.map(cloneCell)),
@@ -257,95 +321,242 @@ class BoardManagerClass {
       nextPositions: lockedNextPositions,
       score: this._score,
       stepsUsed: this._stepsUsed,
+      comboStreak: this._comboStreak,
       gameOver: this._gameOver,
     };
-    // Put moved piece back into snapshot at 'from' since we temporarily cleared it below
     undoSnapshot.grid[from.row][from.col] = clonePiece(piece);
     this._undoSnapshot = undoSnapshot;
 
     this._grid[to.row][to.col] = piece;
     this._stepsUsed++;
 
-    const eliminated = detectLines(this._grid, [to]);
-
-    // Expand elimination with bomb ball chain
-    const bombExpanded = this._expandBombElimination(eliminated);
-    const allEliminated = bombExpanded.length > eliminated.length ? bombExpanded : eliminated;
-
-    if (allEliminated.length > 0) {
-      const bombCells = bombExpanded.length > eliminated.length
-        ? bombExpanded.filter(p => !eliminated.some(e => e.row === p.row && e.col === p.col))
-        : [];
-      const turnResult = this._processElimination(allEliminated, bombCells);
+    const lineDetails = detectLineDetails(this._grid, [to]);
+    if (lineDetails.cells.length > 0) {
+      this._comboStreak = this._isLevelMode ? this._comboStreak + 1 : 1;
+      const expanded = this._expandSpecialEffects(lineDetails.cells);
+      const turnResult = this._processElimination(
+        lineDetails.cells,
+        expanded.allCells,
+        expanded.blastCells,
+        lineDetails,
+        to,
+      );
 
       return {
-        moved: true, path, eliminated: allEliminated, score: turnResult.score,
-        newBalls: [], gameOver: false, stepsUsed: this._stepsUsed, changedPieces: turnResult.changedPieces,
-        bombCells: bombCells.length > 0 ? bombCells : undefined,
+        moved: true,
+        path,
+        eliminated: turnResult.clearedCells,
+        score: turnResult.score,
+        newBalls: [],
+        gameOver: false,
+        stepsUsed: this._stepsUsed,
+        changedPieces: turnResult.changedPieces,
+        bombCells: expanded.blastCells.length > 0 ? expanded.blastCells : undefined,
+        rocketBeams: expanded.rocketBeams.length > 0 ? expanded.rocketBeams : undefined,
+        synthesizedPiece: turnResult.synthesizedPiece,
+        comboStreak: this._comboStreak,
+        goldMultiplier: turnResult.goldMultiplier,
+        revealedMysteries: turnResult.revealedMysteries,
       };
     }
 
-    // No elimination - spawn new balls
+    // No direct elimination -> reset streak and spawn new balls
+    this._comboStreak = 0;
     const newBalls = this._spawnNextBalls();
 
     const newBallPositions = newBalls.map(b => b.position);
-    const autoEliminated = detectLines(this._grid, newBallPositions);
-    const autoExpanded = this._expandBombElimination(autoEliminated);
-    const autoBombCells = autoExpanded.length > autoEliminated.length
-      ? autoExpanded.filter(p => !autoEliminated.some(e => e.row === p.row && e.col === p.col))
-      : [];
-    let autoResult: EliminationResult = { score: 0, changedPieces: [] };
-    if (autoExpanded.length > 0) {
-      autoResult = this._processElimination(autoExpanded, autoBombCells);
+    const autoDetails = detectLineDetails(this._grid, newBallPositions);
+    let autoEliminated: Point[] | undefined;
+    let autoBombCells: Point[] | undefined;
+    let autoRocketBeams: RocketBeam[] | undefined;
+    let autoChangedPieces: ChangedPiece[] | undefined;
+    let autoRevealedMysteries: Point[] | undefined;
+    let autoScore = 0;
+    let autoGoldMul = 1;
+
+    if (autoDetails.cells.length > 0) {
+      this._comboStreak = this._isLevelMode ? 1 : 0;
+      const expanded = this._expandSpecialEffects(autoDetails.cells);
+      const autoResult = this._processElimination(
+        autoDetails.cells,
+        expanded.allCells,
+        expanded.blastCells,
+        autoDetails,
+        null,
+      );
+      autoScore = autoResult.score;
+      autoEliminated = autoResult.clearedCells;
+      autoBombCells = expanded.blastCells.length > 0 ? expanded.blastCells : undefined;
+      autoRocketBeams = expanded.rocketBeams.length > 0 ? expanded.rocketBeams : undefined;
+      autoChangedPieces = autoResult.changedPieces;
+      autoGoldMul = autoResult.goldMultiplier;
+      autoRevealedMysteries = autoResult.revealedMysteries;
     }
 
     this._generateNextPieces();
-
     const gameOver = this._checkGameOver();
 
     return {
-      moved: true, path,
+      moved: true,
+      path,
       eliminated: [],
-      score: autoResult.score, newBalls, gameOver, stepsUsed: this._stepsUsed,
-      autoEliminated: autoExpanded.length > 0 ? autoExpanded : undefined,
-      autoBombCells: autoBombCells.length > 0 ? autoBombCells : undefined,
-      autoChangedPieces: autoResult.changedPieces,
+      score: autoScore,
+      newBalls,
+      gameOver,
+      stepsUsed: this._stepsUsed,
+      autoEliminated,
+      autoBombCells,
+      autoRocketBeams,
+      autoChangedPieces,
+      comboStreak: this._comboStreak,
+      goldMultiplier: autoGoldMul > 1 ? autoGoldMul : undefined,
+      revealedMysteries: autoRevealedMysteries,
     };
   }
 
-  // ─── Bomb Expansion ──────────────────────────────────────
+  /**
+   * Double-tap an active Rocket piece on the board to launch its row/col laser beam immediately!
+   * Chain-detonates any bombs or other rockets in its path, cracks crates/mystery boxes, and
+   * does NOT spawn 3 penalty balls.
+   */
+  activateRocketAt(pos: Point): RocketActivateResult {
+    const piece = this._grid[pos.row]?.[pos.col] ?? null;
+    if (!isRocketPiece(piece)) {
+      return { activated: false, eliminated: [], score: 0 };
+    }
 
-  private _expandBombElimination(eliminated: Point[]): Point[] {
-    if (eliminated.length === 0) return eliminated;
+    this._undoSnapshot = null;
+    this._stepsUsed++;
+    this._comboStreak = this._isLevelMode ? this._comboStreak + 1 : 1;
 
-    const resultSet = new Set<string>();
-    for (const p of eliminated) resultSet.add(`${p.row},${p.col}`);
+    const expanded = this._expandSpecialEffects([pos]);
+    const blastSet = new Set(expanded.allCells.map((p) => `${p.row},${p.col}`));
+    const blastList = expanded.allCells;
+    const hitGold = blastList.some((p) => this.isGoldTile(p.row, p.col));
+    const goldMultiplier = hitGold ? 2 : 1;
 
-    // Find bomb balls in eliminated set and expand 3x3
-    const toCheck = [...eliminated];
-    while (toCheck.length > 0) {
-      const p = toCheck.pop()!;
-      if (!isBombPiece(this._grid[p.row][p.col])) continue;
+    const changedPieces: ChangedPiece[] = [];
+    const revealedMysteries: Point[] = [];
+    const clearedCells: Point[] = [];
+    let bonusScore = 0;
 
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          const nr = p.row + dr;
-          const nc = p.col + dc;
-          if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
-          if (this._grid[nr][nc] === null) continue;
-          const key = `${nr},${nc}`;
-          if (!resultSet.has(key)) {
-            resultSet.add(key);
-            toCheck.push({ row: nr, col: nc });
+    for (const p of blastList) {
+      const cell = this._grid[p.row][p.col];
+      if (!cell || isPillarPiece(cell)) continue;
+      clearedCells.push(p);
+      if (isMysteryPiece(cell)) {
+        const revealed = this._rollMysteryReveal();
+        this._grid[p.row][p.col] = revealed;
+        changedPieces.push({ position: p, piece: clonePiece(revealed) });
+        revealedMysteries.push(p);
+        bonusScore += 8;
+        continue;
+      }
+      if (isBlockPiece(cell)) {
+        const next = damagePieceByExplosion(cell);
+        this._grid[p.row][p.col] = next;
+        if (next) changedPieces.push({ position: p, piece: clonePiece(next) });
+        else bonusScore += 6;
+        continue;
+      }
+      if (cell.kind === 'chain') {
+        const next = damagePieceByExplosion(cell);
+        this._grid[p.row][p.col] = next;
+        if (next) changedPieces.push({ position: p, piece: clonePiece(next) });
+        bonusScore += 8;
+        continue;
+      }
+      const next = damagePieceByExplosion(cell);
+      this._grid[p.row][p.col] = next;
+      if (next) {
+        changedPieces.push({ position: p, piece: clonePiece(next) });
+      }
+    }
+
+    const baseScore = Math.max(8, clearedCells.length * 2) + bonusScore;
+    const streakMul = this._getStreakMultiplier();
+    const totalScore = Math.round(baseScore * goldMultiplier * streakMul);
+
+    this._score += totalScore;
+    this._nextPositions = null;
+    EventBus.emit('board:eliminated', clearedCells, totalScore);
+
+    return {
+      activated: true,
+      eliminated: clearedCells,
+      bombCells: blastList.filter((p) => p.row !== pos.row || p.col !== pos.col),
+      rocketBeams: expanded.rocketBeams,
+      changedPieces,
+      revealedMysteries: revealedMysteries.length > 0 ? revealedMysteries : undefined,
+      score: totalScore,
+      comboStreak: this._comboStreak,
+      goldMultiplier: goldMultiplier > 1 ? goldMultiplier : undefined,
+      // Ensure unused set ref stays tidy
+      _blastCount: blastSet.size,
+    };
+  }
+
+  // ─── Special Chain Reaction Expansion (Bombs + Rockets!) ─
+
+  private _expandSpecialEffects(seedCells: Point[]): {
+    allCells: Point[];
+    blastCells: Point[];
+    rocketBeams: RocketBeam[];
+  } {
+    if (seedCells.length === 0) return { allCells: [], blastCells: [], rocketBeams: [] };
+
+    const seedSet = new Set(seedCells.map((p) => `${p.row},${p.col}`));
+    const resultSet = new Set<string>(seedSet);
+    const triggeredSpecials = new Set<string>();
+    const rocketBeams: RocketBeam[] = [];
+    const queue = [...seedCells];
+
+    while (queue.length > 0) {
+      const p = queue.pop()!;
+      const key = `${p.row},${p.col}`;
+      if (triggeredSpecials.has(key)) continue;
+      const cell = this._grid[p.row]?.[p.col];
+      if (!cell) continue;
+
+      if (isBombPiece(cell)) {
+        triggeredSpecials.add(key);
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nr = p.row + dr;
+            const nc = p.col + dc;
+            if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+            const target = this._grid[nr][nc];
+            if (!target || isPillarPiece(target)) continue;
+            const nKey = `${nr},${nc}`;
+            if (!resultSet.has(nKey)) {
+              resultSet.add(nKey);
+              queue.push({ row: nr, col: nc });
+            }
+          }
+        }
+      } else if (isRocketPiece(cell)) {
+        triggeredSpecials.add(key);
+        rocketBeams.push({ row: p.row, col: p.col, axis: cell.axis });
+        for (let i = 0; i < BOARD_SIZE; i++) {
+          const nr = cell.axis === 'h' ? p.row : i;
+          const nc = cell.axis === 'h' ? i : p.col;
+          const target = this._grid[nr][nc];
+          if (!target || isPillarPiece(target)) continue;
+          const nKey = `${nr},${nc}`;
+          if (!resultSet.has(nKey)) {
+            resultSet.add(nKey);
+            queue.push({ row: nr, col: nc });
           }
         }
       }
     }
 
-    return Array.from(resultSet).map(key => {
+    const allCells = Array.from(resultSet).map((key) => {
       const [r, c] = key.split(',').map(Number);
       return { row: r, col: c };
     });
+    const blastCells = allCells.filter((p) => !seedSet.has(`${p.row},${p.col}`));
+    return { allCells, blastCells, rocketBeams };
   }
 
   /** Undo the single immediate previous move without re-rolling next balls/positions. */
@@ -358,21 +569,22 @@ class BoardManagerClass {
     this._nextPositions = snap.nextPositions ? snap.nextPositions.map(p => ({ ...p })) : null;
     this._score = snap.score;
     this._stepsUsed = snap.stepsUsed;
+    this._comboStreak = snap.comboStreak;
     this._gameOver = false;
     EventBus.emit('board:nextColors', this._nextPieces);
     EventBus.emit('ui:scoreChanged', this._score, 0);
     return true;
   }
 
-  // ─── Prop Actions ────────────────────────────────────────
+  // ─── Prop Actions (Upgraded with Match-3 Synergies!) ─────
 
-  /** Clear every ball of the chosen ball's color and award score (+2 per cleared ball). */
+  /** Clear every ball of the chosen ball's color (including frozen/chained of that color!). */
   clearColorAt(pos: Point): PropClearResult {
     const piece = this._grid[pos.row]?.[pos.col] ?? null;
     const targetColor = getPieceColor(piece);
     if (targetColor === null) return { positions: [], score: 0 };
     const positions = this._collectCells((p) => getPieceColor(p) === targetColor);
-    return { ...this._clearCellsForProp(positions), targetColor };
+    return { ...this._clearCellsForProp(positions, false), targetColor };
   }
 
   /** Randomly remove every ball of one existing color (fallback helper). */
@@ -390,39 +602,46 @@ class BoardManagerClass {
 
     const targetColor = colorList[Math.floor(this._rng() * colorList.length)];
     const positions = this._collectCells((piece) => getPieceColor(piece) === targetColor);
-    return { ...this._clearCellsForProp(positions), targetColor };
+    return { ...this._clearCellsForProp(positions, false), targetColor };
   }
 
-  /** Remove all occupied cells in the selected row and column (including ice/chain/blocks) and score. */
+  /** Remove all non-pillar cells in selected row + col, chain-detonating rockets/bombs & cracking mystery boxes! */
   clearCrossAt(pos: Point): PropClearResult {
-    const positions = this._collectCells((_piece, row, col) => row === pos.row || col === pos.col);
-    return this._clearCellsForProp(positions);
+    const seed = this._collectCells(
+      (piece, row, col) => !isPillarPiece(piece) && (row === pos.row || col === pos.col),
+    );
+    return this._clearCellsForProp(seed, true);
   }
 
   /** Turn a selected board piece directly into a Wild rainbow ball and immediately detect lines! */
   convertToWildAt(pos: Point): WildConvertResult {
     const piece = this._grid[pos.row]?.[pos.col] ?? null;
-    if (!piece || piece.kind === 'wild' || piece.kind === 'block') {
+    if (!piece || piece.kind === 'wild' || piece.kind === 'block' || piece.kind === 'mystery' || piece.kind === 'pillar') {
       return { converted: false, position: pos, eliminated: [], score: 0 };
     }
 
     this._undoSnapshot = null;
     this._grid[pos.row][pos.col] = { kind: 'wild' };
 
-    const eliminated = detectLines(this._grid, [pos]);
-    const bombExpanded = this._expandBombElimination(eliminated);
-    const allEliminated = bombExpanded.length > eliminated.length ? bombExpanded : eliminated;
-    if (allEliminated.length > 0) {
-      const bombCells = bombExpanded.length > eliminated.length
-        ? bombExpanded.filter(p => !eliminated.some(e => e.row === p.row && e.col === p.col))
-        : [];
-      const turnResult = this._processElimination(allEliminated, bombCells);
+    const lineDetails = detectLineDetails(this._grid, [pos]);
+    if (lineDetails.cells.length > 0) {
+      this._comboStreak = this._isLevelMode ? this._comboStreak + 1 : 1;
+      const expanded = this._expandSpecialEffects(lineDetails.cells);
+      const turnResult = this._processElimination(
+        lineDetails.cells,
+        expanded.allCells,
+        expanded.blastCells,
+        lineDetails,
+        pos,
+      );
       return {
         converted: true,
         position: pos,
-        eliminated: allEliminated,
-        bombCells: bombCells.length > 0 ? bombCells : undefined,
+        eliminated: turnResult.clearedCells,
+        bombCells: expanded.blastCells.length > 0 ? expanded.blastCells : undefined,
+        rocketBeams: expanded.rocketBeams.length > 0 ? expanded.rocketBeams : undefined,
         changedPieces: turnResult.changedPieces,
+        synthesizedPiece: turnResult.synthesizedPiece,
         score: turnResult.score,
       };
     }
@@ -466,6 +685,38 @@ class BoardManagerClass {
 
   // ─── Internal ────────────────────────────────────────────
 
+  private _getStreakMultiplier(): number {
+    if (!this._isLevelMode) return 1;
+    if (this._comboStreak >= 3) return 2.0;
+    if (this._comboStreak === 2) return 1.5;
+    return 1.0;
+  }
+
+  /** Smart Blindbox Mystery reveal: picks the board's most populous color (70%) or surprise bomb (18%) / wild (12%)! */
+  private _rollMysteryReveal(): Piece {
+    const counts = new Array<number>(this._colorCount).fill(0);
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        const col = getPieceColor(this._grid[r][c]);
+        if (col !== null && col >= 0 && col < this._colorCount) {
+          counts[col]++;
+        }
+      }
+    }
+    let bestColor = 0;
+    let bestCount = -1;
+    for (let i = 0; i < this._colorCount; i++) {
+      if (counts[i] > bestCount) {
+        bestCount = counts[i];
+        bestColor = i;
+      }
+    }
+    const r = this._rng();
+    if (r < 0.12) return { kind: 'wild' };
+    if (r < 0.30) return { kind: 'bomb', color: bestColor };
+    return createNormalPiece(bestColor);
+  }
+
   private _checkGameOver(): boolean {
     const gameOver = this.getEmptyCells().length === 0;
     if (gameOver) {
@@ -478,25 +729,126 @@ class BoardManagerClass {
     return gameOver;
   }
 
-  private _processElimination(eliminated: Point[], explosionCells: Point[] = []): EliminationResult {
-    const totalScore = scoreForLine(eliminated.length);
-    const explosionSet = new Set(explosionCells.map(p => `${p.row},${p.col}`));
+  private _processElimination(
+    lineCells: Point[],
+    allEliminated: Point[],
+    explosionCells: Point[],
+    lineDetails: LineDetectDetails,
+    synthesisOrigin: Point | null,
+  ): EliminationResult {
+    const explosionSet = new Set(explosionCells.map((p) => `${p.row},${p.col}`));
+    const elimSet = new Set(allEliminated.map((p) => `${p.row},${p.col}`));
     const changedPieces: ChangedPiece[] = [];
+    const revealedMysteries: Point[] = [];
+    const clearedCells: Point[] = [...allEliminated];
+    let bonusScore = 0;
 
-    for (const p of eliminated) {
+    // 1. Apply damage to every cell directly in lineCells or blastCells
+    for (const p of allEliminated) {
       const piece = this._grid[p.row][p.col];
-      if (!piece) continue;
+      if (!piece || isPillarPiece(piece)) continue;
+
+      if (isMysteryPiece(piece)) {
+        const revealed = this._rollMysteryReveal();
+        this._grid[p.row][p.col] = revealed;
+        changedPieces.push({ position: p, piece: clonePiece(revealed) });
+        revealedMysteries.push(p);
+        bonusScore += 8;
+        continue;
+      }
+
+      const wasChain = piece.kind === 'chain';
+      const wasBlock = piece.kind === 'block';
       const next = explosionSet.has(`${p.row},${p.col}`)
         ? damagePieceByExplosion(piece)
         : damagePieceByLine(piece);
       this._grid[p.row][p.col] = next;
       if (next) {
         changedPieces.push({ position: p, piece: clonePiece(next) });
+      } else if (wasBlock) {
+        bonusScore += 6;
+      }
+      if (wasChain && (!next || next.kind === 'normal')) {
+        bonusScore += 8;
       }
     }
+
+    // 2. Match-3 Adjacent Crate & Blindbox Mystery Crack (orthogonally adjacent to matched lineCells!)
+    if (this._isLevelMode) {
+      const adjHit = new Set<string>();
+      for (const lp of lineCells) {
+        for (const [dr, dc] of ORTHO_DIRS) {
+          const nr = lp.row + dr;
+          const nc = lp.col + dc;
+          if (nr < 0 || nr >= BOARD_SIZE || nc < 0 || nc >= BOARD_SIZE) continue;
+          const nKey = `${nr},${nc}`;
+          if (elimSet.has(nKey) || adjHit.has(nKey)) continue;
+          const adj = this._grid[nr][nc];
+          if (!adj) continue;
+
+          if (isBlockPiece(adj)) {
+            adjHit.add(nKey);
+            const pt = { row: nr, col: nc };
+            const next = damagePieceByExplosion(adj);
+            this._grid[nr][nc] = next;
+            clearedCells.push(pt);
+            if (next) {
+              changedPieces.push({ position: pt, piece: clonePiece(next) });
+            } else {
+              bonusScore += 6;
+            }
+          } else if (isMysteryPiece(adj)) {
+            adjHit.add(nKey);
+            const pt = { row: nr, col: nc };
+            const revealed = this._rollMysteryReveal();
+            this._grid[nr][nc] = revealed;
+            clearedCells.push(pt);
+            changedPieces.push({ position: pt, piece: clonePiece(revealed) });
+            revealedMysteries.push(pt);
+            bonusScore += 8;
+          }
+        }
+      }
+    }
+
+    // 3. Match-3 Super-Line Synthesis (6-in-a-row -> Candy Rocket; 7+ or Cross-Line -> Wild Rainbow Ball!)
+    let synthesizedPiece: ChangedPiece | undefined;
+    if (this._isLevelMode && this._enableSynthesis && synthesisOrigin) {
+      const spot = this._grid[synthesisOrigin.row][synthesisOrigin.col];
+      if (spot === null) {
+        let synth: Piece | null = null;
+        if (lineDetails.maxLineLength >= 7 || lineDetails.lineCount >= 2) {
+          synth = { kind: 'wild' };
+        } else if (lineDetails.maxLineLength === 6) {
+          synth = { kind: 'rocket', axis: lineDetails.primaryAxis };
+        }
+        if (synth) {
+          this._grid[synthesisOrigin.row][synthesisOrigin.col] = synth;
+          synthesizedPiece = { position: { ...synthesisOrigin }, piece: clonePiece(synth) };
+          changedPieces.push(synthesizedPiece);
+        }
+      }
+    }
+
+    // 4. Calculate Score (Base Line + Blast Extras + Obstacle Bonus) × Gold Tile ×2 × Combo Streak!
+    const lineScore = scoreForLine(lineCells.length);
+    const blastExtraScore = explosionCells.length * 2;
+    const hitGold = this._isLevelMode && allEliminated.some((p) => this.isGoldTile(p.row, p.col));
+    const goldMultiplier = hitGold ? 2 : 1;
+    const streakMul = this._getStreakMultiplier();
+    const totalScore = Math.round((lineScore + blastExtraScore + bonusScore) * goldMultiplier * streakMul);
+
     this._score += totalScore;
-    EventBus.emit('board:eliminated', eliminated, totalScore);
-    return { score: totalScore, changedPieces };
+    EventBus.emit('board:eliminated', clearedCells, totalScore);
+
+    return {
+      score: totalScore,
+      changedPieces,
+      clearedCells,
+      synthesizedPiece,
+      goldMultiplier,
+      revealedMysteries: revealedMysteries.length > 0 ? revealedMysteries : undefined,
+    };
   }
 
   private _collectCells(predicate: (piece: Piece, row: number, col: number) => boolean): Point[] {
@@ -512,21 +864,41 @@ class BoardManagerClass {
     return result;
   }
 
-  private _clearCellsForProp(positions: Point[]): PropClearResult {
-    if (positions.length === 0) return { positions: [], score: 0 };
+  private _clearCellsForProp(seedPositions: Point[], chainSpecials: boolean): PropClearResult {
+    if (seedPositions.length === 0) return { positions: [], score: 0 };
 
-    for (const pos of positions) {
-      this._grid[pos.row][pos.col] = null;
+    const expanded = chainSpecials
+      ? this._expandSpecialEffects(seedPositions)
+      : { allCells: seedPositions, blastCells: [], rocketBeams: [] };
+
+    const changedPieces: ChangedPiece[] = [];
+    const clearedPositions: Point[] = [];
+    for (const pos of expanded.allCells) {
+      const cell = this._grid[pos.row][pos.col];
+      if (!cell || isPillarPiece(cell)) continue;
+      clearedPositions.push(pos);
+      if (isMysteryPiece(cell)) {
+        const revealed = this._rollMysteryReveal();
+        this._grid[pos.row][pos.col] = revealed;
+        changedPieces.push({ position: pos, piece: clonePiece(revealed) });
+      } else {
+        this._grid[pos.row][pos.col] = null;
+      }
     }
-    const score = positions.length * 2;
+    const score = clearedPositions.length * 2;
     this._score += score;
     if (!this._isLevelMode && !this._isDailyMode && this._score > this._bestScore) {
       this._bestScore = this._score;
     }
     this._nextPositions = null;
     this._undoSnapshot = null;
-    EventBus.emit('board:eliminated', positions, score);
-    return { positions, score };
+    EventBus.emit('board:eliminated', clearedPositions, score);
+    return {
+      positions: clearedPositions,
+      score,
+      changedPieces: changedPieces.length > 0 ? changedPieces : undefined,
+      rocketBeams: expanded.rocketBeams.length > 0 ? expanded.rocketBeams : undefined,
+    };
   }
 
   private _spawnNextBalls(): NewBall[] {
@@ -534,14 +906,12 @@ class BoardManagerClass {
     const spawned: NewBall[] = [];
     const count = this._effectiveSpawnCount(empty.length);
 
-    // Use pre-computed positions if available (from preview)
     const previewPositions = this._nextPositions;
     this._nextPositions = null;
 
     for (let i = 0; i < count; i++) {
       let pos: Point;
       if (previewPositions && i < previewPositions.length) {
-        // Verify the pre-computed position is still empty
         const pp = previewPositions[i];
         if (this._grid[pp.row][pp.col] === null) {
           pos = pp;
@@ -585,49 +955,63 @@ class BoardManagerClass {
     this._nextPieces = [];
     for (let i = 0; i < this._ballsPerTurn; i++) {
       const kind = guaranteedKinds[i];
-      this._nextPieces.push(kind && kind !== 'block'
-        ? createSpecialPiece(kind, this._colorCount, this._rng)
-        : this._rollNextPiece()
+      this._nextPieces.push(
+        kind && kind !== 'block'
+          ? createSpecialPiece(kind, this._colorCount, this._rng)
+          : this._rollNextPiece(),
       );
     }
     this._nextPositions = null;
     EventBus.emit('board:nextColors', this._nextPieces);
   }
 
-  /** Roll a piece, with chance for special pieces in level mode. */
   private _rollPiece(): Piece {
     return rollSpawnPiece(this._colorCount, this._isLevelMode ? this._specialChances : {}, this._rng);
   }
 
-  /** Blocks are board obstacles, so they should only enter through initial setup. */
+  /** Blocks only enter through initial layout; mystery boxes/rockets/bombs/wilds/frozen/chains can spawn during play! */
   private _rollNextPiece(): Piece {
     if (!this._isLevelMode) return rollSpawnPiece(this._colorCount, {}, this._rng);
     return rollSpawnPiece(this._colorCount, { ...this._specialChances, blockChance: 0 }, this._rng);
   }
 
-  /** Clear ~1/3 of cluttered cells to revive a full/tight board; returns cleared positions for VFX. */
+  /** Clear ~38% of non-pillar occupied cells to revive a full board (prioritizing obstacles/clutter); returns cleared positions. */
   revive(): Point[] {
-    const nonBlock: Point[] = [];
-    const allFilled: Point[] = [];
+    const obstacles: Point[] = [];
+    const normals: Point[] = [];
     for (let r = 0; r < BOARD_SIZE; r++) {
       for (let c = 0; c < BOARD_SIZE; c++) {
         const piece = this._grid[r][c];
-        if (piece !== null) {
-          allFilled.push({ row: r, col: c });
-          if (piece.kind !== 'block') nonBlock.push({ row: r, col: c });
+        if (!piece || isPillarPiece(piece)) continue;
+        if (piece.kind === 'block' || piece.kind === 'frozen' || piece.kind === 'chain' || piece.kind === 'mystery') {
+          obstacles.push({ row: r, col: c });
+        } else {
+          normals.push({ row: r, col: c });
         }
       }
     }
-    const pool = nonBlock.length >= 9 ? nonBlock : allFilled;
-    const clearCount = Math.max(1, Math.ceil(pool.length / 3));
+    const totalNonPillar = obstacles.length + normals.length;
+    const clearCount = Math.max(10, Math.ceil(totalNonPillar * 0.38));
     const cleared: Point[] = [];
-    for (let i = 0; i < clearCount && pool.length > 0; i++) {
-      const idx = Math.floor(this._rng() * pool.length);
-      const pos = pool.splice(idx, 1)[0];
+
+    // Clear up to half of the clutter obstacles first so the board truly breathes again!
+    const maxObsClear = Math.min(obstacles.length, Math.ceil(clearCount * 0.45));
+    for (let i = 0; i < maxObsClear && obstacles.length > 0; i++) {
+      const idx = Math.floor(this._rng() * obstacles.length);
+      const pos = obstacles.splice(idx, 1)[0];
       this._grid[pos.row][pos.col] = null;
       cleared.push(pos);
     }
+    const remainingPool = [...normals, ...obstacles];
+    while (cleared.length < clearCount && remainingPool.length > 0) {
+      const idx = Math.floor(this._rng() * remainingPool.length);
+      const pos = remainingPool.splice(idx, 1)[0];
+      this._grid[pos.row][pos.col] = null;
+      cleared.push(pos);
+    }
+
     this._gameOver = false;
+    this._comboStreak = 0;
     this._nextPositions = null;
     this._undoSnapshot = null;
     this._generateNextPieces();
@@ -662,10 +1046,13 @@ class BoardManagerClass {
     this._initialBalls = INITIAL_BALLS;
     this._ballsPerTurn = BALLS_PER_TURN;
     this._noSpawnThreshold = 99;
+    this._enableSynthesis = false;
+    this._setGoldTiles([]);
     this._specialChances = {};
     this._guaranteedInitialPieces = [];
     this._guaranteedNextPieces = [];
     this._stepsUsed = 0;
+    this._comboStreak = 0;
     this._nextPositions = null;
     this._undoSnapshot = null;
     this.loadState(state);
@@ -687,12 +1074,18 @@ export interface ChangedPiece {
 interface EliminationResult {
   score: number;
   changedPieces: ChangedPiece[];
+  clearedCells: Point[];
+  synthesizedPiece?: ChangedPiece;
+  goldMultiplier: number;
+  revealedMysteries?: Point[];
 }
 
 export interface PropClearResult {
   positions: Point[];
   score: number;
   targetColor?: number;
+  changedPieces?: ChangedPiece[];
+  rocketBeams?: RocketBeam[];
 }
 
 export interface WildConvertResult {
@@ -700,8 +1093,23 @@ export interface WildConvertResult {
   position: Point;
   eliminated: Point[];
   bombCells?: Point[];
+  rocketBeams?: RocketBeam[];
   changedPieces?: ChangedPiece[];
+  synthesizedPiece?: ChangedPiece;
   score: number;
+}
+
+export interface RocketActivateResult {
+  activated: boolean;
+  eliminated: Point[];
+  bombCells?: Point[];
+  rocketBeams?: RocketBeam[];
+  changedPieces?: ChangedPiece[];
+  revealedMysteries?: Point[];
+  score: number;
+  comboStreak?: number;
+  goldMultiplier?: number;
+  _blastCount?: number;
 }
 
 export interface MoveResult {
@@ -709,12 +1117,16 @@ export interface MoveResult {
   path?: Point[];
   eliminated: Point[];
   autoEliminated?: Point[];
-  /** Extra cells cleared by bomb explosions (subset of eliminated not in the line) */
   bombCells?: Point[];
-  /** Extra cells cleared by bomb explosions during automatic next-ball elimination */
   autoBombCells?: Point[];
+  rocketBeams?: RocketBeam[];
+  autoRocketBeams?: RocketBeam[];
   changedPieces?: ChangedPiece[];
   autoChangedPieces?: ChangedPiece[];
+  synthesizedPiece?: ChangedPiece;
+  comboStreak?: number;
+  goldMultiplier?: number;
+  revealedMysteries?: Point[];
   score: number;
   newBalls: NewBall[];
   gameOver: boolean;

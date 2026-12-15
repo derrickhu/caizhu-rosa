@@ -4,7 +4,6 @@ import { SceneManager } from '@/core/SceneManager';
 import { LoadingScene } from '@/scenes/LoadingScene';
 import { HomeScene } from '@/scenes/HomeScene';
 import { ClassicScene } from '@/scenes/ClassicScene';
-import { LevelSelectScene } from '@/scenes/LevelSelectScene';
 import { LevelScene } from '@/scenes/LevelScene';
 import { RankScene } from '@/scenes/RankScene';
 import { SkinScene } from '@/scenes/SkinScene';
@@ -142,13 +141,11 @@ async function main(): Promise<void> {
     // Register scenes
     const homeScene = new HomeScene();
     const classicScene = new ClassicScene();
-    const levelSelectScene = new LevelSelectScene();
     const levelScene = new LevelScene();
     const rankScene = new RankScene();
     const skinScene = new SkinScene();
     SceneManager.register(homeScene);
     SceneManager.register(classicScene);
-    SceneManager.register(levelSelectScene);
     SceneManager.register(levelScene);
     SceneManager.register(rankScene);
     SceneManager.register(skinScene);
@@ -169,13 +166,14 @@ async function main(): Promise<void> {
         SceneManager,
         SkinManager,
         LevelManager,
+        PropManager,
         BoardManager,
         DailyChallengeManager,
         loadingScene,
         homeScene,
         classicScene,
-        levelSelectScene,
         levelScene,
+        rankScene,
         skinScene,
         refreshOrbTextures: async () => {
           const { refreshOrbTextures } = await import('@/utils/orbLoader');

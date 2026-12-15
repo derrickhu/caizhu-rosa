@@ -58,6 +58,7 @@ export interface LeaderboardLevelEntry {
   userId: string;
   nickname: string;
   avatarUrl: string;
+  clearedLevels?: number;
   totalStars: number;
   totalScore: number;
   maxUnlocked: number;
@@ -92,6 +93,7 @@ export interface ClassicSubmitResult {
 
 export interface LevelSubmitResult {
   userId: string;
+  clearedLevels?: number;
   totalStars: number;
   totalScore: number;
   maxUnlocked: number;

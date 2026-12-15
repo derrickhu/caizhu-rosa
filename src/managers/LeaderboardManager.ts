@@ -35,6 +35,7 @@ class LeaderboardManagerClass {
   private _lastSubmittedClassic = -1;
   private _lastSubmittedLevelStars = -1;
   private _lastSubmittedLevelScore = -1;
+  private _lastSubmittedMaxUnlocked = 0;
 
   init(): void {
     UserProfileManager.subscribe((profile) => {
@@ -67,19 +68,21 @@ class LeaderboardManagerClass {
     }
   }
 
-  /** 上报关卡模式累计星星 / 累计分数 / 已解锁关卡 */
+  /** 上报关卡模式已通关卡数 / 累计分数 / 已解锁关卡 */
   async submitLevelProgress(payload: {
     totalStars: number;
     totalScore: number;
     maxUnlocked: number;
   }): Promise<void> {
+    const cleared = Math.max(0, Math.floor(payload.maxUnlocked - 1));
     await this._writeWxFriendStorage([
-      { key: WX_FRIEND_LEVEL_STARS_KEY, value: String(Math.max(0, Math.floor(payload.totalStars || 0))) },
+      { key: WX_FRIEND_LEVEL_STARS_KEY, value: String(cleared) },
       { key: WX_FRIEND_LEVEL_SCORE_KEY, value: String(Math.max(0, Math.floor(payload.totalScore || 0))) },
     ]);
     if (!BackendService.available) return;
     if (
-      payload.totalStars <= this._lastSubmittedLevelStars
+      payload.maxUnlocked <= this._lastSubmittedMaxUnlocked
+      && payload.totalStars <= this._lastSubmittedLevelStars
       && payload.totalScore <= this._lastSubmittedLevelScore
     ) {
       return;
@@ -88,11 +91,13 @@ class LeaderboardManagerClass {
       await BackendService.ensureToken();
       const profile = this._profileForSubmit();
       const result = await BackendService.submitLevelProgress(payload, profile);
+      this._lastSubmittedMaxUnlocked = Math.max(this._lastSubmittedMaxUnlocked, result.maxUnlocked);
       this._lastSubmittedLevelStars = Math.max(this._lastSubmittedLevelStars, result.totalStars);
       this._lastSubmittedLevelScore = Math.max(this._lastSubmittedLevelScore, result.totalScore);
       this._levelCache = null;
+      const syncedCleared = result.clearedLevels ?? Math.max(0, result.maxUnlocked - 1);
       void this._writeWxFriendStorage([
-        { key: WX_FRIEND_LEVEL_STARS_KEY, value: String(result.totalStars) },
+        { key: WX_FRIEND_LEVEL_STARS_KEY, value: String(syncedCleared) },
         { key: WX_FRIEND_LEVEL_SCORE_KEY, value: String(result.totalScore) },
       ]);
     } catch (error) {
@@ -117,7 +122,7 @@ class LeaderboardManagerClass {
         return wrapped;
       } catch (error) {
         this._logError('fetchClassicWorld', error);
-        if (this._classicCache?.result.fetch?.ok !== false) return this._classicCache.result;
+        if (this._classicCache && this._classicCache.result.fetch?.ok !== false) return this._classicCache.result;
         return this._emptyWorldResult<LeaderboardClassicEntry>(error);
       } finally {
         this._classicInflight = null;
@@ -143,7 +148,7 @@ class LeaderboardManagerClass {
         return wrapped;
       } catch (error) {
         this._logError('fetchLevelWorld', error);
-        if (this._levelCache?.result.fetch?.ok !== false) return this._levelCache.result;
+        if (this._levelCache && this._levelCache.result.fetch?.ok !== false) return this._levelCache.result;
         return this._emptyWorldResult<LeaderboardLevelEntry>(error);
       } finally {
         this._levelInflight = null;

@@ -7,18 +7,28 @@ import { LevelManager } from '@/managers/LevelManager';
 import { PropManager } from '@/managers/PropManager';
 import { BoardView } from '@/gameobjects/BoardView';
 import { TopStageView } from '@/ui/TopStageView';
-import { LevelCompleteOverlay } from '@/ui/LevelCompleteOverlay';
+import { LevelCompleteOverlay, type MilestoneRewardInfo } from '@/ui/LevelCompleteOverlay';
 import { LevelFailOverlay } from '@/ui/LevelFailOverlay';
 import { SpecialPieceIntroOverlay } from '@/ui/SpecialPieceIntroOverlay';
 import { LevelTutorialOverlay } from '@/ui/LevelTutorialOverlay';
 import { SettingsOverlay } from '@/ui/SettingsOverlay';
-import { PROP_BAR_TOP_OFFSET, PROP_BAR_VISUAL_HEIGHT, PropBar } from '@/ui/PropBar';
+import { PROP_BAR_VISUAL_HEIGHT, PropBar } from '@/ui/PropBar';
 import { PropInfoOverlay } from '@/ui/PropInfoOverlay';
-import { getLevelDef, getLevelStars, getMaxStarScore, getPassScore, TOTAL_LEVELS, type LevelDef } from '@/config/LevelConfig';
+import { getLevelDef, type LevelDef } from '@/config/LevelConfig';
 import { LEVEL1_TUTORIAL_LAYOUT } from '@/config/Level1TutorialLayout';
-import { getLevelLayout } from '@/config/LevelLayouts';
-import { getSpecialPieceIntros, hasSeenSpecialPieceIntro, markSpecialPieceIntroSeen, type SpecialPieceIntroDef } from '@/config/SpecialPieceIntroConfig';
-import { PropType, PROP_REWARDED_AD_UNIT_ID, REVIVE_REWARDED_AD_UNIT_ID } from '@/config/PropConfig';
+import { buildLayoutForLevel } from '@/config/LevelLayouts';
+import {
+  getSpecialPieceIntros,
+  hasSeenSpecialPieceIntro,
+  markSpecialPieceIntroSeen,
+  type SpecialPieceIntroDef,
+} from '@/config/SpecialPieceIntroConfig';
+import {
+  PropType,
+  PROP_DEFS,
+  PROP_REWARDED_AD_UNIT_ID,
+  REVIVE_REWARDED_AD_UNIT_ID,
+} from '@/config/PropConfig';
 import { LEVEL1_TUTORIAL_KEY } from '@/config/CloudConfig';
 import { BOARD_SIZE, CELL_GAP } from '@/config/GameConfig';
 import { createBgSprite } from '@/utils/bgHelper';
@@ -26,8 +36,6 @@ import { loadImageTexture } from '@/utils/imageTexture';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { BallSprite } from '@/gameobjects/BallSprite';
 import { SkinManager } from '@/managers/SkinManager';
-import { getUiIconTexture } from '@/utils/iconLoader';
-import { createCandyTextStyle } from '@/utils/fontLoader';
 import { PersistService } from '@/core/PersistService';
 import { Platform } from '@/core/PlatformService';
 import { AudioManager } from '@/core/AudioManager';
@@ -47,6 +55,11 @@ type LevelPlayfieldLayout = {
 const LEVEL_BOARD_SIDE_PADDING = 28;
 const LEVEL_BOARD_MAX_CELL_SIZE = 74;
 const LEVEL_BOARD_MIN_CELL_SIZE = 48;
+const MILESTONE_PROP_ROTATION: readonly PropType[] = [
+  PropType.ColorBlast,
+  PropType.CrossClear,
+  PropType.WildNext,
+];
 
 export class LevelScene implements Scene {
   readonly name = 'level';
@@ -63,17 +76,14 @@ export class LevelScene implements Scene {
   private _settingsOverlay: SettingsOverlay | null = null;
   private _levelDef!: LevelDef;
 
-  private _timerActive = false;
-  private _timeRemaining = 0;
-  private _effectiveStepLimit = 0;
   private _revivesUsed = 0;
-  private _tickerCallback: (() => void) | null = null;
   private _finished = false;
   private _tutorialActive = false;
   private _roundStartTs = 0;
   private _activeTargetingProp: PropType | null = null;
   private _targetingBanner: PIXI.Container | null = null;
   private _targetingText: PIXI.Text | null = null;
+  private _winPopupTimer: ReturnType<typeof setTimeout> | null = null;
 
   onEnter(): void {
     this.container.removeChildren();
@@ -85,15 +95,11 @@ export class LevelScene implements Scene {
     this._activeTargetingProp = null;
     this._targetingBanner = null;
     this._targetingText = null;
+    this._clearWinPopupTimer();
 
-    const levelId = LevelManager.currentLevelId;
+    const levelId = Math.max(1, Math.floor(LevelManager.currentLevelId || LevelManager.maxUnlocked));
     const def = getLevelDef(levelId);
-    if (!def) {
-      SceneManager.switchTo('levelSelect');
-      return;
-    }
     this._levelDef = def;
-    this._effectiveStepLimit = def.stepLimit ?? 0;
     this._tutorialActive = this._shouldRunLevel1Tutorial(def.id);
 
     PropManager.resetSession();
@@ -105,7 +111,7 @@ export class LevelScene implements Scene {
 
     const layout = this._computePlayfieldLayout();
 
-    // 2. Top Living Stage — 1:1 Prototype Registration (y=0, full screenHeight for ±1px master plate alignment!)
+    // 2. Top Living Stage — Starless Left Progress Bar + Right Bold Target Score ("目标")
     this._topStage = new TopStageView({
       width: Game.logicWidth,
       height: layout.stageH,
@@ -113,22 +119,20 @@ export class LevelScene implements Scene {
       mode: 'level',
       leftTitle: `第 ${def.id} 关`,
       leftValue: '0',
-      rightTitle: def.type === 'timed' ? '时间' : '步数',
-      rightValue: String(def.type === 'timed' ? def.timeLimit ?? 0 : def.stepLimit ?? 0),
-      showStarBar: true,
-      starThresholds: def.starScores,
+      rightTitle: '目标',
+      rightValue: String(def.targetScore),
+      showProgressBar: true,
     });
     this._topStage.y = 0;
     this.container.addChild(this._topStage);
 
-    // Harmonized Ivory-Ceramic-Saucer Back Button top-left (exact sister material to bottom-right Settings dish,
-    // aligned cleanly with WeChat top-right capsule & generously clear above the left HUD plaque!)
+    // Harmonized Ivory-Ceramic-Saucer Back Button top-left (returns straight to Home)
     const backBtn = this._createBackButton();
     backBtn.x = 58;
     backBtn.y = Math.max(Game.safeTop + 28, 56);
     this.container.addChild(backBtn);
 
-    // 3. Center 3D Perspective (Toyshop) / Beveled (Oak/Harbor) Board inside calm middle tile band
+    // 3. Center 3D Perspective (Toyshop) / Beveled (Oak/Harbor) Board
     this._boardView = new BoardView('level');
     this._boardView.layout(Game.logicWidth, Game.logicHeight, Game.safeTop, {
       sidePadding: LEVEL_BOARD_SIDE_PADDING,
@@ -142,16 +146,15 @@ export class LevelScene implements Scene {
       getScoreTargetGlobal: () => this._topStage.getLeftScoreGlobalCenter(),
       onScoreStarArrived: (partialTotal, isFinal, totalDelta) => {
         this._topStage.pulseLeftScore(partialTotal, isFinal ? totalDelta : undefined);
-        const maxScore = getMaxStarScore(this._levelDef.starScores);
-        const stars = getLevelStars(partialTotal, this._levelDef.starScores);
-        this._topStage.setStarProgress(maxScore > 0 ? partialTotal / maxScore : 0, stars);
+        const ratio = this._levelDef.targetScore > 0 ? partialTotal / this._levelDef.targetScore : 0;
+        this._topStage.setTargetProgress(ratio);
       },
       getSpawnOriginGlobal: () => this._topStage.getPreviewGlobalCenter(),
       onSpawnDispense: () => this._topStage.animateTubeDispense(),
     });
     this.container.addChild(this._boardView);
 
-    // 4. Bottom Warm Ceramic Pedestal Prop Dock + Counter Settings Gear (1:1 prototype!)
+    // 4. Bottom Warm Ceramic Pedestal Prop Dock + Counter Settings Gear
     this._propBar = new PropBar({
       onSettingsTap: () => this._openSettingsOverlay(),
     });
@@ -179,7 +182,7 @@ export class LevelScene implements Scene {
     this._tutorialOverlay = new LevelTutorialOverlay();
     this.container.addChild(this._tutorialOverlay);
 
-    // Init board with level config
+    // Init board with level config + Gold ×2 tiles + Rocket/Wild synthesis + Terrain/Handcrafted layout
     const levelConfig = {
       colorCount: def.colorCount,
       initialBalls: def.initialBalls,
@@ -190,78 +193,78 @@ export class LevelScene implements Scene {
       frozenBallChance: def.frozenBallChance,
       chainBallChance: def.chainBallChance,
       blockChance: def.blockChance,
+      mysteryChance: def.mysteryChance,
+      rocketBallChance: def.rocketBallChance,
+      enableSynthesis: def.enableSynthesis,
+      goldTiles: def.goldTiles,
       guaranteedInitialPieces: def.guaranteedInitialPieces,
       guaranteedNextPieces: def.guaranteedNextPieces,
     };
-    if (this._tutorialActive) {
-      BoardManager.initLevelWithLayout(levelConfig, LEVEL1_TUTORIAL_LAYOUT);
-    } else if (def.layoutId) {
-      const layout = getLevelLayout(def.layoutId);
-      if (layout) {
-        BoardManager.initLevelWithLayout(levelConfig, layout);
-      } else {
-        console.warn(`[LevelScene] Missing layout for ${def.layoutId}`);
-        BoardManager.initLevel(levelConfig);
-      }
-    } else {
-      BoardManager.initLevel(levelConfig);
-    }
+
+    const openingLayout = this._tutorialActive
+      ? LEVEL1_TUTORIAL_LAYOUT
+      : buildLayoutForLevel(def);
+    BoardManager.initLevelWithLayout(levelConfig, openingLayout);
+
     this._roundStartTs = Date.now();
     analytics.trackLevelStart({
       levelId: def.id,
       levelName: `第${def.id}关`,
       mode: 'level',
       extra: {
-        level_type: def.type,
-        pass_score: getPassScore(def.starScores),
-        max_star_score: getMaxStarScore(def.starScores),
+        chapter: def.chapter,
+        pace_tag: def.paceTag,
+        terrain_id: def.terrainId,
+        target_score: def.targetScore,
         color_count: def.colorCount,
-        step_limit: def.stepLimit || 0,
-        time_limit: def.timeLimit || 0,
+        gold_tiles: def.goldTiles.length,
         is_tutorial: this._tutorialActive,
       },
     });
+
+    this._boardView.renderGoldTiles(def.goldTiles);
     this._boardView.syncWithBoard(true);
     requestAnimationFrame(() => {
       if (!this.container.destroyed && this._boardView) {
+        this._boardView.renderGoldTiles(def.goldTiles);
         this._boardView.syncWithBoard(true);
       }
     });
+
     this._updateHudScore(0);
-
-    if (def.type === 'steps') {
-      this._updateHudSteps(0);
-    } else if (def.timeLimit) {
-      this._timeRemaining = def.timeLimit;
-      this._updateHudTime(def.timeLimit);
-    }
-
     this._propBar.refresh();
     this._bindEvents();
     this._refreshLandingPreview();
+    this._syncMascotTension();
     warmupRewardedAd(PROP_REWARDED_AD_UNIT_ID);
     warmupRewardedAd(REVIVE_REWARDED_AD_UNIT_ID);
-    this._showIntroOrStartTimer();
+    this._showIntroOrTutorial();
   }
 
   onExit(): void {
+    this._clearWinPopupTimer();
     this._unbindEvents();
-    this._timerActive = false;
     this._tutorialActive = false;
     this._activeTargetingProp = null;
     this._settingsOverlay = null;
     this._boardView?.setTutorialGate(null);
+    this._boardView?.setDangerPulse(false);
+    this._boardView?.destroy({ children: true });
     this._tutorialOverlay?.hide();
     this._topStage?.destroy();
     this._propBar?.destroy();
-    if (this._tickerCallback) {
-      Game.ticker.remove(this._tickerCallback);
-      this._tickerCallback = null;
-    }
   }
 
   update(dt: number): void {
     this._topStage?.update(dt);
+    this._boardView?.update(dt);
+  }
+
+  private _clearWinPopupTimer(): void {
+    if (this._winPopupTimer !== null) {
+      clearTimeout(this._winPopupTimer);
+      this._winPopupTimer = null;
+    }
   }
 
   private _computePlayfieldLayout(): LevelPlayfieldLayout {
@@ -301,35 +304,17 @@ export class LevelScene implements Scene {
   }
 
   private _updateHudScore(score: number): void {
-    const maxScore = getMaxStarScore(this._levelDef.starScores);
-    const stars = getLevelStars(score, this._levelDef.starScores);
     this._topStage.setLeft(`第 ${this._levelDef.id} 关`, String(score));
-    this._topStage.setStarProgress(maxScore > 0 ? score / maxScore : 0, stars);
-  }
-
-  private _updateHudSteps(used: number): void {
-    if (this._levelDef.type !== 'steps') return;
-    const rem = Math.max(0, this._effectiveStepLimit - used);
-    const danger: 0 | 1 | 2 = rem <= 3 ? 2 : rem <= 5 ? 1 : 0;
-    this._topStage.setRight('步数', String(rem), danger);
-  }
-
-  private _updateHudTime(remaining: number): void {
-    if (this._levelDef.type !== 'timed') return;
-    const secs = Math.ceil(Math.max(0, remaining));
-    const danger: 0 | 1 | 2 = secs <= 10 ? 2 : secs <= 20 ? 1 : 0;
-    this._topStage.setRight('时间', `${secs}s`, danger);
+    const ratio = this._levelDef.targetScore > 0 ? score / this._levelDef.targetScore : 0;
+    this._topStage.setTargetProgress(ratio);
   }
 
   private _syncMascotTension(): void {
-    let filled = 0;
-    for (let r = 0; r < BOARD_SIZE; r++) {
-      for (let c = 0; c < BOARD_SIZE; c++) {
-        if (BoardManager.grid[r]?.[c]) filled++;
-      }
-    }
-    if (filled >= Math.floor(BOARD_SIZE * BOARD_SIZE * 0.72)) {
-      this._topStage?.setMood('nervous');
+    const emptyCount = BoardManager.getEmptyCells().length;
+    const inDanger = emptyCount <= 12;
+    this._boardView?.setDangerPulse(inDanger);
+    if (inDanger) {
+      this._topStage?.setMood('nervous', 2.4);
     }
   }
 
@@ -338,46 +323,31 @@ export class LevelScene implements Scene {
   private _onScoreChanged = (_total: number, delta: number) => {
     if (this._finished) return;
     const score = BoardManager.score;
-    const maxScore = getMaxStarScore(this._levelDef.starScores);
-    const stars = getLevelStars(score, this._levelDef.starScores);
-    // Smooth rolling odometer update (never abruptly snaps ahead of flying score stars!)
+    const target = this._levelDef.targetScore;
     if (delta > 0) {
       this._topStage.pulseLeftScore(score);
     } else {
       this._topStage.setLeft(`第 ${this._levelDef.id} 关`, String(score));
     }
-    this._topStage.setStarProgress(maxScore > 0 ? score / maxScore : 0, stars);
+    this._topStage.setTargetProgress(target > 0 ? score / target : 0);
 
-    if (this._levelDef.type === 'steps') {
-      this._updateHudSteps(BoardManager.stepsUsed);
+    // Warm right-plaque anticipation bounce when within 1 match of winning!
+    if (score < target && target - score <= 16) {
+      this._topStage.pulseRightTarget();
     }
 
-    if (score >= getMaxStarScore(this._levelDef.starScores)) {
+    if (score >= target) {
       this._onLevelComplete();
-      return;
-    }
-
-    if (this._levelDef.type === 'steps' && this._effectiveStepLimit > 0) {
-      if (BoardManager.stepsUsed >= this._effectiveStepLimit) {
-        this._settleByFinalScore();
-      }
     }
   };
 
   private _onBoardEliminated = () => {
     if (this._finished) return;
-    // Let flying score stars & _onScoreChanged drive the HUD score roll cleanly after match ceremony!
-    if (this._levelDef.type === 'steps') {
-      this._updateHudSteps(BoardManager.stepsUsed);
-    }
+    this._syncMascotTension();
   };
 
   private _onMoveComplete = () => {
     if (this._finished) return;
-
-    if (this._levelDef.type === 'steps') {
-      this._updateHudSteps(BoardManager.stepsUsed);
-    }
     this._syncMascotTension();
 
     if (this._tutorialActive) {
@@ -394,34 +364,25 @@ export class LevelScene implements Scene {
       return;
     }
 
-    if (this._effectiveStepLimit > 0 && BoardManager.stepsUsed >= this._effectiveStepLimit) {
-      this._settleByFinalScore();
-      return;
-    }
     this._refreshLandingPreview();
   };
 
   private _onGameOver = () => {
     if (this._finished) return;
-    this._settleByFinalScore();
-  };
-
-  private _settleByFinalScore(): void {
-    if (BoardManager.score >= getPassScore(this._levelDef.starScores)) {
+    if (BoardManager.score >= this._levelDef.targetScore) {
       this._onLevelComplete();
     } else {
       this._onLevelFail();
     }
-  }
+  };
 
-  private _showIntroOrStartTimer(): void {
+  private _showIntroOrTutorial(): void {
     const intros = getSpecialPieceIntros(this._levelDef.id)
       .filter(intro => !hasSeenSpecialPieceIntro(intro.id));
     if (intros.length === 0) {
-      this._startTutorialOrTimer();
+      if (this._tutorialActive) this._startLevel1Tutorial();
       return;
     }
-
     this._showIntroQueue(intros);
   }
 
@@ -431,18 +392,10 @@ export class LevelScene implements Scene {
       markSpecialPieceIntroSeen(intro.id);
       if (rest.length > 0) {
         this._showIntroQueue(rest);
-      } else {
-        this._startTutorialOrTimer();
+      } else if (this._tutorialActive) {
+        this._startLevel1Tutorial();
       }
     });
-  }
-
-  private _startTutorialOrTimer(): void {
-    if (this._tutorialActive) {
-      this._startLevel1Tutorial();
-      return;
-    }
-    this._startTimerIfNeeded();
   }
 
   private _startLevel1Tutorial(): void {
@@ -499,103 +452,131 @@ export class LevelScene implements Scene {
     this._boardView.setTutorialGate(null);
     this._boardView.syncWithBoard(true);
     this._refreshLandingPreview();
-    this._startTimerIfNeeded();
-  }
-
-  private _startTimerIfNeeded(): void {
-    if (this._levelDef.type !== 'timed' || !this._levelDef.timeLimit || this._tickerCallback) return;
-
-    this._timeRemaining = this._levelDef.timeLimit;
-    this._timerActive = true;
-    this._updateHudTime(this._timeRemaining);
-
-    this._tickerCallback = () => {
-      if (!this._timerActive || this._finished) return;
-      const dt = Game.ticker.deltaMS / 1000;
-      this._timeRemaining -= dt;
-      this._updateHudTime(this._timeRemaining);
-
-      if (this._timeRemaining <= 0) {
-        this._timerActive = false;
-        this._settleByFinalScore();
-      }
-    };
-    Game.ticker.add(this._tickerCallback);
   }
 
   private _onLevelComplete(): void {
     if (this._finished) return;
     this._finished = true;
-    this._timerActive = false;
+    this._hideTargetingBanner();
+    this._boardView.clearPositionPreview();
+    this._boardView.setDangerPulse(false);
 
     const score = BoardManager.score;
-    const stars = getLevelStars(score, this._levelDef.starScores);
-    LevelManager.recordCompletion(this._levelDef.id, score, this._levelDef.starScores);
+    const def = this._levelDef;
+    LevelManager.recordCompletion(def.id, score);
+    this._topStage.setTargetProgress(1);
+    this._topStage.setMood('cheer', 3.0);
     AudioManager.play('victory');
+
+    // Every 5 levels cleared -> grant 1 free Milestone Prop Gift Chest + optional rewarded-ad 2x claim!
+    let milestoneReward: MilestoneRewardInfo | undefined;
+    if (def.hasMilestoneChest) {
+      const idx = Math.max(0, Math.floor(def.id / 5) - 1) % MILESTONE_PROP_ROTATION.length;
+      const rewardProp = MILESTONE_PROP_ROTATION[idx];
+      const propName = PROP_DEFS[rewardProp].name;
+      PropManager.addStock(rewardProp, 1);
+      milestoneReward = {
+        propName,
+        onDoubleClaim: async () => {
+          const result = await showRewardedAd(PROP_REWARDED_AD_UNIT_ID, {
+            scene: 'level_milestone_double',
+            levelId: def.id,
+            extra: { prop_type: rewardProp },
+          });
+          const granted = result === 'completed' || (result === 'unavailable' && Platform.isSimulator);
+          if (granted) {
+            PropManager.addStock(rewardProp, 1);
+            AudioManager.play('propSuccess');
+            Platform.showToast(`双倍领取成功！${propName} +1`, 'success');
+            return true;
+          }
+          if (result === 'skipped') {
+            Platform.showToast('看完广告即可再领 1 个道具');
+          } else {
+            Platform.showToast('广告暂时不可用');
+          }
+          return false;
+        },
+      };
+    }
+
     analytics.trackLevelClear({
-      levelId: this._levelDef.id,
-      levelName: `第${this._levelDef.id}关`,
+      levelId: def.id,
+      levelName: `第${def.id}关`,
       mode: 'level',
       durationMs: Date.now() - this._roundStartTs,
       extra: {
         score,
-        stars,
+        target_score: def.targetScore,
         steps_used: BoardManager.stepsUsed,
-        pass_score: getPassScore(this._levelDef.starScores),
-        max_star_score: getMaxStarScore(this._levelDef.starScores),
+        clear_streak: LevelManager.clearStreak,
+        milestone_chest: def.hasMilestoneChest,
       },
     });
 
-    const isLast = this._levelDef.id >= TOTAL_LEVELS;
-    this._completeOverlay.show(score, stars, isLast);
+    const clearStreak = LevelManager.clearStreak;
+    const nextGoalTeaser = LevelManager.getNextGoalTeaser(def.id);
+    // Let the winning flying score stars & Shiba cheer register for 360ms before presenting the modal!
+    this._winPopupTimer = setTimeout(() => {
+      this._winPopupTimer = null;
+      if (this.container.destroyed) return;
+      this._completeOverlay.show({
+        levelId: def.id,
+        chapterName: def.chapterName,
+        score,
+        targetScore: def.targetScore,
+        clearStreak,
+        nextGoalTeaser,
+        milestoneReward,
+      });
+    }, 360);
   }
 
   private _onLevelFail(): void {
     if (this._finished) return;
     this._finished = true;
-    this._timerActive = false;
     this._hideTargetingBanner();
     this._boardView.clearPositionPreview();
+    LevelManager.recordFail();
 
-    const failReason = this._getFailReason();
     analytics.trackLevelFail({
       levelId: this._levelDef.id,
       levelName: `第${this._levelDef.id}关`,
       mode: 'level',
       durationMs: Date.now() - this._roundStartTs,
-      reason: failReason,
+      reason: 'board_full',
       extra: {
         score: BoardManager.score,
         steps_used: BoardManager.stepsUsed,
-        pass_score: getPassScore(this._levelDef.starScores),
+        target_score: this._levelDef.targetScore,
         revives_used: this._revivesUsed,
       },
     });
-    this._showFailOverlay(failReason);
+    this._showFailOverlay();
   }
 
-  private _showFailOverlay(failReason: string): void {
+  private _showFailOverlay(): void {
     this._failOverlay.show({
+      levelId: this._levelDef.id,
       score: BoardManager.score,
-      passScore: getPassScore(this._levelDef.starScores),
-      failReason,
+      targetScore: this._levelDef.targetScore,
       canRevive: this._revivesUsed < 1,
       onRevive: () => {
-        void this._handleLevelRevive(failReason);
+        void this._handleLevelRevive();
       },
     });
   }
 
-  private async _handleLevelRevive(failReason: string): Promise<void> {
+  private async _handleLevelRevive(): Promise<void> {
     if (this._revivesUsed >= 1) return;
 
     const result = await showRewardedAd(REVIVE_REWARDED_AD_UNIT_ID, {
       scene: 'level_revive',
       levelId: this._levelDef.id,
       extra: {
-        fail_reason: failReason,
+        fail_reason: 'board_full',
         score: BoardManager.score,
-        pass_score: getPassScore(this._levelDef.starScores),
+        target_score: this._levelDef.targetScore,
       },
     });
 
@@ -606,7 +587,7 @@ export class LevelScene implements Scene {
       } else {
         Platform.showToast('广告暂时不可用');
       }
-      this._showFailOverlay(failReason);
+      this._showFailOverlay();
       return;
     }
 
@@ -619,44 +600,16 @@ export class LevelScene implements Scene {
     analytics.track('level_revive', {
       mode: 'level',
       level_id: this._levelDef.id,
-      fail_reason: failReason,
+      fail_reason: 'board_full',
       score: BoardManager.score,
       steps_used: BoardManager.stepsUsed,
     });
 
-    if (failReason === 'step_limit') {
-      this._effectiveStepLimit += 10;
-      this._updateHudSteps(BoardManager.stepsUsed);
-      if (BoardManager.getEmptyCells().length <= 4) {
-        const cleared = BoardManager.revive();
-        await this._boardView.animateReviveClear(cleared);
-      }
-      Platform.showToast('复活成功！步数 +10', 'success');
-    } else if (failReason === 'time_out') {
-      this._timeRemaining = 60;
-      this._timerActive = true;
-      this._updateHudTime(this._timeRemaining);
-      if (BoardManager.getEmptyCells().length <= 4) {
-        const cleared = BoardManager.revive();
-        await this._boardView.animateReviveClear(cleared);
-      }
-      Platform.showToast('复活成功！时间 +60 秒', 'success');
-    } else {
-      const cleared = BoardManager.revive();
-      await this._boardView.animateReviveClear(cleared);
-      if (this._levelDef.type === 'steps' && this._effectiveStepLimit - BoardManager.stepsUsed <= 5) {
-        this._effectiveStepLimit += 5;
-        this._updateHudSteps(BoardManager.stepsUsed);
-      }
-      if (this._levelDef.type === 'timed') {
-        if (this._timeRemaining < 30) this._timeRemaining = 30;
-        this._timerActive = true;
-        this._updateHudTime(this._timeRemaining);
-      }
-      Platform.showToast('复活成功！已清空部分障碍', 'success');
-    }
-
+    const cleared = BoardManager.revive();
+    await this._boardView.animateReviveClear(cleared);
+    Platform.showToast('复活成功！已清空 1/3 棋盘', 'success');
     AudioManager.play('propSuccess');
+    this._syncMascotTension();
     this._refreshLandingPreview();
   }
 
@@ -665,7 +618,6 @@ export class LevelScene implements Scene {
   private _onPropRequest = (type: PropType) => {
     if (this._finished || this._tutorialActive) return;
 
-    // 若正在另一个道具的瞄准态，先退回该道具避免连点冲突
     if (this._activeTargetingProp) {
       if (this._activeTargetingProp === type) {
         this._cancelTargetingProp();
@@ -710,15 +662,15 @@ export class LevelScene implements Scene {
     switch (type) {
       case PropType.ColorBlast:
         this._boardView.setInteractionMode('colorBlast');
-        this._showTargetingBanner('点击棋盘任意一颗彩珠，消除全盘同色（+2分/颗）');
+        this._showTargetingBanner('点击任意彩珠，吸除全盘同色（含冰冻/锁链）');
         break;
       case PropType.CrossClear:
         this._boardView.setInteractionMode('crossClear');
-        this._showTargetingBanner('点击任意格子，清空整行整列及障碍（+2分/颗）');
+        this._showTargetingBanner('点击任意格子，十字爆破并连锁引爆火箭/炸弹');
         break;
       case PropType.WildNext:
         this._boardView.setInteractionMode('wildPick');
-        this._showTargetingBanner('点击棋盘任意珠子，立即变为万能彩虹珠');
+        this._showTargetingBanner('点击任意珠子，立即变为万能彩虹珠');
         break;
     }
   }
@@ -737,6 +689,7 @@ export class LevelScene implements Scene {
     this._activeTargetingProp = null;
     this._hideTargetingBanner();
     this._afterPropScoreChanged(result.score);
+    this._syncMascotTension();
     this._refreshLandingPreview();
   };
 
@@ -828,7 +781,7 @@ export class LevelScene implements Scene {
     }
   }
 
-  // ─── Navigation Handlers ─────────────────────────────────
+  // ─── Navigation Handlers (Linear Single-Pass, Zero Map!) ──
 
   private _onRetry = () => {
     if (this._tutorialActive) return;
@@ -843,12 +796,8 @@ export class LevelScene implements Scene {
 
   private _onNext = () => {
     const nextId = this._levelDef.id + 1;
-    if (nextId <= TOTAL_LEVELS) {
-      LevelManager.currentLevelId = nextId;
-      SceneManager.switchTo('level');
-    } else {
-      SceneManager.switchTo('levelSelect');
-    }
+    LevelManager.currentLevelId = nextId;
+    SceneManager.switchTo('level');
   };
 
   private _onBack = () => {
@@ -860,7 +809,7 @@ export class LevelScene implements Scene {
       steps_used: BoardManager.stepsUsed,
       duration_ms: Date.now() - this._roundStartTs,
     });
-    SceneManager.switchTo('levelSelect');
+    SceneManager.switchTo('home');
   };
 
   private _onHome = () => {
@@ -927,7 +876,6 @@ export class LevelScene implements Scene {
     btn.cursor = 'pointer';
     btn.hitArea = new PIXI.Circle(0, 0, 44);
 
-    // Soft feathered Gaussian cast shadow (zero hard vector circle edge!)
     const shHolder = new PIXI.Container();
     btn.addChild(shHolder);
     loadImageTexture('subpkg_assets/images/pieces/contact_shadow.png').then((tex) => {
@@ -967,7 +915,7 @@ export class LevelScene implements Scene {
         duration_ms: Date.now() - this._roundStartTs,
         source: 'top_back',
       });
-      SceneManager.switchTo('levelSelect');
+      SceneManager.switchTo('home');
     });
     btn.on('pointerupoutside', () => {
       TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutQuad });
@@ -987,14 +935,5 @@ export class LevelScene implements Scene {
     if (levelId !== 1) return false;
     const state = PersistService.readJSON<{ completed?: boolean }>(LEVEL1_TUTORIAL_KEY);
     return state?.completed !== true;
-  }
-
-  private _getFailReason(): string {
-    if (this._levelDef.type === 'timed' && this._timeRemaining <= 0) return 'time_out';
-    if (this._levelDef.type === 'steps' && this._effectiveStepLimit > 0 && BoardManager.stepsUsed >= this._effectiveStepLimit) {
-      return 'step_limit';
-    }
-    if (BoardManager.gameOver) return 'board_full';
-    return 'score_below_pass';
   }
 }

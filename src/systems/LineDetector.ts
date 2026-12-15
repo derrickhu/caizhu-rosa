@@ -9,6 +9,13 @@ const DIRECTIONS: [number, number][] = [
   [1, -1],  // diagonal down-left
 ];
 
+export interface LineDetectDetails {
+  cells: Point[];
+  lineCount: number;
+  maxLineLength: number;
+  primaryAxis: 'h' | 'v';
+}
+
 function getCandidateColors(board: CellValue[][]): number[] {
   const colors = new Set<number>();
   for (let r = 0; r < BOARD_SIZE; r++) {
@@ -21,16 +28,18 @@ function getCandidateColors(board: CellValue[][]): number[] {
 }
 
 /**
- * Detect all lines of MIN_LINE_LENGTH+ same-color balls passing through
- * any of the given check positions. Wild balls match any color.
- * Returns the set of cells to eliminate.
+ * Rich line detector returning deduplicated matched cells + distinct line count (for L/T/X cross detection)
+ * + longest line length & axis (for 6-in-a-row Rocket / 7+ Wild synthesis!).
  */
-export function detectLines(
+export function detectLineDetails(
   board: CellValue[][],
   checkPositions: Point[],
-): Point[] {
+): LineDetectDetails {
   const toRemove = new Set<string>();
+  const distinctLines = new Set<string>();
   const candidateColors = getCandidateColors(board);
+  let maxLineLength = 0;
+  let primaryAxis: 'h' | 'v' = 'h';
 
   for (const pos of checkPositions) {
     const piece = board[pos.row][pos.col];
@@ -58,6 +67,15 @@ export function detectLines(
         }
 
         if (line.length >= MIN_LINE_LENGTH) {
+          const sortedKey = line
+            .map((p) => `${p.row},${p.col}`)
+            .sort()
+            .join('|') + `@${dr},${dc}`;
+          distinctLines.add(sortedKey);
+          if (line.length > maxLineLength) {
+            maxLineLength = line.length;
+            primaryAxis = dr === 0 ? 'h' : dc === 0 ? 'v' : (pos.row % 2 === 0 ? 'h' : 'v');
+          }
           for (const p of line) {
             toRemove.add(`${p.row},${p.col}`);
           }
@@ -66,10 +84,28 @@ export function detectLines(
     }
   }
 
-  return Array.from(toRemove).map(key => {
+  const cells = Array.from(toRemove).map((key) => {
     const [r, c] = key.split(',').map(Number);
     return { row: r, col: c };
   });
+
+  return {
+    cells,
+    lineCount: distinctLines.size,
+    maxLineLength,
+    primaryAxis,
+  };
+}
+
+/**
+ * Detect all lines of MIN_LINE_LENGTH+ same-color balls passing through
+ * any of the given check positions. Wild & Rocket pieces match any color.
+ */
+export function detectLines(
+  board: CellValue[][],
+  checkPositions: Point[],
+): Point[] {
+  return detectLineDetails(board, checkPositions).cells;
 }
 
 /**

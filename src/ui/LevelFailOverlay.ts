@@ -9,9 +9,9 @@ const PANEL_W = 516;
 const PANEL_H = 590;
 
 export interface LevelFailShowOptions {
+  levelId: number;
   score: number;
-  passScore: number;
-  failReason: string;
+  targetScore: number;
   canRevive: boolean;
   onRevive?: () => void;
 }
@@ -45,7 +45,7 @@ export class LevelFailOverlay extends PIXI.Container {
     const shell = createCreamModalPanel({
       width: PANEL_W,
       height: PANEL_H,
-      title: '惜败一步',
+      title: '棋盘已满',
       ribbonVariant: 'gold',
     });
     this._panel.addChild(shell);
@@ -53,13 +53,13 @@ export class LevelFailOverlay extends PIXI.Container {
     const scoreCard = new PIXI.Graphics();
     scoreCard.lineStyle(2.5, 0xE7D5B7, 0.92);
     scoreCard.beginFill(0xF6EAD3, 0.95);
-    scoreCard.drawRoundedRect(-214, -214, 428, 224, 26);
+    scoreCard.drawRoundedRect(-194, -214, 388, 224, 24);
     scoreCard.endFill();
     this._panel.addChild(scoreCard);
 
     this._scoreText = new PIXI.Text('当前 0 分', createCandyTextStyle({
       fontSize: 48,
-      fill: 0xFFCB2F,
+      fill: ['#FFFDF5', '#FDE047'],
       stroke: 0x7A3D04,
       strokeThickness: 6.5,
       shadowDistance: 2.5,
@@ -68,9 +68,10 @@ export class LevelFailOverlay extends PIXI.Container {
     this._scoreText.y = -152;
     this._panel.addChild(this._scoreText);
 
-    this._targetText = new PIXI.Text('一星目标：0 分', createCreamTextStyle({
+    this._targetText = new PIXI.Text('过关目标：0 分', createCreamTextStyle({
       fontSize: 23,
       fill: 0x5B4229,
+      heavy: true,
     }));
     this._targetText.anchor.set(0.5, 0.5);
     this._targetText.y = -92;
@@ -101,30 +102,20 @@ export class LevelFailOverlay extends PIXI.Container {
   show(opts: LevelFailShowOptions): void {
     this._onRevive = opts.onRevive ?? null;
 
-    const gap = Math.max(1, opts.passScore - opts.score);
+    const gap = Math.max(1, opts.targetScore - opts.score);
     this._scoreText.text = `当前 ${opts.score} 分`;
-    this._targetText.text = `一星目标：${opts.passScore} 分`;
+    this._targetText.text = `第 ${opts.levelId} 关过关目标：${opts.targetScore} 分`;
 
     this._btnLayer.removeChildren();
 
     if (opts.canRevive) {
-      let reviveLabel = '看广告清盘复活';
-      if (opts.failReason === 'step_limit') {
-        this._gapText.text = `仅差 ${gap} 分过关！加 10 步直接拿下`;
-        reviveLabel = '看广告 +10 步';
-      } else if (opts.failReason === 'time_out') {
-        this._gapText.text = `仅差 ${gap} 分过关！加 60 秒继续冲`;
-        reviveLabel = '看广告 +60 秒';
-      } else {
-        this._gapText.text = `仅差 ${gap} 分过关！清空 1/3 棋盘续命`;
-        reviveLabel = '看广告清盘复活';
-      }
+      this._gapText.text = `仅差 ${gap} 分过关！清空 1/3 棋盘续命`;
 
       const reviveBtn = createJellyButton({
-        label: `▶ ${reviveLabel}`,
+        label: '▶ 看广告清盘复活',
         variant: 'green',
         width: 374,
-        height: 80,
+        height: 82,
         fontSize: 28,
         onTap: () => {
           const cb = this._onRevive;
@@ -150,20 +141,20 @@ export class LevelFailOverlay extends PIXI.Container {
       retryBtn.y = 176;
       this._btnLayer.addChild(retryBtn);
 
-      const backBtn = createJellyButton({
-        label: '返回选关',
+      const homeBtn = createJellyButton({
+        label: '返回首页',
         variant: 'gold',
         width: 176,
         height: 68,
         fontSize: 24,
         onTap: () => {
           this.hide();
-          EventBus.emit('level:back');
+          EventBus.emit('level:home');
         },
       });
-      backBtn.x = 96;
-      backBtn.y = 176;
-      this._btnLayer.addChild(backBtn);
+      homeBtn.x = 96;
+      homeBtn.y = 176;
+      this._btnLayer.addChild(homeBtn);
     } else {
       this._gapText.text = `差 ${gap} 分过关，换个起手再来一把！`;
 
@@ -171,7 +162,7 @@ export class LevelFailOverlay extends PIXI.Container {
         label: '重新挑战',
         variant: 'green',
         width: 364,
-        height: 78,
+        height: 80,
         fontSize: 29,
         onTap: () => {
           this.hide();
@@ -181,33 +172,17 @@ export class LevelFailOverlay extends PIXI.Container {
       retryBtn.y = 74;
       this._btnLayer.addChild(retryBtn);
 
-      const backBtn = createJellyButton({
-        label: '返回选关',
-        variant: 'blue',
-        width: 174,
-        height: 68,
-        fontSize: 24,
-        onTap: () => {
-          this.hide();
-          EventBus.emit('level:back');
-        },
-      });
-      backBtn.x = -95;
-      backBtn.y = 176;
-      this._btnLayer.addChild(backBtn);
-
       const homeBtn = createJellyButton({
         label: '返回首页',
-        variant: 'gold',
-        width: 174,
+        variant: 'blue',
+        width: 264,
         height: 68,
-        fontSize: 24,
+        fontSize: 25,
         onTap: () => {
           this.hide();
           EventBus.emit('level:home');
         },
       });
-      homeBtn.x = 95;
       homeBtn.y = 176;
       this._btnLayer.addChild(homeBtn);
     }

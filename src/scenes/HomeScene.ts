@@ -93,16 +93,19 @@ export class HomeScene implements Scene {
     const mainW = Math.min(378, Math.round(W * 0.51));
     const subW = Math.min(372, Math.round(W * 0.50));
 
-    // Hero Emerald-Green 3D Push Button ("开始闯关")
+    // Hero Emerald-Green 3D Push Button ("开始闯关" · "第 N 关" -> straight into linear frontier level!)
+    const frontierLevel = LevelManager.maxUnlocked;
     const startBtn = createJellyButton({
       label: '开始闯关',
+      subLabel: `第 ${frontierLevel} 关`,
       variant: 'green',
       width: mainW,
-      height: isHarbor ? 104 : 114,
-      fontSize: 45,
+      height: isHarbor ? 108 : 118,
+      fontSize: 38,
       onTap: () => {
+        LevelManager.currentLevelId = LevelManager.maxUnlocked;
         this._trackModeEnter('level');
-        SceneManager.switchTo('levelSelect');
+        SceneManager.switchTo('level');
       },
     });
     startBtn.x = W / 2;

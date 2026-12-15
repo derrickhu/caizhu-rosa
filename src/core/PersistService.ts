@@ -328,6 +328,7 @@ class PersistServiceClass {
     next[LEVEL_PROGRESS_KEY] = JSON.stringify({
       levels,
       maxUnlocked: Math.max(Number(remote?.maxUnlocked || 1), Number(local?.maxUnlocked || 1)),
+      clearStreak: Math.max(Number(remote?.clearStreak || 0), Number(local?.clearStreak || 0)),
     });
   }
 

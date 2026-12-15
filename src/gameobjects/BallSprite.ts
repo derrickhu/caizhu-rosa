@@ -195,9 +195,21 @@ export class BallSprite extends PIXI.Container {
     if (this._piece.kind === 'wild') {
       this._drawWildBall(this._gfx);
       this._drawImageSprite('subpkg_assets/images/pieces/special_wild.png', drawVersion, 2.08);
+    } else if (this._piece.kind === 'rocket') {
+      const path = this._piece.axis === 'h'
+        ? 'subpkg_assets/images/pieces/special_rocket_h.png'
+        : 'subpkg_assets/images/pieces/special_rocket_v.png';
+      this._drawImageSprite(path, drawVersion, 2.32);
     } else if (this._piece.kind === 'block') {
       this._drawBlock(this._gfx);
-      this._drawImageSprite('subpkg_assets/images/pieces/special_block.png', drawVersion, 2.08);
+      const path = this._piece.layers > 1
+        ? 'subpkg_assets/images/pieces/special_block_2.png'
+        : 'subpkg_assets/images/pieces/special_block.png';
+      this._drawImageSprite(path, drawVersion, 2.28);
+    } else if (this._piece.kind === 'mystery') {
+      this._drawImageSprite('subpkg_assets/images/pieces/special_mystery_box.png', drawVersion, 2.28);
+    } else if (this._piece.kind === 'pillar') {
+      this._drawImageSprite('subpkg_assets/images/pieces/special_pillar.png', drawVersion, 2.34);
     } else {
       const color = getPieceColor(this._piece);
       if (color === null) return;

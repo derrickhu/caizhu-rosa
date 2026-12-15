@@ -58,13 +58,15 @@ function shapeClassicEntry(doc) {
 
 function shapeLevelEntry(doc) {
   if (!doc) return null;
+  const maxUnlocked = Math.max(1, Number(doc.maxUnlocked || 1));
   return {
     userId: doc.userId,
     nickname: String(doc.nickname || ''),
     avatarUrl: String(doc.avatarUrl || ''),
+    clearedLevels: Math.max(0, maxUnlocked - 1),
     totalStars: Number(doc.totalStars || 0),
     totalScore: Number(doc.totalScore || 0),
-    maxUnlocked: Number(doc.maxUnlocked || 1),
+    maxUnlocked,
     updatedAt: Number(doc.updatedAt || 0),
   };
 }
@@ -76,15 +78,16 @@ async function computeMyClassicRank(col, userId, bestScore) {
   return Number((res && res.total) || 0) + 1;
 }
 
-async function computeMyLevelRank(col, userId, totalStars, totalScore) {
-  if (!Number.isFinite(totalStars) || totalStars <= 0) return 0;
+async function computeMyLevelRank(col, userId, maxUnlocked, totalScore) {
+  const cleared = Math.max(0, Number(maxUnlocked || 1) - 1);
+  if (!Number.isFinite(cleared) || (cleared <= 0 && (!Number.isFinite(totalScore) || totalScore <= 0))) return 0;
   const _ = getDb().command;
-  const higherStars = await col.where({ totalStars: _.gt(totalStars) }).count();
+  const higherUnlocked = await col.where({ maxUnlocked: _.gt(maxUnlocked) }).count();
   const tieAndBetterScore = await col.where({
-    totalStars,
+    maxUnlocked,
     totalScore: _.gt(totalScore),
   }).count();
-  return Number((higherStars && higherStars.total) || 0)
+  return Number((higherUnlocked && higherUnlocked.total) || 0)
     + Number((tieAndBetterScore && tieAndBetterScore.total) || 0)
     + 1;
 }
@@ -164,6 +167,7 @@ async function handleLevelSubmit(req) {
   await upsertDoc(col, userId, patch);
   return {
     userId,
+    clearedLevels: Math.max(0, nextUnlocked - 1),
     totalStars: nextStars,
     totalScore: nextScore,
     maxUnlocked: nextUnlocked,
@@ -215,7 +219,7 @@ async function handleLevelWorld(req) {
   const limit = parseLimit(req);
   const col = levelCol();
   const res = await col
-    .orderBy('totalStars', 'desc')
+    .orderBy('maxUnlocked', 'desc')
     .orderBy('totalScore', 'desc')
     .orderBy('updatedAt', 'asc')
     .limit(limit)
@@ -232,7 +236,7 @@ async function handleLevelWorld(req) {
     const inListIdx = items.findIndex((it) => it.isMe);
     const rank = inListIdx >= 0
       ? items[inListIdx].rank
-      : await computeMyLevelRank(col, userId, Number(meDoc.totalStars || 0), Number(meDoc.totalScore || 0));
+      : await computeMyLevelRank(col, userId, Math.max(1, Number(meDoc.maxUnlocked || 1)), Number(meDoc.totalScore || 0));
     me = {
       rank,
       ...shapeLevelEntry(meDoc),

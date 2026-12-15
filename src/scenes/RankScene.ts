@@ -980,7 +980,7 @@ export class RankScene implements Scene {
 
       const value = this._modeTab === 'classic'
         ? `${(p.item as LeaderboardClassicEntry).bestScore}`
-        : `★ ${(p.item as LeaderboardLevelEntry).totalStars}`;
+        : `${this._clearedOf(p.item as LeaderboardLevelEntry)} 关`;
       const score = new PIXI.Text(value, new PIXI.TextStyle({
         fontSize: p.frame === 'top1' ? 26 : 22,
         fill: 0xFFF8E7,
@@ -997,7 +997,7 @@ export class RankScene implements Scene {
       const scoreGapBelowName = p.frame === 'top1' ? 10 : 8;
       const nameLineH = p.frame === 'top1' ? 24 : 20;
       score.anchor.set(0.5, 0);
-      score.x = p.w / 2;
+      score.x = this._modeTab === 'level' ? p.w / 2 + 12 : p.w / 2;
       score.y = name.y + nameLineH + scoreGapBelowName;
       card.addChild(score);
     }
@@ -1145,7 +1145,7 @@ export class RankScene implements Scene {
 
     const valueText = mode === 'classic'
       ? `${(entry as LeaderboardClassicEntry).bestScore} 分`
-      : `★ ${(entry as LeaderboardLevelEntry).totalStars}`;
+      : `已通 ${this._clearedOf(entry as LeaderboardLevelEntry)} 关`;
     if (row.__lastValue !== valueText) {
       row.__lastValue = valueText;
       row.__valueText.text = valueText;
@@ -1286,7 +1286,7 @@ export class RankScene implements Scene {
       this._meBarRankText.text = '好友榜';
       this._meBarNameText.text = this._truncateNickname(resolveDisplayNickname(profile.nickname, meUserId));
       this._meBarScoreText.text = Platform.supportsOpenData
-        ? this._modeTab === 'classic' ? `${localValue} 分` : `★ ${localValue}`
+        ? this._modeTab === 'classic' ? `${localValue} 分` : `已通 ${localValue} 关`
         : '不可用';
       return;
     }
@@ -1296,7 +1296,7 @@ export class RankScene implements Scene {
       const localValue = this._localFallbackValue();
       this._meBarRankText.text = '未上榜';
       this._meBarNameText.text = this._truncateNickname(resolveDisplayNickname(profile.nickname, meUserId));
-      this._meBarScoreText.text = this._modeTab === 'classic' ? `${localValue} 分` : `★ ${localValue}`;
+      this._meBarScoreText.text = this._modeTab === 'classic' ? `${localValue} 分` : `已通 ${localValue} 关`;
       return;
     }
     const me = data.me;
@@ -1313,7 +1313,7 @@ export class RankScene implements Scene {
       this._meBarNameText.text = this._truncateNickname(
         resolveDisplayNickname(profile.nickname || lm.nickname, lm.userId || meUserId),
       );
-      this._meBarScoreText.text = `★ ${lm.totalStars}`;
+      this._meBarScoreText.text = `已通 ${this._clearedOf(lm)} 关`;
     }
   }
 
@@ -1564,10 +1564,15 @@ export class RankScene implements Scene {
     return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
   }
 
+  private _clearedOf(entry: LeaderboardLevelEntry): number {
+    if (typeof entry.clearedLevels === 'number' && Number.isFinite(entry.clearedLevels)) {
+      return Math.max(0, Math.floor(entry.clearedLevels));
+    }
+    return Math.max(0, Math.floor(Number(entry.maxUnlocked || 1)) - 1);
+  }
+
   private _localLevelStars(): number {
-    let stars = 0;
-    for (let i = 1; i <= TOTAL_LEVELS; i++) stars += LevelManager.getStars(i);
-    return stars;
+    return LevelManager.clearedCount;
   }
 
   // ─── Data loading ─────────────────────────────────────────
@@ -1699,6 +1704,7 @@ export class RankScene implements Scene {
         ? (profile.nickname || resolveDisplayNickname('', meUserId))
         : resolveDisplayNickname(profile.nickname, meUserId),
       avatarUrl: UserProfileManager.avatarUrl,
+      clearedLevels: totalStars,
       totalStars,
       totalScore,
       maxUnlocked: LevelManager.maxUnlocked,
@@ -1708,7 +1714,7 @@ export class RankScene implements Scene {
     const items = data.items
       .filter((item) => !item.isMe)
       .concat(me)
-      .sort((a, b) => b.totalStars - a.totalStars || b.totalScore - a.totalScore || a.updatedAt - b.updatedAt)
+      .sort((a, b) => this._clearedOf(b) - this._clearedOf(a) || b.totalScore - a.totalScore || a.updatedAt - b.updatedAt)
       .map((item, idx) => ({ ...item, rank: idx + 1 }));
     const mergedMe = items.find((item) => item.isMe) || me;
     return { ...data, items, me: mergedMe, total: Math.max(data.total, items.length) };

@@ -61,7 +61,7 @@ drawer.setRedrawTrigger(redrawLast);
 
 function metricOf(tab) {
   if (tab === 'level') {
-    return { metric: 'level_stars', label: '星' };
+    return { metric: 'level_stars', label: '关' };
   }
   return { metric: 'classic_best', label: '分' };
 }
