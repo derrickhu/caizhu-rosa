@@ -4,8 +4,7 @@ import { EventBus } from '@/core/EventBus';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { BallSprite } from '@/gameobjects/BallSprite';
 import { loadImageTexture } from '@/utils/imageTexture';
-import { createCandyTextStyle, createCreamTextStyle } from '@/utils/fontLoader';
-import { createNineSliceBox } from '@/ui/NineSliceUi';
+import { createCandyTextStyle, createCreamTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import { AudioManager } from '@/core/AudioManager';
 import type { Piece } from '@/config/PieceConfig';
 
@@ -14,12 +13,13 @@ export type MascotMood = 'idle' | 'cheer' | 'nervous';
 export interface TopStageConfig {
   width: number;
   height: number;
+  /** Full logical screen height (1334 on 9:16) so 1:1 master plate coordinates register with ±1px accuracy! */
+  screenHeight?: number;
   mode: 'level' | 'classic' | 'daily';
   leftTitle: string;
   leftValue: string;
   rightTitle: string;
   rightValue: string;
-  /** Optional subtitle/star bar under left plaque */
   showStarBar?: boolean;
   starThresholds?: readonly [number, number, number];
 }
@@ -32,9 +32,10 @@ const SHIBA_PATHS: Record<'front' | 'cheer' | 'tilt_l' | 'tilt_r', string> = {
 };
 
 /**
- * Overseas T0 Living Top 24% Stage (Tail Team / Folding Blocks / Harbor Pier adaptive!).
- * Houses the left & right chunky ceramic HUD plaques, reactive 3D Shiba mascot (Toyshop theme),
- * and the theme-native 3-piece upcoming preview dispenser (Glass Tube / Marble Chute / Wooden Boat).
+ * 1:1 Prototype-Faithful Living Top Stage across ALL 3 ThemePacks:
+ *  - toyshop_mascot: 1:1 Toyshop cubby shelf + Pixar turquoise ceramic HUD plaques + fluffy sitting/cheering Shiba + 2-layer brass glass gacha tube
+ *  - oak_chute:      1:1 Registered directly onto oak/game_bg.jpg's ivory stone double HUD + coral header tab + chrome horizontal glass marble chute
+ *  - harbor_pier:    1:1 Registered directly onto harbor/game_bg.jpg's wooden pier + carved star groove + stitched hanging canvas plaques + wooden rowboat
  */
 export class TopStageView extends PIXI.Container {
   private _cfg: TopStageConfig;
@@ -42,8 +43,11 @@ export class TopStageView extends PIXI.Container {
   private _leftValueText!: PIXI.Text;
   private _rightTitleText!: PIXI.Text;
   private _rightValueText!: PIXI.Text;
+  private _headerTabText: PIXI.Text | null = null;
 
   private _starFillGfx: PIXI.Graphics | null = null;
+  private _starBarMaxW = 140;
+  private _starBarH = 10;
   private _starIcons: PIXI.Sprite[] = [];
   private _starGoldTex: PIXI.Texture | null = null;
   private _starEmptyTex: PIXI.Texture | null = null;
@@ -57,7 +61,7 @@ export class TopStageView extends PIXI.Container {
   private _animClock = 0;
 
   private _previewSlots: PIXI.Container[] = [];
-  private _previewRadius = 25;
+  private _previewRadius = 24;
   private _previewContainer!: PIXI.Container;
 
   constructor(cfg: TopStageConfig) {
@@ -71,56 +75,46 @@ export class TopStageView extends PIXI.Container {
   private _build(): void {
     const theme = SkinManager.getSelectedTheme();
     const W = this._cfg.width;
-    const H = this._cfg.height;
+    const SH = this._cfg.screenHeight ?? Math.round(this._cfg.height / 0.305);
     const kind = theme.topStageKind;
 
-    // 1. Center living diorama / dispenser according to active ThemePack
     if (kind === 'toyshop_mascot') {
-      this._buildToyshopCenter(W, H);
+      this._buildToyshopStage(W, SH);
     } else if (kind === 'harbor_pier') {
-      this._buildHarborCenter(W, H);
+      this._buildHarborStage(W, SH);
     } else {
-      this._buildOakChuteCenter(W, H);
+      this._buildOakStage(W, SH);
     }
-
-    // 2. Flanking tactile cream-ceramic HUD plaques (Left: Score/Goal, Right: Steps/Best)
-    const plaqueW = Math.min(204, Math.round(W * 0.275));
-    const plaqueH = this._cfg.showStarBar ? 136 : 114;
-    const plaqueY = Math.round(H * 0.24);
-    this._buildLeftPlaque(22, plaqueY, plaqueW, plaqueH);
-    this._buildRightPlaque(W - plaqueW - 22, plaqueY, plaqueW, plaqueH);
   }
 
-  private _buildToyshopCenter(W: number, H: number): void {
-    // 3D Shiba Shopkeeper standing on the warm wood shelf (center-left)
+  // ─── Theme 1: Toyshop (1:1 Match to toy_counter_gachapon_puzzle_ui) ────────
+
+  private _buildToyshopStage(W: number, SH: number): void {
+    // 1. Fluffy sitting Pixar Shiba resting right on the sunlit pale birch shelf (y = 334/1334)
+    const shelfY = SH * 0.252;
     const mascotWrap = new PIXI.Container();
-    mascotWrap.x = W * 0.435;
-    mascotWrap.y = H * 0.62;
+    mascotWrap.x = W * 0.432;
+    mascotWrap.y = shelfY;
     this.addChild(mascotWrap);
     this._mascotWrap = mascotWrap;
 
-    // Ground contact shadow under Shiba
     const sh = new PIXI.Graphics();
-    sh.beginFill(0x4A2B16, 0.24);
-    sh.drawEllipse(0, H * 0.28, 66, 16);
+    sh.beginFill(0x6D4525, 0.20);
+    sh.drawEllipse(0, 2, 74, 15);
     sh.endFill();
     mascotWrap.addChild(sh);
 
     const sp = new PIXI.Sprite();
-    sp.anchor.set(0.5, 0.56);
+    sp.anchor.set(0.5, 0.88);
     mascotWrap.addChild(sp);
     this._mascotSprite = sp;
 
-    const targetSize = Math.min(184, Math.round(H * 0.78));
+    const targetSize = Math.min(232, Math.round(W * 0.31));
     (Object.keys(SHIBA_PATHS) as Array<keyof typeof SHIBA_PATHS>).forEach((key) => {
       loadImageTexture(SHIBA_PATHS[key]).then((tex) => {
         if (!tex || this.destroyed) return;
         this._mascotTextures[key] = tex;
-        if (key === 'front' && this._mascotSprite && !this._mascotSprite.texture?.valid) {
-          this._mascotSprite.texture = tex;
-          this._mascotSprite.width = targetSize;
-          this._mascotSprite.height = targetSize;
-        } else if (key === 'front' && this._mascotSprite) {
+        if (key === 'front' && this._mascotSprite) {
           this._mascotSprite.texture = tex;
           this._mascotSprite.width = targetSize;
           this._mascotSprite.height = targetSize;
@@ -128,16 +122,20 @@ export class TopStageView extends PIXI.Container {
       });
     });
 
-    // Retro transparent glass dispenser tube right next to Shiba (center-right)
+    // 2. 2-Layer Brass-Capped Retro Vertical Glass Gacha Tube right beside Shiba on birch shelf
+    const tubeH = Math.min(244, Math.round(SH * 0.184));
+    const tubeW = Math.round(tubeH * (179 / 420));
     const tubeWrap = new PIXI.Container();
-    tubeWrap.x = W * 0.615;
-    tubeWrap.y = H * 0.53;
+    tubeWrap.x = W * 0.634;
+    tubeWrap.y = shelfY - tubeH * 0.46;
     this.addChild(tubeWrap);
     this._previewContainer = tubeWrap;
 
-    const tubeH = Math.min(204, Math.round(H * 0.84));
-    const tubeW = Math.round(tubeH * (160 / 360));
-    this._previewRadius = Math.max(19, Math.round(tubeW * 0.285));
+    const tubeSh = new PIXI.Graphics();
+    tubeSh.beginFill(0x6D4525, 0.20);
+    tubeSh.drawEllipse(0, tubeH * 0.48, tubeW * 0.46, 12);
+    tubeSh.endFill();
+    tubeWrap.addChild(tubeSh);
 
     const backLayer = new PIXI.Container();
     const ballsLayer = new PIXI.Container();
@@ -161,354 +159,525 @@ export class TopStageView extends PIXI.Container {
       glassLayer.addChild(g);
     });
 
-    const stepY = this._previewRadius * 2.02;
+    // 3 live toys stacked cleanly inside the transparent barrel [18%..72% of tube height]
+    this._previewRadius = Math.max(20, Math.round(tubeW * 0.255));
+    const stepY = this._previewRadius * 1.92;
+    const centerBarrelY = -tubeH * 0.045;
     for (let i = 0; i < 3; i++) {
       const slot = new PIXI.Container();
       slot.x = 0;
-      slot.y = -stepY + i * stepY - 6;
+      slot.y = centerBarrelY - stepY + i * stepY;
       ballsLayer.addChild(slot);
       this._previewSlots.push(slot);
     }
+
+    // 3. Left & Right 1:1 Pixar Turquoise Ceramic Beveled HUD Plaques (with built-in top pill tab!)
+    const plaqueW = Math.min(206, Math.round(W * 0.275));
+    const plaqueH = Math.round(plaqueW * (265 / 360)); // exact native 360:265 aspect — ZERO distortion!
+    const plaqueY = Math.round(SH * 0.068);
+    this._buildToyshopPlaque(18, plaqueY, plaqueW, plaqueH, true);
+    this._buildToyshopPlaque(W - plaqueW - 18, plaqueY, plaqueW, plaqueH, false);
   }
 
-  private _buildOakChuteCenter(W: number, H: number): void {
-    // Sleek Scandinavian horizontal glass chute in center
-    const wrap = new PIXI.Container();
-    wrap.x = W * 0.50;
-    wrap.y = H * 0.56;
-    this.addChild(wrap);
-    this._previewContainer = wrap;
+  private _buildToyshopPlaque(x: number, y: number, w: number, h: number, isLeft: boolean): void {
+    const box = new PIXI.Container();
+    box.x = x;
+    box.y = y;
+    this.addChild(box);
 
-    const chuteW = 210;
-    const chuteH = 74;
-    const bg = createNineSliceBox('subpkg_assets/images/ui/hud_plaque_cream.png', chuteW, chuteH, 40, 26, 0xF7F2E7, 26);
-    bg.x = -chuteW / 2;
-    bg.y = -chuteH / 2;
-    wrap.addChild(bg);
+    // Subtle soft warm drop shadow behind the ceramic plaque
+    const sh = new PIXI.Graphics();
+    sh.beginFill(0x523418, 0.22);
+    sh.drawRoundedRect(6, 22, w - 12, h - 18, 30);
+    sh.endFill();
+    box.addChild(sh);
 
-    const lbl = new PIXI.Text('下回合', createCandyTextStyle({
-      fontSize: 18,
-      stroke: 0x26414B,
-      strokeThickness: 4,
-      shadowDistance: 1,
+    const artLayer = new PIXI.Container();
+    box.addChild(artLayer);
+    loadImageTexture('subpkg_assets/images/ui/hud_plaque_cream.png').then((tex) => {
+      if (!tex || artLayer.destroyed) return;
+      const sp = new PIXI.Sprite(tex);
+      sp.width = w;
+      sp.height = h;
+      artLayer.addChild(sp);
+    });
+
+    // Title sits cleanly inside the built-in top turquoise pill tab (~y = 14.5% of plaque height)
+    const titleStr = isLeft ? this._cfg.leftTitle : this._cfg.rightTitle;
+    const title = new PIXI.Text(titleStr, createCandyTextStyle({
+      fontSize: 21,
+      stroke: 0x0E525E,
+      strokeThickness: 4.5,
+      shadowDistance: 1.5,
     }));
-    lbl.anchor.set(0.5, 0);
-    lbl.y = chuteH / 2 + 6;
-    wrap.addChild(lbl);
+    title.anchor.set(0.5, 0.5);
+    title.x = w / 2;
+    title.y = Math.round(h * 0.145);
+    box.addChild(title);
+
+    // Warm cream-and-coffee candy value matching `3/5` & `18` in toy_counter_gachapon_puzzle_ui!
+    const showStars = isLeft && !!this._cfg.showStarBar;
+    const valStr = isLeft ? this._cfg.leftValue : this._cfg.rightValue;
+    const val = new PIXI.Text(valStr, createCandyTextStyle({
+      fontSize: showStars ? 38 : 44,
+      fill: ['#FFFDF6', '#FFF2D6'],
+      stroke: 0x8A4E1D,
+      strokeThickness: 6,
+      shadowColor: 0x5C3110,
+      shadowDistance: 2,
+    }));
+    val.anchor.set(0.5, 0.5);
+    val.x = w / 2;
+    val.y = showStars ? Math.round(h * 0.51) : Math.round(h * 0.60);
+    box.addChild(val);
+
+    if (isLeft) {
+      this._leftTitleText = title;
+      this._leftValueText = val;
+      if (showStars) {
+        this._buildStarTrack(box, Math.round(w * 0.17), Math.round(h * 0.77), Math.round(w * 0.66), 9, 24);
+      }
+    } else {
+      this._rightTitleText = title;
+      this._rightValueText = val;
+    }
+  }
+
+  // ─── Theme 2: Oak Tabletop (1:1 Registered onto oak/game_bg.jpg!) ─────────
+
+  private _buildOakStage(W: number, SH: number): void {
+    // Coral top tab @ (375, 96) in 750x1334 plate!
+    const headerLabel = this._cfg.mode === 'level'
+      ? this._cfg.leftTitle
+      : this._cfg.mode === 'daily' ? '每日巅峰赛' : '经典模式';
+    this._headerTabText = new PIXI.Text(headerLabel, createCandyTextStyle({
+      fontSize: 27,
+      stroke: 0x8C3128,
+      strokeThickness: 4.5,
+      shadowDistance: 1.5,
+    }));
+    this._headerTabText.anchor.set(0.5, 0.5);
+    this._headerTabText.x = W * 0.50;
+    this._headerTabText.y = SH * 0.072;
+    this.addChild(this._headerTabText);
+
+    // Left cream stone dish @ (262, 182)
+    this._leftTitleText = new PIXI.Text(
+      this._cfg.mode === 'level' ? '得分' : this._cfg.leftTitle,
+      createCreamTextStyle({ fontSize: 22, fill: 0x7A6552, heavy: true }),
+    );
+    this._leftTitleText.anchor.set(0.5, 0.5);
+    this._leftTitleText.x = W * 0.35;
+    this._leftTitleText.y = SH * 0.114;
+    this.addChild(this._leftTitleText);
+
+    this._leftValueText = new PIXI.Text(this._cfg.leftValue, createCreamTextStyle({
+      fontSize: 40,
+      fill: 0xC65A48,
+      heavy: true,
+    }));
+    this._leftValueText.anchor.set(0.5, 0.5);
+    this._leftValueText.x = W * 0.35;
+    this._leftValueText.y = SH * 0.150;
+    this.addChild(this._leftValueText);
+
+    // Right cream stone dish @ (488, 182)
+    this._rightTitleText = new PIXI.Text(this._cfg.rightTitle, createCreamTextStyle({
+      fontSize: 22,
+      fill: 0x7A6552,
+      heavy: true,
+    }));
+    this._rightTitleText.anchor.set(0.5, 0.5);
+    this._rightTitleText.x = W * 0.65;
+    this._rightTitleText.y = SH * 0.114;
+    this.addChild(this._rightTitleText);
+
+    this._rightValueText = new PIXI.Text(this._cfg.rightValue, createCreamTextStyle({
+      fontSize: 40,
+      fill: 0xC65A48,
+      heavy: true,
+    }));
+    this._rightValueText.anchor.set(0.5, 0.5);
+    this._rightValueText.x = W * 0.65;
+    this._rightValueText.y = SH * 0.150;
+    this.addChild(this._rightValueText);
+
+    if (this._cfg.showStarBar) {
+      // Compact 3-star indicator neatly under left score on Oak plate
+      this._buildStarTrack(this, Math.round(W * 0.255), Math.round(SH * 0.171), Math.round(W * 0.19), 7, 20);
+    }
+
+    // Horizontal Chrome Glass Marble Chute @ (375, 314)
+    const chuteWrap = new PIXI.Container();
+    chuteWrap.x = W * 0.50;
+    chuteWrap.y = SH * 0.235;
+    this.addChild(chuteWrap);
+    this._previewContainer = chuteWrap;
+
+    const ballsLayer = new PIXI.Container();
+    chuteWrap.addChild(ballsLayer);
+
+    this._previewRadius = 23;
+    for (let i = 0; i < 3; i++) {
+      const slot = new PIXI.Container();
+      slot.x = (i - 1) * 52;
+      slot.y = 0;
+      ballsLayer.addChild(slot);
+      this._previewSlots.push(slot);
+    }
+
+    // Crisp horizontal glass reflection highlight band right across the 3 marbles!
+    const sheen = new PIXI.Graphics();
+    sheen.beginFill(0xFFFFFF, 0.34);
+    sheen.drawRoundedRect(-76, -16, 152, 8, 4);
+    sheen.endFill();
+    sheen.beginFill(0xFFFFFF, 0.16);
+    sheen.drawRoundedRect(-72, 12, 144, 4, 2);
+    sheen.endFill();
+    chuteWrap.addChild(sheen);
+
+    // Built-in small ivory tag directly below chrome chute @ (375, 366)
+    const lbl = new PIXI.Text('下回合', createCreamTextStyle({
+      fontSize: 20,
+      fill: 0x6A533E,
+      heavy: true,
+    }));
+    lbl.anchor.set(0.5, 0.5);
+    lbl.x = W * 0.50;
+    lbl.y = SH * 0.274;
+    this.addChild(lbl);
+  }
+
+  // ─── Theme 3: Sunny Harbor (1:1 Registered onto harbor/game_bg.jpg!) ──────
+
+  private _buildHarborStage(W: number, SH: number): void {
+    // 1. Carved wooden recessed star bar slot @ x=312..614, y=124 in 750x1334 plate!
+    if (this._cfg.showStarBar) {
+      this._buildStarTrack(this, Math.round(W * 0.42), Math.round(SH * 0.088), Math.round(W * 0.38), 16, 38);
+    } else {
+      // Classic mode: show 3 gleaming ambient nautical stars neatly inside the carved wood track!
+      this._buildStarTrack(this, Math.round(W * 0.42), Math.round(SH * 0.088), Math.round(W * 0.38), 16, 36);
+      this._refreshStars(3);
+    }
+
+    // 2. Orange wooden ribbon @ (186, 174)
+    const headerLabel = this._cfg.mode === 'level'
+      ? this._cfg.leftTitle
+      : this._cfg.mode === 'daily' ? '每日巅峰' : '经典模式';
+    this._headerTabText = new PIXI.Text(headerLabel, createCandyTextStyle({
+      fontSize: 24,
+      stroke: 0x8C3D0C,
+      strokeThickness: 4.5,
+      shadowDistance: 1.5,
+    }));
+    this._headerTabText.anchor.set(0.5, 0.5);
+    this._headerTabText.x = W * 0.248;
+    this._headerTabText.y = SH * 0.130;
+    this.addChild(this._headerTabText);
+
+    // 3. Left stitched cream canvas plaque @ (186, 244)
+    this._leftTitleText = new PIXI.Text(
+      this._cfg.mode === 'level' ? '得分' : this._cfg.leftTitle,
+      createCreamTextStyle({ fontSize: 20, fill: 0x4E6470, heavy: true }),
+    );
+    this._leftTitleText.anchor.set(0.5, 0.5);
+    this._leftTitleText.x = W * 0.248;
+    this._leftTitleText.y = SH * 0.166;
+    this.addChild(this._leftTitleText);
+
+    this._leftValueText = new PIXI.Text(this._cfg.leftValue, createCreamTextStyle({
+      fontSize: 34,
+      fill: 0x1D4A66,
+      heavy: true,
+    }));
+    this._leftValueText.anchor.set(0.5, 0.5);
+    this._leftValueText.x = W * 0.248;
+    this._leftValueText.y = SH * 0.194;
+    this.addChild(this._leftValueText);
+
+    // 4. Right stitched cream canvas plaque @ (364, 244)
+    this._rightTitleText = new PIXI.Text(
+      this._cfg.mode === 'level' ? '步数' : this._cfg.rightTitle,
+      createCreamTextStyle({ fontSize: 20, fill: 0x4E6470, heavy: true }),
+    );
+    this._rightTitleText.anchor.set(0.5, 0.5);
+    this._rightTitleText.x = W * 0.484;
+    this._rightTitleText.y = SH * 0.166;
+    this.addChild(this._rightTitleText);
+
+    this._rightValueText = new PIXI.Text(this._cfg.rightValue, createCreamTextStyle({
+      fontSize: 34,
+      fill: 0x1D4A66,
+      heavy: true,
+    }));
+    this._rightValueText.anchor.set(0.5, 0.5);
+    this._rightValueText.x = W * 0.484;
+    this._rightValueText.y = SH * 0.194;
+    this.addChild(this._rightValueText);
+
+    // 5. Built-in Wooden Rowboat @ x=468..658, y=248 -> 3 live Harbor pieces nestled INSIDE the hull!
+    const boatWrap = new PIXI.Container();
+    boatWrap.x = W * 0.752;
+    boatWrap.y = SH * 0.178;
+    this.addChild(boatWrap);
+    this._previewContainer = boatWrap;
 
     this._previewRadius = 24;
     for (let i = 0; i < 3; i++) {
       const slot = new PIXI.Container();
-      slot.x = (i - 1) * 58;
+      slot.x = (i - 1) * 52;
       slot.y = 0;
-      wrap.addChild(slot);
+      boatWrap.addChild(slot);
       this._previewSlots.push(slot);
     }
-  }
 
-  private _buildHarborCenter(W: number, H: number): void {
-    // Miniature 3D wooden harbor rowboat floating gently in the sunlit turquoise water below the pier!
-    const wrap = new PIXI.Container();
-    wrap.x = W * 0.50;
-    wrap.y = H * 0.78;
-    this.addChild(wrap);
-    this._previewContainer = wrap;
+    // Crisp cream tag underneath the wooden rowboat ("下回合")
+    const tagBg = new PIXI.Graphics();
+    tagBg.lineStyle(2, 0xA88D6B, 0.85);
+    tagBg.beginFill(0xFAF2DF, 0.96);
+    tagBg.drawRoundedRect(-44, 46, 88, 28, 12);
+    tagBg.endFill();
+    boatWrap.addChild(tagBg);
 
-    const boatW = 248;
-    const boatH = 152;
-    const backBoat = new PIXI.Container();
-    const ballsLayer = new PIXI.Container();
-    wrap.addChild(backBoat, ballsLayer);
-
-    loadImageTexture('subpkg_skins/images/themes/harbor/preview_boat.png').then((tex) => {
-      if (!tex || backBoat.destroyed) return;
-      const sp = new PIXI.Sprite(tex);
-      sp.anchor.set(0.5, 0.5);
-      const sc = Math.min(boatW / tex.width, boatH / tex.height);
-      sp.width = tex.width * sc;
-      sp.height = tex.height * sc;
-      sp.y = 16;
-      backBoat.addChild(sp);
-    });
-
-    const lbl = new PIXI.Text('下回合', createCandyTextStyle({
-      fontSize: 18,
-      stroke: 0x134E6B,
-      strokeThickness: 4,
-      shadowDistance: 1,
+    const lbl = new PIXI.Text('下回合', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 17,
+      fontWeight: 'bold',
+      fill: 0x4E3824,
     }));
     lbl.anchor.set(0.5, 0.5);
-    lbl.y = 66;
-    wrap.addChild(lbl);
-
-    this._previewRadius = 22;
-    for (let i = 0; i < 3; i++) {
-      const slot = new PIXI.Container();
-      slot.x = (i - 1) * 52;
-      slot.y = -2;
-      ballsLayer.addChild(slot);
-      this._previewSlots.push(slot);
-    }
+    lbl.y = 60;
+    boatWrap.addChild(lbl);
   }
 
-  private _buildLeftPlaque(x: number, y: number, w: number, h: number): void {
-    const theme = SkinManager.getSelectedTheme();
-    const box = new PIXI.Container();
-    box.x = x;
-    box.y = y;
-    this.addChild(box);
+  // ─── Shared Pixar 3D Star Progress Track ───────────────────────────────────
 
-    const card = createNineSliceBox('subpkg_assets/images/ui/hud_plaque_cream.png', w, h, 42, 30, 0xFDF6E8, 24);
-    box.addChild(card);
+  private _buildStarTrack(
+    parent: PIXI.Container,
+    bx: number,
+    by: number,
+    barW: number,
+    barH: number,
+    starSize: number,
+  ): void {
+    this._starBarMaxW = barW;
+    this._starBarH = barH;
 
-    // Top teal pill tab header
-    const tabW = Math.min(w - 28, 126);
-    const tab = new PIXI.Graphics();
-    tab.lineStyle(2.5, theme.palette.accentPillBorder, 0.96);
-    tab.beginFill(theme.palette.accentPillBg, 1);
-    tab.drawRoundedRect((w - tabW) / 2, -16, tabW, 34, 17);
-    tab.endFill();
-    box.addChild(tab);
+    const track = new PIXI.Graphics();
+    track.beginFill(0xB8A68C, 0.65);
+    track.drawRoundedRect(bx, by, barW, barH, barH / 2);
+    track.endFill();
+    parent.addChild(track);
 
-    this._leftTitleText = new PIXI.Text(this._cfg.leftTitle, createCandyTextStyle({
-      fontSize: 20,
-      stroke: theme.palette.hudStroke,
-      strokeThickness: 4,
-      shadowDistance: 1,
-    }));
-    this._leftTitleText.anchor.set(0.5, 0.5);
-    this._leftTitleText.x = w / 2;
-    this._leftTitleText.y = 1;
-    box.addChild(this._leftTitleText);
+    this._starFillGfx = new PIXI.Graphics();
+    this._starFillGfx.x = bx;
+    this._starFillGfx.y = by;
+    parent.addChild(this._starFillGfx);
 
-    this._leftValueText = new PIXI.Text(this._cfg.leftValue, createCreamTextStyle({
-      fontSize: this._cfg.showStarBar ? 34 : 38,
-      fill: theme.palette.hudNumberFill,
-      heavy: true,
-    }));
-    this._leftValueText.anchor.set(0.5, 0.5);
-    this._leftValueText.x = w / 2;
-    this._leftValueText.y = this._cfg.showStarBar ? 42 : Math.round(h * 0.57);
-    box.addChild(this._leftValueText);
-
-    if (this._cfg.showStarBar) {
-      const barW = w - 54;
-      const barH = 11;
-      const bx = 27;
-      const by = h - 50;
-      const track = new PIXI.Graphics();
-      track.beginFill(0xDDD5C5, 1);
-      track.drawRoundedRect(bx, by, barW, barH, barH / 2);
-      track.endFill();
-      box.addChild(track);
-
-      this._starFillGfx = new PIXI.Graphics();
-      this._starFillGfx.x = bx;
-      this._starFillGfx.y = by;
-      box.addChild(this._starFillGfx);
-
-      Promise.all([
-        loadImageTexture('subpkg_assets/images/ui/star_3d_gold.png'),
-        loadImageTexture('subpkg_assets/images/ui/star_3d_empty.png'),
-      ]).then(([goldTex, emptyTex]) => {
-        if (this.destroyed) return;
-        this._starGoldTex = goldTex;
-        this._starEmptyTex = emptyTex;
-        for (let i = 0; i < 3; i++) {
-          const sp = new PIXI.Sprite(emptyTex ?? PIXI.Texture.EMPTY);
-          sp.anchor.set(0.5, 0.5);
-          sp.width = 24;
-          sp.height = 24;
-          sp.x = bx + barW * ((i + 1) / 3);
-          sp.y = by + barH / 2;
-          box.addChild(sp);
-          this._starIcons.push(sp);
-        }
-        this._refreshStars(this._earnedStars);
-      });
-    }
+    Promise.all([
+      loadImageTexture('subpkg_assets/images/ui/star_3d_gold.png'),
+      loadImageTexture('subpkg_assets/images/ui/star_3d_empty.png'),
+    ]).then(([goldTex, emptyTex]) => {
+      if (this.destroyed) return;
+      this._starGoldTex = goldTex;
+      this._starEmptyTex = emptyTex;
+      for (let i = 0; i < 3; i++) {
+        const sp = new PIXI.Sprite(emptyTex ?? PIXI.Texture.EMPTY);
+        sp.anchor.set(0.5, 0.5);
+        sp.width = starSize;
+        sp.height = starSize;
+        sp.x = bx + barW * ((i + 1) / 3);
+        sp.y = by + barH / 2;
+        parent.addChild(sp);
+        this._starIcons.push(sp);
+      }
+      this._refreshStars(this._earnedStars);
+    });
   }
 
-  private _buildRightPlaque(x: number, y: number, w: number, h: number): void {
-    const theme = SkinManager.getSelectedTheme();
-    const box = new PIXI.Container();
-    box.x = x;
-    box.y = y;
-    this.addChild(box);
-
-    const card = createNineSliceBox('subpkg_assets/images/ui/hud_plaque_cream.png', w, h, 42, 30, 0xFDF6E8, 24);
-    box.addChild(card);
-
-    const tabW = Math.min(w - 28, 126);
-    const tab = new PIXI.Graphics();
-    tab.lineStyle(2.5, theme.palette.accentPillBorder, 0.96);
-    tab.beginFill(theme.palette.accentPillBg, 1);
-    tab.drawRoundedRect((w - tabW) / 2, -16, tabW, 34, 17);
-    tab.endFill();
-    box.addChild(tab);
-
-    this._rightTitleText = new PIXI.Text(this._cfg.rightTitle, createCandyTextStyle({
-      fontSize: 20,
-      stroke: theme.palette.hudStroke,
-      strokeThickness: 4,
-      shadowDistance: 1,
-    }));
-    this._rightTitleText.anchor.set(0.5, 0.5);
-    this._rightTitleText.x = w / 2;
-    this._rightTitleText.y = 1;
-    box.addChild(this._rightTitleText);
-
-    this._rightValueText = new PIXI.Text(this._cfg.rightValue, createCreamTextStyle({
-      fontSize: 42,
-      fill: theme.palette.hudNumberFill,
-      heavy: true,
-    }));
-    this._rightValueText.anchor.set(0.5, 0.5);
-    this._rightValueText.x = w / 2;
-    this._rightValueText.y = Math.round(h * 0.57);
-    box.addChild(this._rightValueText);
-  }
+  // ─── Public Update API ────────────────────────────────────────────────────
 
   setLeft(title: string | null, value: string): void {
-    if (title !== null) this._leftTitleText.text = title;
-    this._leftValueText.text = value;
+    if (title !== null) {
+      if (this._headerTabText && this._cfg.mode === 'level') {
+        this._headerTabText.text = title;
+      } else if (this._leftTitleText) {
+        this._leftTitleText.text = title;
+      }
+    }
+    if (this._leftValueText) this._leftValueText.text = value;
   }
 
-  setRight(title: string | null, value: string, dangerLevel: 0 | 1 | 2 = 0): void {
-    if (title !== null) this._rightTitleText.text = title;
-    this._rightValueText.text = value;
-    const theme = SkinManager.getSelectedTheme();
-    this._rightValueText.style.fill =
-      dangerLevel === 2 ? 0xDC2626 :
-      dangerLevel === 1 ? 0xEA580C :
-      theme.palette.hudNumberFill;
+  setRight(title: string | null, value: string, urgent: boolean | 0 | 1 | 2 = false): void {
+    if (title !== null && this._rightTitleText) {
+      this._rightTitleText.text = title;
+    }
+    if (this._rightValueText) {
+      this._rightValueText.text = value;
+      const lvl = urgent === true ? 2 : urgent === false ? 0 : urgent;
+      if (lvl === 2) {
+        this._rightValueText.style.fill = 0xE11D48;
+      } else if (lvl === 1) {
+        this._rightValueText.style.fill = 0xF59E0B;
+      }
+    }
   }
 
-  setStarProgress(ratio: number, stars: number): void {
+  setStarProgress(ratioOrScore: number, starsOrThresholds: number | readonly [number, number, number]): void {
+    let ratio = 0;
+    let earned = 0;
+    if (Array.isArray(starsOrThresholds)) {
+      const thresholds = starsOrThresholds as readonly [number, number, number];
+      const maxScore = Math.max(1, thresholds[2]);
+      ratio = Math.min(1, Math.max(0, ratioOrScore / maxScore));
+      if (ratioOrScore >= thresholds[0]) earned = 1;
+      if (ratioOrScore >= thresholds[1]) earned = 2;
+      if (ratioOrScore >= thresholds[2]) earned = 3;
+    } else {
+      ratio = Math.min(1, Math.max(0, ratioOrScore));
+      earned = Math.max(0, Math.min(3, starsOrThresholds as number));
+    }
+
     if (this._starFillGfx) {
-      const plaqueW = Math.min(204, Math.round(this._cfg.width * 0.275));
-      const barW = plaqueW - 36;
-      const barH = 14;
-      const clamped = Math.max(0, Math.min(1, ratio));
       this._starFillGfx.clear();
-      if (clamped > 0.01) {
-        const fw = Math.max(barH, Math.round(barW * clamped));
-        this._starFillGfx.beginFill(clamped >= 1 ? 0x22C55E : 0xF59E0B, 1);
-        this._starFillGfx.drawRoundedRect(0, 0, fw, barH, barH / 2);
+      const fw = Math.round(this._starBarMaxW * ratio);
+      if (fw > 4) {
+        this._starFillGfx.beginFill(0xFBBF24, 1);
+        this._starFillGfx.drawRoundedRect(0, 0, fw, this._starBarH, this._starBarH / 2);
         this._starFillGfx.endFill();
-        this._starFillGfx.beginFill(0xFFFBEB, 0.45);
-        this._starFillGfx.drawRoundedRect(4, 2, Math.max(0, fw - 8), 4, 2);
+        this._starFillGfx.beginFill(0xFEF3C7, 0.65);
+        this._starFillGfx.drawRoundedRect(3, 1.5, Math.max(0, fw - 6), Math.max(2, this._starBarH * 0.35), 2);
         this._starFillGfx.endFill();
       }
     }
-    this._refreshStars(stars);
+
+    if (earned !== this._earnedStars) {
+      this._earnedStars = earned;
+      this._refreshStars(earned);
+    }
   }
 
-  private _refreshStars(stars: number): void {
-    const prev = this._earnedStars;
-    this._earnedStars = stars;
-    this._starIcons.forEach((sp, i) => {
-      const earned = i < stars;
-      if (earned && this._starGoldTex) {
-        sp.texture = this._starGoldTex;
-      } else if (!earned && this._starEmptyTex) {
-        sp.texture = this._starEmptyTex;
-      }
-      if (earned && i + 1 > prev) {
-        sp.scale.set(1.45);
+  setMood(mood: MascotMood, durationSec = 1.6): void {
+    this.setMascotMood(mood, durationSec);
+  }
+
+  private _refreshStars(earned: number): void {
+    this._starIcons.forEach((sp, idx) => {
+      const lit = idx < earned;
+      const targetTex = lit ? this._starGoldTex : this._starEmptyTex;
+      if (targetTex) sp.texture = targetTex;
+      if (lit) {
+        const baseScale = sp.scale.x || 1;
         TweenManager.to({
           target: sp.scale,
-          props: { x: 1, y: 1 },
-          duration: 0.28,
+          props: { x: baseScale * 1.24, y: baseScale * 1.24 },
+          duration: 0.16,
           ease: Ease.easeOutBack,
+          onComplete: () => {
+            if (!sp.destroyed) {
+              TweenManager.to({ target: sp.scale, props: { x: baseScale, y: baseScale }, duration: 0.14 });
+            }
+          },
         });
       }
     });
   }
 
-  setColors(pieces: Piece[]): void {
+  setMascotMood(mood: MascotMood, durationSec = 1.6): void {
+    this._mood = mood;
+    this._moodTimer = mood === 'idle' ? 0 : durationSec;
+    if (!this._mascotSprite || !this._mascotWrap) return;
+
+    if (mood === 'cheer') {
+      if (this._mascotTextures.cheer) this._mascotSprite.texture = this._mascotTextures.cheer;
+      AudioManager.play('mascotCheer');
+      const baseY = this._mascotWrap.y;
+      TweenManager.to({
+        target: this._mascotWrap,
+        props: { y: baseY - 22 },
+        duration: 0.16,
+        ease: Ease.easeOutQuad,
+        onComplete: () => {
+          if (this._mascotWrap && !this._mascotWrap.destroyed) {
+            TweenManager.to({
+              target: this._mascotWrap,
+              props: { y: baseY },
+              duration: 0.24,
+              ease: Ease.easeOutBounce,
+            });
+          }
+        },
+      });
+    } else if (mood === 'nervous') {
+      if (this._mascotTextures.tilt_l) this._mascotSprite.texture = this._mascotTextures.tilt_l;
+    } else {
+      if (this._mascotTextures.front) this._mascotSprite.texture = this._mascotTextures.front;
+    }
+  }
+
+  setNextPieces(pieces: Piece[]): void {
     for (let i = 0; i < this._previewSlots.length; i++) {
       const slot = this._previewSlots[i];
       slot.removeChildren();
-      if (i >= pieces.length) continue;
-      const ball = new BallSprite(pieces[i], this._previewRadius);
-      ball.scale.set(0.1);
+      const piece = pieces[i];
+      if (!piece) continue;
+      const ball = new BallSprite(piece, this._previewRadius);
+      ball.scale.set(0.35);
       slot.addChild(ball);
       TweenManager.to({
         target: ball.scale,
         props: { x: 1, y: 1 },
-        duration: 0.24,
-        delay: i * 0.06,
+        duration: 0.26,
+        delay: i * 0.055,
         ease: Ease.easeOutBack,
       });
     }
+    if (pieces.length > 0 && SkinManager.getSelectedTheme().topStageKind === 'toyshop_mascot') {
+      AudioManager.play('gachaRoll');
+    }
   }
 
-  setMood(mood: MascotMood): void {
-    this._mood = mood;
-    if (mood === 'cheer') {
-      this._moodTimer = 1.45;
-      AudioManager.play('mascotCheer');
-      if (this._mascotSprite && this._mascotTextures.cheer) {
-        this._mascotSprite.texture = this._mascotTextures.cheer;
-      }
-      if (this._mascotWrap) {
-        const baseY = this._cfg.height * 0.62;
-        TweenManager.to({
-          target: this._mascotWrap,
-          props: { y: baseY - 16 },
-          duration: 0.16,
-          ease: Ease.easeOutQuad,
-          onComplete: () => {
-            if (!this._mascotWrap || this.destroyed) return;
-            TweenManager.to({
-              target: this._mascotWrap,
-              props: { y: baseY },
-              duration: 0.22,
-              ease: Ease.easeOutBounce,
-            });
-          },
-        });
-      }
-    } else if (mood === 'idle' && this._mascotSprite && this._mascotTextures.front) {
-      this._mascotSprite.texture = this._mascotTextures.front;
-    }
+  getPreviewGlobalCenter(): PIXI.Point {
+    return this._previewContainer.toGlobal(new PIXI.Point(0, 0));
+  }
+
+  getPreviewBannerSize(): { width: number; height: number } {
+    const kind = SkinManager.getSelectedTheme().topStageKind;
+    return kind === 'toyshop_mascot' ? { width: 112, height: 224 } : { width: 200, height: 84 };
   }
 
   update(dt: number): void {
     this._animClock += dt;
-    if (this._mood === 'cheer') {
+    if (this._moodTimer > 0) {
       this._moodTimer -= dt;
-      if (this._moodTimer <= 0) {
-        this.setMood('idle');
+      if (this._moodTimer <= 0 && this._mood !== 'idle') {
+        this.setMascotMood('idle', 0);
       }
     }
 
     if (this._mascotSprite) {
+      const baseScale = Math.abs(this._mascotSprite.scale.x) || 1;
       if (this._mood === 'nervous') {
-        const wob = Math.sin(this._animClock * 12) * 0.05;
-        this._mascotSprite.rotation = wob;
-        const t = wob > 0 ? this._mascotTextures.tilt_r : this._mascotTextures.tilt_l;
-        if (t) this._mascotSprite.texture = t;
+        this._mascotSprite.rotation = Math.sin(this._animClock * 12) * 0.05;
+        this._mascotSprite.scale.y = baseScale;
       } else {
-        this._mascotSprite.rotation = Math.sin(this._animClock * 2.1) * 0.025;
-        const breathe = 1 + Math.sin(this._animClock * 3.0) * 0.022;
-        this._mascotSprite.scale.y = Math.abs(this._mascotSprite.scale.x) * breathe;
+        this._mascotSprite.rotation = Math.sin(this._animClock * 1.8) * 0.024;
+        this._mascotSprite.scale.y = baseScale * (1 + Math.sin(this._animClock * 3.0) * 0.018);
       }
     }
   }
 
   private _onNextColors = (pieces: Piece[]) => {
-    this.setColors(pieces);
+    this.setNextPieces(pieces);
   };
 
   private _onMascotReact = (mood: MascotMood) => {
-    this.setMood(mood);
+    this.setMascotMood(mood);
   };
 
-  destroy(options?: Parameters<PIXI.Container['destroy']>[0]): void {
+  destroy(): void {
     EventBus.off('board:nextColors', this._onNextColors);
     EventBus.off('mascot:react', this._onMascotReact);
-    super.destroy(options);
+    super.destroy();
   }
 }

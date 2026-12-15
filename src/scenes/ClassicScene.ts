@@ -86,39 +86,42 @@ export class ClassicScene implements Scene {
 
     const W = Game.logicWidth;
     const H = Game.logicHeight;
-    const stageY = Math.max(Game.safeTop + 32, Math.round(H * 0.045));
-    const stageH = Math.min(265, Math.max(210, Math.round(H * 0.205)));
+    const kind = theme.topStageKind;
+    const stageH = Math.round(H * (kind === 'harbor_pier' ? 0.265 : 0.305));
 
     this._topStage = new TopStageView({
       width: W,
       height: stageH,
+      screenHeight: H,
       mode: this._isDaily ? 'daily' : 'classic',
       leftTitle: this._isDaily ? '巅峰得分' : '当前得分',
       leftValue: '0',
       rightTitle: this._isDaily ? '今日最高' : '历史最高',
       rightValue: '0',
     });
-    this._topStage.y = stageY;
+    this._topStage.y = 0;
     this.container.addChild(this._topStage);
 
     // Sculpted 3D Back button top-left (clearly above HUD plaque!)
     this._backBtn = this._createBackButton();
-    this._backBtn.x = 48;
-    this._backBtn.y = Math.max(Game.safeTop + 14, 40);
+    this._backBtn.x = 46;
+    this._backBtn.y = Math.max(Game.safeTop + 12, 38);
     this.container.addChild(this._backBtn);
 
     // Daily Challenge badge right above board
     if (this._isDaily) {
-      this._createDailyHeaderBadge(W / 2, stageY + stageH + 6);
+      this._createDailyHeaderBadge(W / 2, stageH + 4);
     }
 
-    // Center 9×9 3D Board cleanly framed inside the calm middle tile band with generous bottom room
-    const middleTop = stageY + stageH + (this._isDaily ? 34 : 16);
-    const bottomReserve = 224;
+    // Center 9×9 3D Board cleanly framed inside the calm middle tile band with generous breathing room above assist bar!
+    const middleTop = stageH + (this._isDaily ? 34 : 10);
+    const maxSafeAssistY = H - 152;
+    const bottomReserve = H - (maxSafeAssistY - 56);
     const availH = Math.max(410, H - middleTop - bottomReserve);
-    const maxCellByW = Math.floor((W - 96 - 8 * 2) / 9);
-    const maxCellByH = Math.floor((availH - 18) / 9.88);
-    const cellSize = Math.max(48, Math.min(68, maxCellByW, maxCellByH));
+    const maxCellByW = Math.floor((W - 106 - 8 * 2) / 9);
+    // Exact visual height = (9*cell + 16) * 1.136 -> keep comfortably inside availH
+    const maxCellByH = Math.floor(((availH - 16) / 1.136 - 16) / 9);
+    const cellSize = Math.max(46, Math.min(66, maxCellByW, maxCellByH));
 
     this._boardView = new BoardView('classic');
     this._boardView.layout(W, H, Game.safeTop, {
@@ -126,14 +129,14 @@ export class ClassicScene implements Scene {
       maxCellSize: cellSize,
       bottomPadding: 0,
     });
-    const boardPad = Math.round(this._boardView.cellSize * 0.44);
+    const boardPad = Math.round(this._boardView.boardPixelSize * 0.068);
     const boardVisualH = this._boardView.boardPixelSize + boardPad * 2;
-    this._boardView.y = middleTop + Math.max(2, Math.round((availH - boardVisualH) * 0.30)) + boardPad;
+    this._boardView.y = middleTop + Math.max(4, Math.round((availH - boardVisualH) * 0.34)) + boardPad;
     this.container.addChild(this._boardView);
 
-    // Tactile bottom assist bar cleanly centered below board with generous 30px+ air gap
+    // Tactile bottom assist bar strictly BELOW the board frame with >= 36px clean air & room for WeChat bottom ad!
     const boardBottom = this._boardView.y + this._boardView.boardPixelSize + boardPad;
-    const assistY = Math.min(H - 68, boardBottom + 78);
+    const assistY = Math.min(H - 134, Math.max(boardBottom + 64, maxSafeAssistY));
     this._createAssistBar(assistY);
 
     // Overlays
@@ -499,9 +502,8 @@ export class ClassicScene implements Scene {
   }
 
   private _createAssistBar(y: number): void {
-    // 保证不遮挡底部原生广告区域
-    const maxSafeY = Game.logicHeight - 196;
-    const barY = Math.min(y, maxSafeY);
+    // 保证不遮挡底部原生广告区域，同时严格位于棋盘下方留白区
+    const barY = Math.min(y, Game.logicHeight - 134);
     const bar = new PIXI.Container();
     bar.x = Game.logicWidth / 2;
     bar.y = barY;

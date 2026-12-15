@@ -101,10 +101,11 @@ export class LevelScene implements Scene {
 
     const layout = this._computePlayfieldLayout();
 
-    // 2. Top Living 24% Stage (Left score+stars plaque, Center Shiba + Gacha Tube, Right Steps/Time plaque)
+    // 2. Top Living Stage — 1:1 Prototype Registration (y=0, full screenHeight for ±1px master plate alignment!)
     this._topStage = new TopStageView({
       width: Game.logicWidth,
       height: layout.stageH,
+      screenHeight: Game.logicHeight,
       mode: 'level',
       leftTitle: `第 ${def.id} 关`,
       leftValue: '0',
@@ -113,13 +114,13 @@ export class LevelScene implements Scene {
       showStarBar: true,
       starThresholds: def.starScores,
     });
-    this._topStage.y = layout.stageY;
+    this._topStage.y = 0;
     this.container.addChild(this._topStage);
 
-    // Sculpted 3D Back Button top-left (clearly above HUD plaque!)
+    // Sculpted 3D Back Button top-left (crisp clearance above HUD plaque!)
     const backBtn = this._createBackButton();
-    backBtn.x = 48;
-    backBtn.y = Math.max(Game.safeTop + 14, 40);
+    backBtn.x = 40;
+    backBtn.y = Math.max(Game.safeTop + 6, 36);
     this.container.addChild(backBtn);
 
     // 3. Center 3D Beveled Board inside calm 60% tile band
@@ -243,34 +244,37 @@ export class LevelScene implements Scene {
   private _computePlayfieldLayout(): LevelPlayfieldLayout {
     const W = Game.logicWidth;
     const H = Game.logicHeight;
-    const stageY = Math.max(Game.safeTop + 32, Math.round(H * 0.045));
-    const stageH = Math.min(265, Math.max(210, Math.round(H * 0.205)));
-    const middleTop = stageY + stageH + 14;
-    const propReserve = PROP_BAR_VISUAL_HEIGHT + 28;
-    const availableMiddleH = Math.max(420, H - middleTop - propReserve);
+    const theme = SkinManager.getSelectedTheme();
+    const stageY = 0;
+    const stageH = Math.round(H * (theme.topStageKind === 'harbor_pier' ? 0.265 : 0.305));
+    const middleTop = stageH + 10;
+    const propReserve = PROP_BAR_VISUAL_HEIGHT + 58;
+    const availableMiddleH = Math.max(410, H - middleTop - propReserve);
 
     const widthCellCap = Math.floor(
-      (W - LEVEL_BOARD_SIDE_PADDING * 2 - CELL_GAP * (BOARD_SIZE - 1) - 56) / BOARD_SIZE,
+      (W - LEVEL_BOARD_SIDE_PADDING * 2 - CELL_GAP * (BOARD_SIZE - 1) - 82) / BOARD_SIZE,
     );
     let boardCellSize = Math.min(LEVEL_BOARD_MAX_CELL_SIZE, widthCellCap);
     while (
       boardCellSize > LEVEL_BOARD_MIN_CELL_SIZE &&
-      this._getBoardVisualHeight(boardCellSize) > availableMiddleH - 16
+      this._getBoardVisualHeight(boardCellSize) > availableMiddleH - 12
     ) {
       boardCellSize -= 1;
     }
 
-    const boardVisualH = this._getBoardVisualHeight(boardCellSize);
-    const boardPad = Math.round(boardCellSize * 0.44);
-    const boardTop = middleTop + Math.max(8, Math.round((availableMiddleH - boardVisualH) * 0.45));
+    const boardPixel = boardCellSize * BOARD_SIZE + CELL_GAP * (BOARD_SIZE - 1);
+    const boardPad = Math.round(boardPixel * 0.068);
+    const boardVisualH = boardPixel + boardPad * 2;
+    const boardTop = middleTop + Math.max(6, Math.round((availableMiddleH - boardVisualH) * 0.38));
     const boardY = boardTop + boardPad;
-    const propY = Math.min(H - propReserve + 18, boardTop + boardVisualH + 22);
+    const propY = Math.min(H - PROP_BAR_VISUAL_HEIGHT + 4, Math.max(boardTop + boardVisualH + 26, Math.round(H * 0.876)));
 
     return { stageY, stageH, boardCellSize, boardY, propY };
   }
 
   private _getBoardVisualHeight(cellSize: number): number {
-    return cellSize * BOARD_SIZE + CELL_GAP * (BOARD_SIZE - 1) + Math.round(cellSize * 0.44) * 2;
+    const boardPixel = cellSize * BOARD_SIZE + CELL_GAP * (BOARD_SIZE - 1);
+    return boardPixel + Math.round(boardPixel * 0.068) * 2;
   }
 
   private _updateHudScore(score: number): void {
@@ -900,8 +904,8 @@ export class LevelScene implements Scene {
     if (tex) {
       const sp = new PIXI.Sprite(tex);
       sp.anchor.set(0.5, 0.5);
-      sp.width = 68;
-      sp.height = 68;
+      sp.width = 58;
+      sp.height = 58;
       btn.addChild(sp);
     } else {
       const g = new PIXI.Graphics();

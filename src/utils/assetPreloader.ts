@@ -13,6 +13,8 @@ export const IMAGE_ASSETS: readonly string[] = [
   'subpkg_assets/images/ui/ribbon_gold_9slice.png',
   'subpkg_assets/images/ui/hud_plaque_cream.png',
   'subpkg_assets/images/ui/prop_pedestal_round.png',
+  'subpkg_assets/images/ui/prop_pedestal_square.png',
+  'subpkg_assets/images/ui/chapter_pill_cream.png',
   'subpkg_assets/images/ui/star_3d_gold.png',
   'subpkg_assets/images/ui/star_3d_empty.png',
   'subpkg_assets/images/ui/level_node_done.png',
@@ -34,6 +36,7 @@ export const IMAGE_ASSETS: readonly string[] = [
   'subpkg_assets/images/themes/toyshop/mascot_shiba_cheer.png',
   'subpkg_assets/images/themes/toyshop/mascot_shiba_tilt_l.png',
   'subpkg_assets/images/themes/toyshop/mascot_shiba_tilt_r.png',
+  'subpkg_assets/images/themes/toyshop/mascot_shiba_loading.png',
   // High-DPI 3D Piece Packs & Special Pieces
   'subpkg_assets/images/pieces/blindbox_sheet.png',
   'subpkg_assets/images/pieces/crystal_core_sheet.png',

@@ -5,12 +5,13 @@ import { EventBus } from '@/core/EventBus';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { getPropIconTexture } from '@/utils/iconLoader';
 import { AudioManager } from '@/core/AudioManager';
+import { SkinManager } from '@/managers/SkinManager';
 import { loadImageTexture } from '@/utils/imageTexture';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 
-const PEDESTAL_SIZE = 136;
-const BTN_GAP = 32;
-const ICON_DISPLAY_SIZE = 104;
+const PEDESTAL_SIZE = 138;
+const BTN_GAP = 34;
+const ICON_DISPLAY_SIZE = 108;
 
 export const PROP_BAR_TOP_OFFSET = 12;
 export const PROP_BAR_VISUAL_HEIGHT = PEDESTAL_SIZE + 26;
@@ -94,10 +95,13 @@ class PropButton extends PIXI.Container {
     sh.endFill();
     this.addChild(sh);
 
-    // 2. Warm ivory + gold ring 3D circular ceramic pedestal (Blender 5.2 baked!)
+    // 2. Theme-native 1:1 Pixar ceramic pedestal (Round two-tier ivory-gold on Toyshop, Square ivory-gold on Oak & Harbor!)
     const pedHolder = new PIXI.Container();
     this.addChild(pedHolder);
-    loadImageTexture('subpkg_assets/images/ui/prop_pedestal_round.png').then((tex) => {
+    const pedPath = SkinManager.getSelectedTheme().topStageKind === 'toyshop_mascot'
+      ? 'subpkg_assets/images/ui/prop_pedestal_round.png'
+      : 'subpkg_assets/images/ui/prop_pedestal_square.png';
+    loadImageTexture(pedPath).then((tex) => {
       if (!tex || pedHolder.destroyed) return;
       const sp = new PIXI.Sprite(tex);
       sp.anchor.set(0.5, 0.5);
@@ -185,13 +189,14 @@ class PropButton extends PIXI.Container {
       this._badgeText.text = '已用';
       this._badgeText.style.fontSize = 15;
     } else if (stock > 0) {
-      // Clean overseas circular coral count badge (3 / 2 / 1)
+      // Exact 1:1 warm honey-brown / coral circular count badge matching prototypes (3 / 2 / 1)
+      const isToyshop = SkinManager.getSelectedTheme().topStageKind === 'toyshop_mascot';
       this._badgeBg.lineStyle(3, 0xFFF7E4, 0.98);
-      this._badgeBg.beginFill(0xE85342, 1);
-      this._badgeBg.drawCircle(0, 0, 18);
+      this._badgeBg.beginFill(isToyshop ? 0xB86D2E : 0xE05344, 1);
+      this._badgeBg.drawCircle(0, 0, 19);
       this._badgeBg.endFill();
       this._badgeText.text = String(stock);
-      this._badgeText.style.fontSize = 20;
+      this._badgeText.style.fontSize = 21;
       this._badgeContainer.x = 46;
     } else {
       this._drawPill(0x16A34A, 0xFFF7E4, 66, 28);

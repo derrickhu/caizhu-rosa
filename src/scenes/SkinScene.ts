@@ -351,9 +351,10 @@ export class SkinScene implements Scene {
       if (!tex || card.destroyed) return;
       const sc = Math.max(pvW / tex.width, pvH / tex.height);
       const sp = new PIXI.Sprite(tex);
-      sp.anchor.set(0.5, 0.5);
+      const isOakGameBg = skin.id === 'oak_tabletop';
+      sp.anchor.set(0.5, isOakGameBg ? 0.04 : 0.5);
       sp.x = pvW / 2;
-      sp.y = pvH / 2;
+      sp.y = isOakGameBg ? 0 : pvH / 2;
       sp.width = tex.width * sc;
       sp.height = tex.height * sc;
       holder.addChild(sp);
@@ -385,25 +386,39 @@ export class SkinScene implements Scene {
     card: PIXI.Container, skin: SkinDef, cx: number, cy: number, pw: number, selected: boolean, unlocked: boolean,
   ): void {
     const isAdLocked = !unlocked && skin.unlock.type === 'ad';
-    const ph = 42;
-    const fill = selected ? 0x16A34A : unlocked ? 0x1D8CF8 : isAdLocked ? 0xEA580C : 0x94A3B8;
+    const ph = 46;
     const label = selected ? '✓ 使用中' : unlocked ? '立即换上' : isAdLocked ? '▶ 看广告解锁' : SkinManager.getUnlockText(skin);
 
-    const g = new PIXI.Graphics();
-    g.beginFill(fill, 1);
-    g.drawRoundedRect(cx - pw / 2, cy - ph / 2, pw, ph, ph / 2);
-    g.endFill();
-    card.addChild(g);
+    if (selected || unlocked || isAdLocked) {
+      const btnPath = selected
+        ? 'subpkg_assets/images/ui/btn_green_9slice.png'
+        : unlocked
+          ? 'subpkg_assets/images/ui/btn_blue_9slice.png'
+          : 'subpkg_assets/images/ui/btn_gold_9slice.png';
+      const pill = createPillSliceBox(btnPath, pw, ph, selected ? 0x16A34A : unlocked ? 0x1D8CF8 : 0xF59E0B);
+      pill.x = cx - pw / 2;
+      pill.y = cy - ph / 2;
+      card.addChild(pill);
+    } else {
+      const g = new PIXI.Graphics();
+      g.lineStyle(2, 0xD6C8B0, 1);
+      g.beginFill(0xE8DEC8, 1);
+      g.drawRoundedRect(cx - pw / 2, cy - ph / 2, pw, ph, ph / 2);
+      g.endFill();
+      card.addChild(g);
+    }
 
-    const t = new PIXI.Text(label, new PIXI.TextStyle({
-      fontFamily: getHeavyFont(),
-      fontSize: 19,
-      fontWeight: 'bold',
-      fill: 0xFFFFFF,
-    }));
+    const t = new PIXI.Text(label, (selected || unlocked || isAdLocked)
+      ? createCandyTextStyle({
+          fontSize: 19,
+          stroke: selected ? 0x0D5417 : unlocked ? 0x0A3E7C : 0x7A3D04,
+          strokeThickness: 4,
+          shadowDistance: 1.5,
+        })
+      : createCreamTextStyle({ fontSize: 18, fill: 0x7A6652, heavy: true }));
     t.anchor.set(0.5, 0.5);
     t.x = cx;
-    t.y = cy;
+    t.y = cy - (selected || unlocked || isAdLocked ? 1 : 0);
     card.addChild(t);
   }
 

@@ -87,8 +87,8 @@ export function createPillSliceBox(
     const th = Math.max(1, tex.height);
     const tw = Math.max(1, tex.width);
     const s = height / th;
-    // Semicircular cap width in native texture pixels (clamped safely below 46% of texture width)
-    const cap = Math.min(Math.round(th * 0.56), Math.floor(tw * 0.45));
+    // Rounded-rect honey-cream beveled cap width in native texture pixels (exact match for 1:1 Pixar buttons!)
+    const cap = Math.min(Math.round(th * 0.44), Math.floor(tw * 0.42));
     const minUnscaledW = cap * 2 + 2;
     const targetUnscaledW = width / s;
 
@@ -137,15 +137,16 @@ export function createJellyButton(opts: {
   bg.y = -height / 2;
   btn.addChild(bg);
 
-  const fSize = opts.fontSize ?? Math.round(height * 0.37);
+  const fSize = opts.fontSize ?? Math.round(height * 0.39);
   const title = new PIXI.Text(label, createCandyTextStyle({
     fontSize: fSize,
+    fill: variant === 'green' ? ['#FFFDF2', '#FEF08A'] : ['#FFFFFF', '#FFF8E6'],
     stroke: BTN_STROKE[variant],
-    strokeThickness: Math.max(5, Math.round(fSize * 0.17)),
-    shadowDistance: 3,
+    strokeThickness: Math.max(5, Math.round(fSize * 0.16)),
+    shadowDistance: 2.5,
   }));
   title.anchor.set(0.5, 0.5);
-  title.y = subLabel ? -Math.round(height * 0.12) : -3;
+  title.y = subLabel ? -Math.round(height * 0.13) : -2;
   btn.addChild(title);
 
   if (subLabel) {
@@ -256,13 +257,12 @@ export function createSculptedWidget(opts: {
     });
   }
 
-  // Dark-navy rounded label pill directly underneath the 3D icon
-  const pillW = Math.max(76, opts.label.length * 22 + 24);
+  // Clean deep-navy capsule label directly underneath the cream-rimmed 3D icon (1:1 match to Dir 2 prototype!)
+  const pillW = Math.max(76, opts.label.length * 24 + 26);
   const pillH = 30;
-  const pillY = iconSize * 0.50;
+  const pillY = iconSize * 0.52;
   const pill = new PIXI.Graphics();
-  pill.lineStyle(2, 0xFFF5DF, 0.90);
-  pill.beginFill(0x16394A, 0.94);
+  pill.beginFill(0x162D42, 0.94);
   pill.drawRoundedRect(-pillW / 2, pillY - pillH / 2, pillW, pillH, pillH / 2);
   pill.endFill();
   wrap.addChild(pill);
@@ -271,7 +271,7 @@ export function createSculptedWidget(opts: {
     fontFamily: getHeavyFont(),
     fontSize: 19,
     fontWeight: 'bold',
-    fill: 0xFFFFFF,
+    fill: 0xFFFDF7,
   }));
   txt.anchor.set(0.5, 0.5);
   txt.y = pillY;

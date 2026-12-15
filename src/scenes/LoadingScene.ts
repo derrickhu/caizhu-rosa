@@ -3,10 +3,10 @@ import { Game } from '@/core/Game';
 import type { Scene } from '@/core/SceneManager';
 import { HEALTH_GAME_ADVISORY } from '@/config/GameConfig';
 import { addImageSprite } from '@/utils/imageTexture';
-import { createCandyTextStyle, createCreamTextStyle } from '@/utils/fontLoader';
+import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 
 const GAME_TITLE_PATH = 'subpkg_assets/images/ui/logo_cz5.png';
-const SHIBA_PATH = 'subpkg_assets/images/themes/toyshop/mascot_shiba_front.png';
+const SHIBA_PATH = 'subpkg_assets/images/themes/toyshop/mascot_shiba_loading.png';
 
 export class LoadingScene implements Scene {
   readonly name = 'loading';
@@ -31,31 +31,25 @@ export class LoadingScene implements Scene {
     addImageSprite(this.container, GAME_TITLE_PATH, (sprite) => {
       sprite.anchor.set(0.5, 0.5);
       sprite.x = W / 2;
-      sprite.y = Math.max(Game.safeTop + 135, H * 0.21);
-      const targetWidth = Math.min(680, W * 0.92);
+      sprite.y = Math.max(Game.safeTop + 128, H * 0.185);
+      const targetWidth = Math.min(640, W * 0.86);
       sprite.width = targetWidth;
       sprite.height = targetWidth * (sprite.texture.height / Math.max(1, sprite.texture.width));
     });
 
-    // Feathered sunlit bokeh halo & soft grounded shadow under Shiba mascot
-    const shibaY = H * 0.54;
-    const halo = new PIXI.Graphics();
-    const rings: [number, number][] = [[210, 0.05], [176, 0.08], [142, 0.11], [108, 0.14], [74, 0.14]];
-    for (const [r, a] of rings) {
-      halo.beginFill(0xFFF8DF, a);
-      halo.drawCircle(W / 2, shibaY - 4, r);
-      halo.endFill();
-    }
-    halo.beginFill(0x5A3A1E, 0.16);
-    halo.drawEllipse(W / 2, shibaY + 118, 86, 20);
-    halo.endFill();
-    this.container.addChild(halo);
+    // Fluffy overalls Shiba sitting naturally RIGHT on the sunlit oak wooden counter!
+    const shibaY = H * 0.545;
+    const shadow = new PIXI.Graphics();
+    shadow.beginFill(0x5A3618, 0.24);
+    shadow.drawEllipse(W / 2, shibaY + 132, 114, 24);
+    shadow.endFill();
+    this.container.addChild(shadow);
 
     addImageSprite(this.container, SHIBA_PATH, (sprite) => {
       sprite.anchor.set(0.5, 0.5);
       sprite.x = W / 2;
       sprite.y = shibaY;
-      const size = Math.min(316, W * 0.44);
+      const size = Math.min(340, W * 0.46);
       sprite.width = size;
       sprite.height = size;
     });
@@ -120,26 +114,35 @@ export class LoadingScene implements Scene {
     this._percentText.y = this._barY + this._barHeight / 2;
     this.container.addChild(this._percentText);
 
-    this._loadedText = new PIXI.Text('正在加载 3D 潮玩资源...', createCreamTextStyle({
-      fontSize: 20,
-      fill: 0x5C3B24,
-      heavy: true,
+    this._loadedText = new PIXI.Text('正在加载 3D 潮玩资源...', createCandyTextStyle({
+      fontSize: 21,
+      fill: 0xFFF8E6,
+      stroke: 0x4A250C,
+      strokeThickness: 4,
+      shadowDistance: 1.5,
     }));
     this._loadedText.anchor.set(0.5);
     this._loadedText.x = W / 2;
-    this._loadedText.y = this._barY + 52;
+    this._loadedText.y = this._barY + 54;
     this.container.addChild(this._loadedText);
 
-    const healthAdvisory = new PIXI.Text(HEALTH_GAME_ADVISORY, createCreamTextStyle({
+    const healthAdvisory = new PIXI.Text(HEALTH_GAME_ADVISORY, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
       fontSize: 16,
-      fill: 0x6A4A34,
-      heavy: false,
+      fill: 0xFBEAD2,
+      align: 'center',
+      wordWrap: true,
       wordWrapWidth: W - 80,
       lineHeight: 24,
+      dropShadow: true,
+      dropShadowColor: 0x3A1B08,
+      dropShadowBlur: 3,
+      dropShadowDistance: 1.5,
+      dropShadowAlpha: 0.72,
     }));
     healthAdvisory.anchor.set(0.5, 0);
     healthAdvisory.x = W / 2;
-    healthAdvisory.y = this._barY + 78;
+    healthAdvisory.y = this._barY + 80;
     this.container.addChild(healthAdvisory);
 
     this.setProgress(0, 1);

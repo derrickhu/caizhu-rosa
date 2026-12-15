@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     await Promise.all([
       loadGameFonts(),
       loadImageTexture('subpkg_assets/images/ui/logo_cz5.png'),
-      loadImageTexture('subpkg_assets/images/themes/toyshop/mascot_shiba_front.png'),
+      loadImageTexture('subpkg_assets/images/themes/toyshop/mascot_shiba_loading.png'),
     ]);
     loadingScene.addGameTitle();
     await Promise.all([

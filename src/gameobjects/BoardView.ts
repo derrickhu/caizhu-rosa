@@ -83,12 +83,18 @@ export class BoardView extends PIXI.Container {
     this._levelBoardArt.removeChildren();
 
     const theme = SkinManager.getSelectedTheme();
-    const pad = Math.round(this._cellSize * 0.44);
+    const pad = Math.round(size * 0.068);
     const boardSize = size + pad * 2;
 
-    // Grounded soft cast shadow under the thick 3D wooden/gold board tray
-    g.beginFill(0x16323B, 0.28);
-    g.drawRoundedRect(-pad + 4, -pad + 10, boardSize, boardSize, 30);
+    // Rich grounded cast shadow + warm ceramic inner backing behind seamless tiles
+    g.beginFill(0x162E36, 0.28);
+    g.drawRoundedRect(-pad + 2, -pad + 14, boardSize, boardSize, 32);
+    g.endFill();
+    g.beginFill(0x162E36, 0.16);
+    g.drawRoundedRect(-pad - 2, -pad + 20, boardSize + 4, boardSize, 34);
+    g.endFill();
+    g.beginFill(theme.id === 'oak_tabletop' ? 0xEFECE4 : 0xE8DEC8, 1);
+    g.drawRoundedRect(-4, -4, size + 8, size + 8, 14);
     g.endFill();
 
     Promise.all([
@@ -97,28 +103,37 @@ export class BoardView extends PIXI.Container {
       loadImageTexture(theme.cellTint),
     ]).then(([baseTex, lightTex, tintTex]) => {
       if (this.destroyed) return;
-      if (baseTex) {
-        const frame = new PIXI.NineSlicePlane(baseTex, 82, 82, 82, 82);
-        frame.x = -pad;
-        frame.y = -pad;
-        frame.width = boardSize;
-        frame.height = boardSize;
-        this._levelBoardArt.addChild(frame);
+
+      // 1. Draw Pixar beveled ceramic tiles seamlessly edge-to-edge (ZERO ugly dark cracks!)
+      if (lightTex || tintTex) {
+        const bleed = CELL_GAP + 1;
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            const tex = ((r + c) % 2 === 0 ? lightTex : tintTex) ?? lightTex ?? tintTex;
+            if (!tex) continue;
+            const { x, y } = this._cellPos(r, c);
+            const cell = new PIXI.Sprite(tex);
+            cell.x = x - 0.5;
+            cell.y = y - 0.5;
+            cell.width = this._cellSize + bleed;
+            cell.height = this._cellSize + bleed;
+            this._levelBoardArt.addChild(cell);
+          }
+        }
       }
 
-      if (!lightTex && !tintTex) return;
-      for (let r = 0; r < BOARD_SIZE; r++) {
-        for (let c = 0; c < BOARD_SIZE; c++) {
-          const tex = ((r + c) % 2 === 0 ? lightTex : tintTex) ?? lightTex ?? tintTex;
-          if (!tex) continue;
-          const { x, y } = this._cellPos(r, c);
-          const cell = new PIXI.Sprite(tex);
-          cell.x = x;
-          cell.y = y;
-          cell.width = this._cellSize;
-          cell.height = this._cellSize;
-          this._levelBoardArt.addChild(cell);
-        }
+      // 2. Overlay our hollow Pixar 3D wooden / brass / champagne-gold frame cleanly ON TOP
+      //    so the beveled molding naturally overhangs & frames the ceramic tiles!
+      if (baseTex) {
+        const slice = 88;
+        const scale = Math.min(1, pad / 48);
+        const frame = new PIXI.NineSlicePlane(baseTex, slice, slice, slice, slice);
+        frame.x = -pad;
+        frame.y = -pad;
+        frame.width = boardSize / scale;
+        frame.height = boardSize / scale;
+        frame.scale.set(scale);
+        this._levelBoardArt.addChild(frame);
       }
     });
   }
