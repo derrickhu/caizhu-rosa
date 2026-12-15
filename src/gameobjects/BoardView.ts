@@ -682,15 +682,15 @@ export class BoardView extends PIXI.Container {
       const lineGroups = this._groupEliminationLines(sorted);
       const isBig = eliminated.length >= 6 || lineGroups.length >= 2 || scoreDelta >= 16 || isAutoChain;
 
-      // ── ACT 1: Prototype Match Anticipation Ceremony (320ms swell + golden starburst bloom!) ──
-      const CHARGE_HOLD = bombCells.length > 0 ? 0.14 : 0.32;
-      for (const pos of sorted) {
+      // ── ACT 1: Character-Specific Celebration Ripple Wave (460ms expressive action + golden starburst!) ──
+      const CHARGE_HOLD = bombCells.length > 0 ? 0.16 : 0.46;
+      sorted.forEach((pos, idx) => {
         const b = this._balls[pos.row]?.[pos.col];
         if (b) {
           b.zIndex = 300 + pos.row * 20 + pos.col;
-          b.animateMatchCharge(CHARGE_HOLD);
+          b.animateMatchCharge(CHARGE_HOLD, idx);
         }
-      }
+      });
       lineGroups.forEach((line) => this._spawnLineGlow(line, CHARGE_HOLD));
       AudioManager.play('propSuccess', { volumeMul: 0.48, throttleMs: 80 });
       Platform.vibrateShort(isBig ? 'heavy' : 'medium');

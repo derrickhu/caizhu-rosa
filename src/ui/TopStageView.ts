@@ -32,6 +32,40 @@ const SHIBA_PATHS: Record<'front' | 'cheer' | 'tilt_l' | 'tilt_r', string> = {
   tilt_r: 'subpkg_assets/images/themes/toyshop/mascot_shiba_tilt_r.png',
 };
 
+const SHIBA_ANIM_SHEET_PATH = 'subpkg_assets/images/themes/toyshop/mascot_shiba_anim_sheet.png';
+const SHIBA_ANIM_FRAME_COUNT = 10;
+
+interface ShibaAnimStep {
+  frame: number;
+  dur: number;
+  lift: number;
+  sx: number;
+  sy: number;
+  rot: number;
+  shScale: number;
+  shAlpha: number;
+}
+
+/**
+ * 12-beat seamless Pixar Shiba cheer arc (zero hard cuts!):
+ * crouch anticipation -> push-off (rear paws grounded!) -> launch -> peak cheer ->
+ * double mid-air paw wave (left/right + tail wag!) -> smooth descent -> cushioned soft landing -> sit!
+ */
+const SHIBA_CHEER_STEPS: readonly ShibaAnimStep[] = [
+  { frame: 3, dur: 0.068, lift: 0,  sx: 1.07, sy: 0.92, rot:  0.00, shScale: 1.08, shAlpha: 1.05 }, // crouch
+  { frame: 4, dur: 0.068, lift: 5,  sx: 0.97, sy: 1.04, rot:  0.01, shScale: 0.96, shAlpha: 0.92 }, // push_off
+  { frame: 5, dur: 0.068, lift: 15, sx: 0.96, sy: 1.05, rot:  0.00, shScale: 0.80, shAlpha: 0.72 }, // launch
+  { frame: 6, dur: 0.095, lift: 24, sx: 1.02, sy: 1.02, rot:  0.00, shScale: 0.68, shAlpha: 0.56 }, // cheer_peak
+  { frame: 7, dur: 0.115, lift: 27, sx: 1.02, sy: 1.01, rot: -0.035, shScale: 0.65, shAlpha: 0.52 }, // wave_left
+  { frame: 8, dur: 0.115, lift: 27, sx: 1.02, sy: 1.01, rot:  0.035, shScale: 0.65, shAlpha: 0.52 }, // wave_right
+  { frame: 7, dur: 0.100, lift: 23, sx: 1.01, sy: 1.01, rot: -0.025, shScale: 0.69, shAlpha: 0.58 }, // wave_left
+  { frame: 6, dur: 0.075, lift: 17, sx: 1.00, sy: 1.01, rot:  0.00, shScale: 0.76, shAlpha: 0.68 }, // descend_top
+  { frame: 5, dur: 0.068, lift: 10, sx: 0.98, sy: 1.03, rot:  0.00, shScale: 0.86, shAlpha: 0.80 }, // descend_mid
+  { frame: 4, dur: 0.068, lift: 3,  sx: 1.00, sy: 1.00, rot:  0.00, shScale: 0.98, shAlpha: 0.94 }, // descend_low
+  { frame: 9, dur: 0.115, lift: 0,  sx: 1.09, sy: 0.90, rot:  0.00, shScale: 1.10, shAlpha: 1.08 }, // land_soft
+  { frame: 0, dur: 0.090, lift: 0,  sx: 1.00, sy: 1.00, rot:  0.00, shScale: 1.00, shAlpha: 1.00 }, // settle_front
+];
+
 /**
  * 1:1 Prototype-Faithful Living Top Stage across ALL 3 ThemePacks:
  *  - toyshop_mascot: 1:1 Toyshop cubby shelf + Pixar turquoise ceramic HUD plaques + fluffy sitting/cheering Shiba + 2-layer brass glass gacha tube
@@ -55,8 +89,18 @@ export class TopStageView extends PIXI.Container {
   private _earnedStars = 0;
 
   private _mascotWrap: PIXI.Container | null = null;
+  private _mascotShadow: PIXI.Container | null = null;
   private _mascotSprite: PIXI.Sprite | null = null;
+  private _mascotBaseScale = 1;
   private _mascotTextures: Partial<Record<'front' | 'cheer' | 'tilt_l' | 'tilt_r', PIXI.Texture>> = {};
+  private _shibaFrames: PIXI.Texture[] = [];
+  private _shibaAnimActive = false;
+  private _shibaStepIdx = 0;
+  private _shibaStepElapsed = 0;
+  private _shibaPendingExtraWave = false;
+  private _idleMicroTimer = 2.6;
+  private _idleMicroFrame = 0;
+  private _idleMicroHold = 0;
   private _mood: MascotMood = 'idle';
   private _moodTimer = 0;
   private _animClock = 0;
@@ -102,11 +146,28 @@ export class TopStageView extends PIXI.Container {
     this.addChild(mascotWrap);
     this._mascotWrap = mascotWrap;
 
-    const sh = new PIXI.Graphics();
-    sh.beginFill(0x6D4525, 0.26);
-    sh.drawEllipse(6, 4, 82, 18);
-    sh.endFill();
-    mascotWrap.addChild(sh);
+    const shWrap = new PIXI.Container();
+    shWrap.position.set(4, 5);
+    mascotWrap.addChild(shWrap);
+    this._mascotShadow = shWrap;
+
+    const shFallback = new PIXI.Graphics();
+    shFallback.beginFill(0x6D4525, 0.24);
+    shFallback.drawEllipse(0, 0, 78, 17);
+    shFallback.endFill();
+    shWrap.addChild(shFallback);
+
+    loadImageTexture('subpkg_assets/images/pieces/contact_shadow.png').then((tex) => {
+      if (!tex || shWrap.destroyed) return;
+      const shSp = new PIXI.Sprite(tex);
+      shSp.anchor.set(0.5, 0.5);
+      shSp.width = 212;
+      shSp.height = 68;
+      shSp.alpha = 0.72;
+      shSp.tint = 0x8F5E38;
+      shWrap.addChild(shSp);
+      shFallback.visible = false;
+    });
 
     const sp = new PIXI.Sprite();
     sp.anchor.set(0.5, 0.88);
@@ -114,14 +175,37 @@ export class TopStageView extends PIXI.Container {
     this._mascotSprite = sp;
 
     const targetSize = Math.min(252, Math.round(W * 0.336));
+    // Load 10-frame Pixar Shiba seamless animation sheet (320x320 per frame; 1.16x container matches exact seated dog height!)
+    loadImageTexture(SHIBA_ANIM_SHEET_PATH).then((tex) => {
+      if (!tex || !tex.baseTexture || !tex.baseTexture.valid || this.destroyed) return;
+      const base = tex.baseTexture;
+      const fw = Math.floor((base.realWidth || base.width) / SHIBA_ANIM_FRAME_COUNT);
+      const fh = base.realHeight || base.height;
+      if (fw <= 0 || fh <= 0) return;
+      const frames: PIXI.Texture[] = [];
+      for (let i = 0; i < SHIBA_ANIM_FRAME_COUNT; i++) {
+        frames.push(new PIXI.Texture(base, new PIXI.Rectangle(i * fw, 0, fw, fh)));
+      }
+      this._shibaFrames = frames;
+      if (this._mascotSprite && !this._mascotSprite.destroyed) {
+        const animDisplaySz = Math.round(targetSize * 1.16);
+        this._mascotSprite.texture = frames[0];
+        this._mascotSprite.anchor.set(0.5, 0.885);
+        this._mascotSprite.width = animDisplaySz;
+        this._mascotSprite.height = animDisplaySz;
+        this._mascotBaseScale = Math.abs(this._mascotSprite.scale.x) || 1;
+      }
+    });
+
     (Object.keys(SHIBA_PATHS) as Array<keyof typeof SHIBA_PATHS>).forEach((key) => {
       loadImageTexture(SHIBA_PATHS[key]).then((tex) => {
         if (!tex || this.destroyed) return;
         this._mascotTextures[key] = tex;
-        if (key === 'front' && this._mascotSprite) {
+        if (key === 'front' && this._mascotSprite && this._shibaFrames.length === 0) {
           this._mascotSprite.texture = tex;
           this._mascotSprite.width = targetSize;
           this._mascotSprite.height = targetSize;
+          this._mascotBaseScale = Math.abs(this._mascotSprite.scale.x) || 1;
         }
       });
     });
@@ -766,29 +850,89 @@ export class TopStageView extends PIXI.Container {
     if (!this._mascotSprite || !this._mascotWrap) return;
 
     if (mood === 'cheer') {
+      AudioManager.play('mascotCheer', { throttleMs: 280 });
+      if (this._shibaFrames.length === SHIBA_ANIM_FRAME_COUNT) {
+        if (this._shibaAnimActive) {
+          // Already cheering mid-air (e.g. flying stars arriving right after match charge) -> extend 1 joyful wave seamlessly!
+          this._shibaPendingExtraWave = true;
+          return;
+        }
+        this._shibaAnimActive = true;
+        this._shibaStepIdx = 0;
+        this._shibaStepElapsed = 0;
+        this._shibaPendingExtraWave = false;
+        this._applyShibaAnimPose(SHIBA_CHEER_STEPS[0]);
+        return;
+      }
+
+      // Fallback if 10-frame strip hasn't finished loading yet
       if (this._mascotTextures.cheer) this._mascotSprite.texture = this._mascotTextures.cheer;
-      AudioManager.play('mascotCheer');
-      const baseY = this._mascotWrap.y;
+      const sprite = this._mascotSprite;
+      TweenManager.cancelTarget(sprite);
       TweenManager.to({
-        target: this._mascotWrap,
-        props: { y: baseY - 22 },
+        target: sprite,
+        props: { y: -22 },
         duration: 0.16,
         ease: Ease.easeOutQuad,
         onComplete: () => {
-          if (this._mascotWrap && !this._mascotWrap.destroyed) {
-            TweenManager.to({
-              target: this._mascotWrap,
-              props: { y: baseY },
-              duration: 0.24,
-              ease: Ease.easeOutBounce,
-            });
+          if (!sprite.destroyed) {
+            TweenManager.to({ target: sprite, props: { y: 0 }, duration: 0.24, ease: Ease.easeOutBounce });
           }
         },
       });
     } else if (mood === 'nervous') {
-      if (this._mascotTextures.tilt_l) this._mascotSprite.texture = this._mascotTextures.tilt_l;
+      this._shibaAnimActive = false;
+      this._resetShibaTransform();
+      if (this._shibaFrames.length === SHIBA_ANIM_FRAME_COUNT) {
+        this._mascotSprite.texture = this._shibaFrames[3]; // crouched nervous posture
+      } else if (this._mascotTextures.tilt_l) {
+        this._mascotSprite.texture = this._mascotTextures.tilt_l;
+      }
     } else {
-      if (this._mascotTextures.front) this._mascotSprite.texture = this._mascotTextures.front;
+      if (this._shibaAnimActive) return; // let active cheer sequence land & settle naturally!
+      this._resetShibaTransform();
+      if (this._shibaFrames.length === SHIBA_ANIM_FRAME_COUNT) {
+        this._mascotSprite.texture = this._shibaFrames[0];
+      } else if (this._mascotTextures.front) {
+        this._mascotSprite.texture = this._mascotTextures.front;
+      }
+    }
+  }
+
+  private _resetShibaTransform(): void {
+    if (this._mascotSprite && !this._mascotSprite.destroyed) {
+      this._mascotSprite.y = 0;
+      this._mascotSprite.rotation = 0;
+      this._mascotSprite.scale.set(this._mascotBaseScale, this._mascotBaseScale);
+    }
+    if (this._mascotShadow && !this._mascotShadow.destroyed) {
+      this._mascotShadow.scale.set(1, 1);
+      this._mascotShadow.alpha = 1;
+    }
+  }
+
+  private _applyShibaAnimPose(step: ShibaAnimStep, next?: ShibaAnimStep, blend = 0): void {
+    if (!this._mascotSprite || this._mascotSprite.destroyed) return;
+    const tex = this._shibaFrames[step.frame];
+    if (tex && this._mascotSprite.texture !== tex) {
+      this._mascotSprite.texture = tex;
+    }
+    // Smoothly interpolate vertical arc, squash/stretch, tilt & shelf contact shadow between keyframes!
+    const t = Math.max(0, Math.min(1, blend));
+    const lerp = (a: number, b: number) => a + (b - a) * t;
+    const lift = next ? lerp(step.lift, next.lift) : step.lift;
+    const sx = next ? lerp(step.sx, next.sx) : step.sx;
+    const sy = next ? lerp(step.sy, next.sy) : step.sy;
+    const rot = next ? lerp(step.rot, next.rot) : step.rot;
+    const shScale = next ? lerp(step.shScale, next.shScale) : step.shScale;
+    const shAlpha = next ? lerp(step.shAlpha, next.shAlpha) : step.shAlpha;
+
+    this._mascotSprite.y = -lift;
+    this._mascotSprite.scale.set(this._mascotBaseScale * sx, this._mascotBaseScale * sy);
+    this._mascotSprite.rotation = rot;
+    if (this._mascotShadow && !this._mascotShadow.destroyed) {
+      this._mascotShadow.scale.set(shScale, shScale);
+      this._mascotShadow.alpha = Math.max(0.35, Math.min(1.15, shAlpha));
     }
   }
 
@@ -826,6 +970,40 @@ export class TopStageView extends PIXI.Container {
 
   update(dt: number): void {
     this._animClock += dt;
+
+    // 1. Seamless 12-beat Pixar Shiba cheer animation state machine
+    if (this._shibaAnimActive && this._shibaFrames.length === SHIBA_ANIM_FRAME_COUNT) {
+      this._shibaStepElapsed += dt;
+      let cur = SHIBA_CHEER_STEPS[this._shibaStepIdx];
+      while (cur && this._shibaStepElapsed >= cur.dur) {
+        this._shibaStepElapsed -= cur.dur;
+        // If another cheer event arrived mid-air, repeat one joyful wave cycle (indices 4..6) before descending!
+        if (this._shibaStepIdx === 6 && this._shibaPendingExtraWave) {
+          this._shibaPendingExtraWave = false;
+          this._shibaStepIdx = 4;
+        } else {
+          this._shibaStepIdx++;
+        }
+        if (this._shibaStepIdx >= SHIBA_CHEER_STEPS.length) {
+          this._shibaAnimActive = false;
+          this._mood = 'idle';
+          this._moodTimer = 0;
+          this._resetShibaTransform();
+          if (this._mascotSprite && !this._mascotSprite.destroyed) {
+            this._mascotSprite.texture = this._shibaFrames[0];
+          }
+          break;
+        }
+        cur = SHIBA_CHEER_STEPS[this._shibaStepIdx];
+      }
+      if (this._shibaAnimActive && cur) {
+        const next = SHIBA_CHEER_STEPS[Math.min(SHIBA_CHEER_STEPS.length - 1, this._shibaStepIdx + 1)];
+        const blend = Math.min(1, this._shibaStepElapsed / Math.max(0.001, cur.dur));
+        this._applyShibaAnimPose(cur, next, blend);
+      }
+      return;
+    }
+
     if (this._moodTimer > 0) {
       this._moodTimer -= dt;
       if (this._moodTimer <= 0 && this._mood !== 'idle') {
@@ -833,14 +1011,34 @@ export class TopStageView extends PIXI.Container {
       }
     }
 
-    if (this._mascotSprite) {
-      const baseScale = Math.abs(this._mascotSprite.scale.x) || 1;
+    // 2. Living idle micro-behaviors (gentle breathing + natural blink & cute head-tilt wag!)
+    if (this._mascotSprite && !this._mascotSprite.destroyed) {
+      const baseScale = this._mascotBaseScale || Math.abs(this._mascotSprite.scale.x) || 1;
       if (this._mood === 'nervous') {
         this._mascotSprite.rotation = Math.sin(this._animClock * 12) * 0.05;
-        this._mascotSprite.scale.y = baseScale;
+        this._mascotSprite.scale.set(baseScale, baseScale);
       } else {
-        this._mascotSprite.rotation = Math.sin(this._animClock * 1.8) * 0.024;
-        this._mascotSprite.scale.y = baseScale * (1 + Math.sin(this._animClock * 3.0) * 0.018);
+        if (this._shibaFrames.length === SHIBA_ANIM_FRAME_COUNT) {
+          if (this._idleMicroHold > 0) {
+            this._idleMicroHold -= dt;
+            if (this._idleMicroHold <= 0) {
+              this._idleMicroFrame = 0;
+              this._mascotSprite.texture = this._shibaFrames[0];
+            }
+          } else {
+            this._idleMicroTimer -= dt;
+            if (this._idleMicroTimer <= 0) {
+              const doWag = Math.random() < 0.34;
+              this._idleMicroFrame = doWag ? 2 : 1; // 1=happy blink (150ms), 2=cute head-tilt wag (520ms)
+              this._idleMicroHold = doWag ? 0.52 : 0.15;
+              this._idleMicroTimer = 2.8 + Math.random() * 2.4;
+              this._mascotSprite.texture = this._shibaFrames[this._idleMicroFrame];
+            }
+          }
+        }
+        const breath = 1 + Math.sin(this._animClock * 3.0) * 0.016;
+        this._mascotSprite.rotation = Math.sin(this._animClock * 1.8) * 0.018;
+        this._mascotSprite.scale.set(baseScale * (2 - breath) * 0.5 + baseScale * 0.5, baseScale * breath);
       }
     }
   }

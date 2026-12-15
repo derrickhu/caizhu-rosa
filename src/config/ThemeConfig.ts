@@ -38,6 +38,9 @@ export interface PiecePackDef {
   frameSize: number;
   /** Number of animation rows: 1 = front only, 3 = [front, tilt_l, tilt_r] */
   poseRows: 1 | 3;
+  /** Optional expressive match-celebration action strip (7 cols × 1 row, constant-PPU oversized cell e.g. 224×224) */
+  actionSheetPath?: string;
+  actionFrameSize?: number;
   /** Fallback row in legacy orb_skins_sheet.png if highDpiSheetPath is omitted */
   legacyRow?: number;
   sfxStyle: PieceSfxStyle;
@@ -123,6 +126,8 @@ export const PIECE_PACKS: readonly PiecePackDef[] = [
     highDpiSheetPath: 'subpkg_assets/images/pieces/blindbox_sheet.png',
     frameSize: 192,
     poseRows: 3,
+    actionSheetPath: 'subpkg_assets/images/pieces/blindbox_action_sheet.png',
+    actionFrameSize: 224,
     sfxStyle: 'pvc',
     shardColors: [0xF04552, 0xFFD029, 0x2F7CF2, 0x34C759, 0x8F52F5, 0xFF8124, 0x1CCAD8],
   },

@@ -2,7 +2,7 @@ import * as PIXI from 'pixi.js';
 import { BALL_PALETTE } from '@/config/GameConfig';
 import { getPieceColor, type Piece } from '@/config/PieceConfig';
 import { TweenManager, Ease } from '@/core/TweenManager';
-import { getOrbFrameTexture, type OrbPose } from '@/utils/orbLoader';
+import { getOrbFrameTexture, getOrbPoseScaleMul, hasActiveActionSprites, type OrbPose } from '@/utils/orbLoader';
 import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
 import { getHeavyFont } from '@/utils/fontLoader';
 
@@ -10,6 +10,7 @@ const SHADOW_PATH = 'subpkg_assets/images/pieces/contact_shadow.png';
 const SOFT_GLOW_PATH = 'subpkg_assets/images/vfx/vfx_soft_glow.png';
 const MATCH_STARBURST_PATH = 'subpkg_assets/images/vfx/vfx_match_starburst.png';
 const SPARKLE_4PT_PATH = 'subpkg_assets/images/vfx/vfx_sparkle_4pt.png';
+const WILD_ACTION_PATH = 'subpkg_assets/images/pieces/special_wild_action.png';
 
 const RAINBOW: [number, number, number][] = [
   [0xDC3545, 0xFF6B7A, 0x8B0000],
@@ -90,7 +91,7 @@ export class BallSprite extends PIXI.Container {
     this._draw();
   }
 
-  /** Switch real Blender-baked 3D tilt frame while hopping or wobbling */
+  /** Switch sprite frame (front / tilt_l / tilt_r / expressive action) with exact constant-PPU ground lock! */
   setTiltPose(pose: OrbPose): void {
     if (this._pose === pose) return;
     this._pose = pose;
@@ -98,7 +99,30 @@ export class BallSprite extends PIXI.Container {
     const color = getPieceColor(this._piece);
     if (color === null) return;
     const tex = getOrbFrameTexture(color, pose);
-    if (tex) this._sprite.texture = tex;
+    if (!tex) return;
+    this._sprite.texture = tex;
+    this._applyOrbSpriteSize(this._sprite, pose);
+  }
+
+  private _applyOrbSpriteSize(sprite: PIXI.Sprite, pose: OrbPose): void {
+    const r = this._radius;
+    const mul = getOrbPoseScaleMul(pose);
+    if (this._grounded3D) {
+      // Constant-PPU mapping: 192px base uses anchor.y=0.84; 224px expanded action cell (+16px pad each side)
+      // maps the EXACT same tabletop ground pixel to (16 + 192*0.84)/224 = 0.7914 so flared wings/arms expand OUTWARD!
+      const baseSize = r * 2.30;
+      const displaySize = baseSize * mul;
+      sprite.width = displaySize;
+      sprite.height = displaySize;
+      const anchorY = mul > 1.01 ? (0.5 * (mul - 1) + 0.84) / mul : 0.84;
+      sprite.anchor.set(0.5, anchorY);
+      sprite.y = r * 0.60;
+    } else {
+      const displaySize = r * 2.08 * mul;
+      sprite.width = displaySize;
+      sprite.height = displaySize;
+      sprite.anchor.set(0.5, 0.5);
+    }
   }
 
   /** Adjust vertical hop elevation with synchronized 3D ground shadow response */
@@ -198,21 +222,8 @@ export class BallSprite extends PIXI.Container {
   }
 
   private _drawOrbSprite(tex: PIXI.Texture): void {
-    const r = this._radius;
     const sprite = new PIXI.Sprite(tex);
-    if (this._grounded3D) {
-      // Plump 3/4-angle toy seated solidly on the tile so its bottom contact shadow breathes naturally below!
-      const displaySize = r * 2.30;
-      sprite.width = displaySize;
-      sprite.height = displaySize;
-      sprite.anchor.set(0.5, 0.84);
-      sprite.y = r * 0.60;
-    } else {
-      const displaySize = r * 2.08;
-      sprite.width = displaySize;
-      sprite.height = displaySize;
-      sprite.anchor.set(0.5, 0.5);
-    }
+    this._applyOrbSpriteSize(sprite, 'front');
     this._inner.addChild(sprite);
     this._sprite = sprite;
   }
@@ -440,30 +451,296 @@ export class BallSprite extends PIXI.Container {
 
   /**
    * Prototype 5-in-a-Row Match Anticipation Ceremony:
-   * Swells the toy proudly (1.0 -> 1.26) & blooms a radiant warm golden starburst + twinkling
-   * 4-point diamond glints behind & around it right before the pop wave!
+   * - Cascades left-to-right across the matched row (waveIndex * 30ms)
+   * - Triggers each character's signature expressive celebration frame (penguin flapping wings,
+   *   duck quacking & flaring wings, dino raising short arms, cat lucky-paw wave, seal clapping,
+   *   star cube glowing smile, imp big fang laugh) + character-specific rock/wiggle/bounce choreography!
+   * - Blooms a dual-pass warm golden starburst + twinkling 4-point diamond stars right behind & around it!
    */
-  animateMatchCharge(durationSec = 0.34): void {
+  animateMatchCharge(durationSec = 0.46, waveIndex = 0): void {
     this.setSelected(false);
     this.setTiltPose('front');
     const r = this._radius;
+    const color = getPieceColor(this._piece);
+    const waveDelay = Math.min(0.12, waveIndex * 0.028);
+    const activeDur = Math.max(0.18, durationSec - waveDelay);
 
-    // 1. Proud triumphant swell + slight air lift
-    TweenManager.cancelTarget(this._inner.scale);
-    TweenManager.to({
-      target: this._inner.scale,
-      props: { x: 1.24, y: 1.24 },
-      duration: Math.min(0.20, durationSec * 0.6),
-      ease: Ease.easeOutBack,
-    });
-    const liftState = { lift: 0 };
-    TweenManager.to({
-      target: liftState,
-      props: { lift: 7 },
-      duration: Math.min(0.18, durationSec * 0.55),
-      ease: Ease.easeOutQuad,
-      onUpdate: () => this.setLiftHeight(liftState.lift),
-    });
+    // 1. Character-specific celebration action choreography (keyframe toggle + personality motion!)
+    const startCharacterCelebration = () => {
+      if (this.destroyed) return;
+      TweenManager.cancelTarget(this._inner.scale);
+      TweenManager.cancelTarget(this._inner);
+
+      // Wild Rainbow Star ball: swap to glowing star celebration frame!
+      if (this._piece.kind === 'wild') {
+        loadImageTexture(WILD_ACTION_PATH).then((tex) => {
+          if (!tex || this.destroyed) return;
+          const sp = new PIXI.Sprite(tex);
+          const mul = 224 / 192;
+          const sz = r * (this._grounded3D ? 2.26 : 2.08) * mul;
+          sp.width = sz;
+          sp.height = sz;
+          const anchorY = this._grounded3D ? (0.5 * (mul - 1) + 0.84) / mul : 0.5;
+          sp.anchor.set(0.5, anchorY);
+          sp.y = this._grounded3D ? r * 0.60 : 0;
+          this._inner.addChild(sp);
+        });
+      }
+
+      const useActionFrame = hasActiveActionSprites() && color !== null;
+      const runPoseSequence = (beats: Array<{ pose: OrbPose; at: number }>) => {
+        for (const beat of beats) {
+          const timer = { _v: 0 };
+          TweenManager.to({
+            target: timer,
+            props: { _v: 1 },
+            duration: 0.001,
+            delay: beat.at,
+            onComplete: () => {
+              if (!this.destroyed) this.setTiltPose(beat.pose);
+            },
+          });
+        }
+      };
+
+      const runWiggle = (angles: number[], stepDur: number) => {
+        let idx = 0;
+        const next = () => {
+          if (this.destroyed || idx >= angles.length) return;
+          const rot = angles[idx++];
+          TweenManager.to({
+            target: this._inner,
+            props: { rotation: rot },
+            duration: stepDur,
+            ease: Ease.easeInOutQuad,
+            onComplete: next,
+          });
+        };
+        next();
+      };
+
+      const runLift = (peakLift: number, upDur: number, downLift = 4) => {
+        const liftState = { lift: 0 };
+        TweenManager.to({
+          target: liftState,
+          props: { lift: peakLift },
+          duration: upDur,
+          ease: Ease.easeOutQuad,
+          onUpdate: () => {
+            if (!this.destroyed) this.setLiftHeight(liftState.lift);
+          },
+          onComplete: () => {
+            if (this.destroyed) return;
+            TweenManager.to({
+              target: liftState,
+              props: { lift: downLift },
+              duration: upDur * 0.85,
+              ease: Ease.easeInOutQuad,
+              onUpdate: () => {
+                if (!this.destroyed) this.setLiftHeight(liftState.lift);
+              },
+            });
+          },
+        });
+      };
+
+      if (color === 2) {
+        // 🐧 Blue Penguin: Flaps BOTH wings UP/DOWN twice + brisk playful waddle sway!
+        if (useActionFrame) {
+          runPoseSequence([
+            { pose: 'action', at: 0.0 },
+            { pose: 'front', at: 0.14 },
+            { pose: 'action', at: 0.24 },
+          ]);
+        } else {
+          runPoseSequence([
+            { pose: 'tilt_l', at: 0.0 },
+            { pose: 'tilt_r', at: 0.13 },
+            { pose: 'tilt_l', at: 0.26 },
+          ]);
+        }
+        TweenManager.to({
+          target: this._inner.scale,
+          props: { x: 1.24, y: 1.24 },
+          duration: 0.15,
+          ease: Ease.easeOutBack,
+        });
+        runWiggle([-0.16, 0.16, -0.13, 0.10], 0.095);
+        runLift(12, 0.16, 6);
+      } else if (color === 1) {
+        // 🐤 Yellow Duck: Opens beak quacking + flares wings twice with upbeat cheerful bob!
+        if (useActionFrame) {
+          runPoseSequence([
+            { pose: 'action', at: 0.0 },
+            { pose: 'front', at: 0.15 },
+            { pose: 'action', at: 0.25 },
+          ]);
+        }
+        this._inner.scale.set(1.16, 0.90);
+        TweenManager.to({
+          target: this._inner.scale,
+          props: { x: 1.26, y: 1.22 },
+          duration: 0.13,
+          ease: Ease.easeOutBack,
+          onComplete: () => {
+            if (this.destroyed) return;
+            TweenManager.to({
+              target: this._inner.scale,
+              props: { x: 1.20, y: 1.29 },
+              duration: 0.12,
+              ease: Ease.easeInOutQuad,
+              onComplete: () => {
+                if (!this.destroyed) {
+                  TweenManager.to({ target: this._inner.scale, props: { x: 1.26, y: 1.24 }, duration: 0.11 });
+                }
+              },
+            });
+          },
+        });
+        runWiggle([-0.11, 0.12, -0.08], 0.11);
+        runLift(10, 0.15, 6);
+      } else if (color === 0) {
+        // 😈 Red Imp: Huge delighted fang laugh + rapid mischievous power shiver!
+        if (useActionFrame) {
+          runPoseSequence([{ pose: 'action', at: 0.0 }]);
+        }
+        TweenManager.to({
+          target: this._inner.scale,
+          props: { x: 1.27, y: 1.25 },
+          duration: 0.15,
+          ease: Ease.easeOutBack,
+        });
+        runWiggle([-0.13, 0.13, -0.10, 0.10, -0.05], 0.072);
+        runLift(9, 0.16, 5);
+      } else if (color === 3) {
+        // 🦖 Green Dino: Raises both short arms cheering + chunky happy stomp hop!
+        if (useActionFrame) {
+          runPoseSequence([
+            { pose: 'action', at: 0.0 },
+            { pose: 'front', at: 0.16 },
+            { pose: 'action', at: 0.24 },
+          ]);
+        }
+        TweenManager.to({
+          target: this._inner.scale,
+          props: { x: 1.18, y: 1.30 },
+          duration: 0.14,
+          ease: Ease.easeOutQuad,
+          onComplete: () => {
+            if (this.destroyed) return;
+            TweenManager.to({
+              target: this._inner.scale,
+              props: { x: 1.30, y: 1.16 },
+              duration: 0.11,
+              ease: Ease.easeOutQuad,
+              onComplete: () => {
+                if (!this.destroyed) {
+                  TweenManager.to({
+                    target: this._inner.scale,
+                    props: { x: 1.24, y: 1.24 },
+                    duration: 0.12,
+                    ease: Ease.easeOutBack,
+                  });
+                }
+              },
+            });
+          },
+        });
+        runWiggle([-0.08, 0.08, 0], 0.11);
+        runLift(14, 0.14, 4);
+      } else if (color === 4) {
+        // ⭐ Purple Star Jelly Cube: Glowing smiling star + ultra-squishy jelly jiggle!
+        if (useActionFrame) {
+          runPoseSequence([{ pose: 'action', at: 0.0 }]);
+        }
+        TweenManager.to({
+          target: this._inner.scale,
+          props: { x: 1.31, y: 1.12 },
+          duration: 0.12,
+          ease: Ease.easeOutQuad,
+          onComplete: () => {
+            if (this.destroyed) return;
+            TweenManager.to({
+              target: this._inner.scale,
+              props: { x: 1.15, y: 1.30 },
+              duration: 0.12,
+              ease: Ease.easeInOutQuad,
+              onComplete: () => {
+                if (!this.destroyed) {
+                  TweenManager.to({
+                    target: this._inner.scale,
+                    props: { x: 1.25, y: 1.22 },
+                    duration: 0.12,
+                    ease: Ease.easeOutBack,
+                  });
+                }
+              },
+            });
+          },
+        });
+        runWiggle([-0.10, 0.10, -0.06], 0.11);
+        runLift(8, 0.16, 5);
+      } else if (color === 5) {
+        // 🐱 Orange Cat: Double lucky-cat paws raised cheering + cute playful head-tilt wave!
+        if (useActionFrame) {
+          runPoseSequence([
+            { pose: 'action', at: 0.0 },
+            { pose: 'front', at: 0.16 },
+            { pose: 'action', at: 0.25 },
+          ]);
+        }
+        TweenManager.to({
+          target: this._inner.scale,
+          props: { x: 1.25, y: 1.25 },
+          duration: 0.15,
+          ease: Ease.easeOutBack,
+        });
+        runWiggle([-0.15, 0.15, -0.10, 0.06], 0.095);
+        runLift(12, 0.15, 6);
+      } else if (color === 6) {
+        // 🦭 Cyan Seal: Rapid cute double-flipper clap (3 beats!) + chubby side wiggle!
+        if (useActionFrame) {
+          runPoseSequence([
+            { pose: 'action', at: 0.0 },
+            { pose: 'front', at: 0.11 },
+            { pose: 'action', at: 0.19 },
+            { pose: 'front', at: 0.28 },
+            { pose: 'action', at: 0.34 },
+          ]);
+        }
+        TweenManager.to({
+          target: this._inner.scale,
+          props: { x: 1.26, y: 1.22 },
+          duration: 0.14,
+          ease: Ease.easeOutBack,
+        });
+        runWiggle([-0.13, 0.13, -0.11, 0.09], 0.092);
+        runLift(10, 0.15, 5);
+      } else {
+        // Wild / Crystal / Harbor fallback: triumphant swell + joyful sway!
+        TweenManager.to({
+          target: this._inner.scale,
+          props: { x: 1.25, y: 1.25 },
+          duration: Math.min(0.18, activeDur * 0.55),
+          ease: Ease.easeOutBack,
+        });
+        runWiggle([-0.12, 0.12, -0.06], 0.10);
+        runLift(10, 0.16, 5);
+      }
+    };
+
+    if (waveDelay > 0.002) {
+      const wait = { _v: 0 };
+      TweenManager.to({
+        target: wait,
+        props: { _v: 1 },
+        duration: 0.001,
+        delay: waveDelay,
+        onComplete: startCharacterCelebration,
+      });
+    } else {
+      startCharacterCelebration();
+    }
 
     // 2. Dual-pass golden starburst bloom right behind the swollen toy (1:1 prototype glowing ducks!
     //    Bright-arena dual-pass: warm honey-gold NORMAL base under luminous ADD glow so sunbeams
@@ -484,8 +761,9 @@ export class BallSprite extends PIXI.Container {
 
       TweenManager.to({
         target: warmBase,
-        props: { width: targetSz, height: targetSz, alpha: 0.80, rotation: 0.40 },
-        duration: durationSec * 0.78,
+        props: { width: targetSz, height: targetSz, alpha: 0.80, rotation: 0.45 },
+        duration: activeDur * 0.78,
+        delay: waveDelay,
         ease: Ease.easeOutBack,
       });
 
@@ -500,8 +778,9 @@ export class BallSprite extends PIXI.Container {
 
       TweenManager.to({
         target: burst,
-        props: { width: targetSz * 0.96, height: targetSz * 0.96, alpha: 0.90, rotation: -0.28 },
-        duration: durationSec * 0.78,
+        props: { width: targetSz * 0.96, height: targetSz * 0.96, alpha: 0.90, rotation: -0.32 },
+        duration: activeDur * 0.78,
+        delay: waveDelay,
         ease: Ease.easeOutBack,
       });
     });
@@ -510,8 +789,8 @@ export class BallSprite extends PIXI.Container {
     loadImageTexture(SPARKLE_4PT_PATH).then((tex) => {
       if (!tex || this.destroyed) return;
       const spots = [
-        { x: -r * 0.95, y: -r * 0.82, sz: r * 1.05, delay: 0.02 },
-        { x: r * 0.98, y: -r * 0.52, sz: r * 0.88, delay: 0.08 },
+        { x: -r * 0.95, y: -r * 0.82, sz: r * 1.05, delay: waveDelay + 0.02 },
+        { x: r * 0.98, y: -r * 0.52, sz: r * 0.88, delay: waveDelay + 0.08 },
       ];
       for (const s of spots) {
         const sp = new PIXI.Sprite(tex);

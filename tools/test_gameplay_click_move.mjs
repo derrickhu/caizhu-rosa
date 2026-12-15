@@ -280,7 +280,7 @@ async function main() {
     const stepAfterSelect = await cdp.eval(`window.__CAIZHU_QA_API__.levelScene._tutorialOverlay.currentStep`);
     assert(stepAfterSelect === 'move', `Expected tutorial step 'move', got '${stepAfterSelect}'`);
     await cdp.tapCss(tutPts.dstCss.x, tutPts.dstCss.y);
-    await sleep(900);
+    await sleep(1250);
     const tutResult = await cdp.eval(`({
       step: window.__CAIZHU_QA_API__.levelScene._tutorialOverlay.currentStep,
       score: window.__CAIZHU_QA_API__.BoardManager.score,
