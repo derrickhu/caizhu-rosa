@@ -14,7 +14,7 @@ import { SkinManager } from '@/managers/SkinManager';
 import { LevelManager } from '@/managers/LevelManager';
 import { getUiIconTexture } from '@/utils/iconLoader';
 import { getOrbFrameTexture } from '@/utils/orbLoader';
-import { createJellyButton, createSculptedWidget, createPillSliceBox } from '@/ui/NineSliceUi';
+import { createJellyButton, createSculptedWidget, createPillSliceBox, attachButtonGlossSheen } from '@/ui/NineSliceUi';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import { TweenManager, Ease } from '@/core/TweenManager';
 
@@ -34,6 +34,7 @@ export class HomeScene implements Scene {
   private _mascotBaseY = 0;
   private _domeOrbs: { sprite: PIXI.Sprite; baseY: number; phase: number }[] = [];
   private _startBtn: PIXI.Container | null = null;
+  private _startBtnSheen: PIXI.Graphics | null = null;
 
   onEnter(): void {
     this._destroyGameClubButton();
@@ -43,6 +44,7 @@ export class HomeScene implements Scene {
     this._mascotSprite = null;
     this._domeOrbs = [];
     this._startBtn = null;
+    this._startBtnSheen = null;
 
     AudioManager.playBGM(AUDIO_ASSETS.bgmClassic, AUDIO_VOLUME.bgmClassic);
     const W = Game.logicWidth;
@@ -110,6 +112,7 @@ export class HomeScene implements Scene {
     });
     startBtn.x = W / 2;
     startBtn.y = ctaBaseY;
+    this._startBtnSheen = attachButtonGlossSheen(startBtn, mainW, isHarbor ? 108 : 118);
     this.container.addChild(startBtn);
     this._startBtn = startBtn;
 
@@ -422,8 +425,12 @@ export class HomeScene implements Scene {
       item.sprite.y = item.baseY + Math.sin(this._animClock * 2.4 + item.phase) * 3.2;
     }
     if (this._startBtn) {
-      const pulse = 1 + Math.sin(this._animClock * 2.8) * 0.015;
+      const pulse = 1 + Math.sin(this._animClock * 2.8) * 0.016;
       this._startBtn.scale.set(pulse, pulse);
+    }
+    if (this._startBtnSheen && !this._startBtnSheen.destroyed) {
+      const cycle = (this._animClock % 2.6) / 2.6;
+      this._startBtnSheen.x = cycle < 0.36 ? -260 + (cycle / 0.36) * 540 : -260;
     }
   }
 

@@ -78,7 +78,7 @@ export const THEME_PACKS: readonly ThemePackDef[] = [
     unlock: { type: 'default' },
     homeBg: 'subpkg_skins/images/themes/oak/home_bg.jpg',
     gameBg: 'subpkg_skins/images/themes/oak/game_bg.jpg',
-    previewPath: 'subpkg_skins/images/themes/oak/game_bg.jpg',
+    previewPath: 'subpkg_skins/images/themes/oak/home_bg.jpg',
     boardFrame: 'subpkg_skins/images/themes/oak/board_frame.png',
     cellLight: 'subpkg_skins/images/themes/oak/cell_light.png',
     cellTint: 'subpkg_skins/images/themes/oak/cell_tint.png',

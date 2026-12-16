@@ -260,6 +260,8 @@ export class LevelScene implements Scene {
     this._boardView?.update(dt);
     this._completeOverlay?.update(dt);
     this._failOverlay?.update(dt);
+    this._introOverlay?.update(dt);
+    this._propInfoOverlay?.update(dt);
   }
 
   private _clearWinPopupTimer(): void {
@@ -478,6 +480,7 @@ export class LevelScene implements Scene {
       const propName = PROP_DEFS[rewardProp].name;
       PropManager.addStock(rewardProp, 1);
       milestoneReward = {
+        propType: rewardProp,
         propName,
         onDoubleClaim: async () => {
           const result = await showRewardedAd(PROP_REWARDED_AD_UNIT_ID, {

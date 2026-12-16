@@ -20,9 +20,10 @@ import { ClassicSaveManager } from '@/managers/ClassicSaveManager';
 import { DailyChallengeManager, DAILY_CHALLENGE_TARGET_SCORE } from '@/managers/DailyChallengeManager';
 import { SkinManager } from '@/managers/SkinManager';
 import { createBgSprite } from '@/utils/bgHelper';
+import { addImageSprite } from '@/utils/imageTexture';
 import { BallSprite } from '@/gameobjects/BallSprite';
-import { getUiIconTexture } from '@/utils/iconLoader';
 import { createJellyButton } from '@/ui/NineSliceUi';
+import { TweenManager, Ease } from '@/core/TweenManager';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import { AudioManager } from '@/core/AudioManager';
 import { AUDIO_ASSETS, AUDIO_VOLUME } from '@/config/AudioConfig';
@@ -102,10 +103,10 @@ export class ClassicScene implements Scene {
     this._topStage.y = 0;
     this.container.addChild(this._topStage);
 
-    // Sculpted 3D Back button top-left (clearly above HUD plaque!)
+    // Crisp modern snow-white 3D Back button top-left (always cleanly visible above HUD!)
     this._backBtn = this._createBackButton();
-    this._backBtn.x = 46;
-    this._backBtn.y = Math.max(Game.safeTop + 12, 38);
+    this._backBtn.x = 56;
+    this._backBtn.y = Math.max(Game.safeTop + 34, 54);
     this.container.addChild(this._backBtn);
 
     // Daily Challenge badge right above board
@@ -219,6 +220,8 @@ export class ClassicScene implements Scene {
 
   update(dt: number): void {
     this._topStage?.update(dt);
+    this._reviveOverlay?.update(dt);
+    this._gameOverOverlay?.update(dt);
   }
 
   private _onScoreChanged = (total: number, delta: number) => {
@@ -668,30 +671,35 @@ export class ClassicScene implements Scene {
     const btn = new PIXI.Container();
     btn.eventMode = 'static';
     btn.cursor = 'pointer';
-    btn.hitArea = new PIXI.Circle(0, 0, 38);
+    btn.hitArea = new PIXI.RoundedRectangle(-38, -38, 76, 76, 18);
 
-    const tex = getUiIconTexture('back');
-    if (tex) {
-      const sp = new PIXI.Sprite(tex);
+    const sh = new PIXI.Graphics();
+    sh.beginFill(0x132E6E, 0.22);
+    sh.drawRoundedRect(-30, -26, 60, 60, 16);
+    sh.endFill();
+    btn.addChild(sh);
+
+    const holder = new PIXI.Container();
+    btn.addChild(holder);
+    addImageSprite(holder, 'subpkg_assets/images/ui/btn_back_white_3d.png', (sp) => {
       sp.anchor.set(0.5, 0.5);
-      sp.width = 68;
+      sp.width = 66;
       sp.height = 68;
-      btn.addChild(sp);
-    } else {
-      const g = new PIXI.Graphics();
-      g.lineStyle(3, 0xFFF7E4, 0.95);
-      g.beginFill(0x168A90, 1);
-      g.drawCircle(0, 0, 30);
-      g.endFill();
-      btn.addChild(g);
-    }
+    });
 
     btn.on('pointerdown', () => {
       AudioManager.play('button');
+      TweenManager.to({ target: btn.scale, props: { x: 0.90, y: 0.90 }, duration: 0.07, ease: Ease.easeOutQuad });
+    });
+    btn.on('pointerup', () => {
+      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutBack });
       this._exitOverlay.show({
         onRestart: () => this._onRestart(),
         onHome: () => this._goHome(),
       });
+    });
+    btn.on('pointerupoutside', () => {
+      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutQuad });
     });
 
     return btn;

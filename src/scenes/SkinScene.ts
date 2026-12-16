@@ -4,19 +4,26 @@ import { SceneManager, type Scene } from '@/core/SceneManager';
 import { Platform } from '@/core/PlatformService';
 import { SkinManager } from '@/managers/SkinManager';
 import { createBgSprite } from '@/utils/bgHelper';
-import { loadImageTexture } from '@/utils/imageTexture';
+import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
 import { getOrbSkinPreviewTexture, refreshOrbTextures } from '@/utils/orbLoader';
-import { getUiIconTexture } from '@/utils/iconLoader';
 import type { SkinCategory, SkinDef, OrbSkinDef, BackgroundSkinDef } from '@/config/SkinConfig';
 import { AudioManager } from '@/core/AudioManager';
 import { AUDIO_ASSETS, AUDIO_VOLUME } from '@/config/AudioConfig';
-import { createCreamModalPanel, createPillSliceBox } from '@/ui/NineSliceUi';
-import { createCandyTextStyle, createCreamTextStyle, getHeavyFont } from '@/utils/fontLoader';
+import { TweenManager, Ease } from '@/core/TweenManager';
+import {
+  createCreamModalPanel,
+  createModernFloatingCard,
+  createPillSliceBox,
+} from '@/ui/NineSliceUi';
+import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
+
+const UI = 'subpkg_assets/images/ui/';
 
 /**
- * Overseas T0 Warm-Wood & Cream Ceramic Theme + 3D Piece Workshop (SkinScene).
- * Supports free mix-and-match across 3D PiecePacks (Blindbox / Crystal Core / Harbor Morph)
- * and full 3D ThemePacks (Toyshop / Oak Tabletop / Sunny Harbor)!
+ * Modern 2026 Glossy Sky-Blue & Snow-White 3D Theme + Piece Boutique (SkinScene).
+ *   - ZERO muddy brown wood frames, ZERO procedural green/beige borders, ZERO low-res 2D legacy marbles!
+ *   - Full-width luxurious 3D showcase cards displaying 5 animated floating 3D pieces per pack
+ *     and full-framed Pixar theme miniatures!
  */
 export class SkinScene implements Scene {
   readonly name = 'skin';
@@ -38,6 +45,8 @@ export class SkinScene implements Scene {
   private _scrollDragStartGlobalY = 0;
   private _scrollDragStartScrollY = 0;
   private _wxSkinTouchBound = false;
+  private _floatSprites: { sp: PIXI.Sprite; baseY: number; phase: number }[] = [];
+  private _clock = 0;
 
   constructor() {
     this._boundScrollMove = (e: PIXI.FederatedPointerEvent) => {
@@ -57,6 +66,8 @@ export class SkinScene implements Scene {
     this._activeTab = 'orb';
     this._scrollY = 0;
     this._unlockingId = null;
+    this._floatSprites = [];
+    this._clock = 0;
 
     const W = Game.logicWidth;
     const H = Game.logicHeight;
@@ -65,40 +76,40 @@ export class SkinScene implements Scene {
     this.container.hitArea = new PIXI.Rectangle(0, 0, W, H);
     this.container.addChild(createBgSprite(theme.gameBg, W, H, theme.palette.fallbackBg));
 
-    // Subtle soft warm dark scrim behind modal
+    // Velvety royal-indigo dim backdrop
     const scrim = new PIXI.Graphics();
-    scrim.beginFill(0x102832, 0.36);
+    scrim.beginFill(0x13224A, 0.72);
     scrim.drawRect(0, 0, W, H);
     scrim.endFill();
     this.container.addChild(scrim);
 
-    const panelW = Math.min(690, W - 36);
-    const panelH = Math.min(1040, H - Math.max(Game.safeTop + 110, 140));
+    const panelW = Math.min(686, W - 40);
+    const panelH = Math.min(1020, H - Math.max(Game.safeTop + 132, 168));
     const panelX = (W - panelW) / 2;
-    const panelY = Math.max(Game.safeTop + 76, Math.round((H - panelH) / 2 + 24));
+    const panelY = Math.max(Game.safeTop + 98, Math.round((H - panelH) / 2 + 28));
 
     const modal = createCreamModalPanel({
       width: panelW,
       height: panelH,
       title: '主题与棋子',
-      ribbonVariant: 'teal',
+      ribbonVariant: 'violet',
     });
     modal.x = W / 2;
     modal.y = panelY + panelH / 2;
     this.container.addChild(modal);
 
-    // Back button top-left
-    this._createBackButton(54, Math.max(Game.safeTop + 44, 52));
+    // Crisp snow-white 3D Back button top-left
+    this._createBackButton(58, Math.max(Game.safeTop + 44, 58));
 
-    // Dual tabs: 3D棋子 × 场景主题
+    // Modern 3D Pill Tabs (Electric-Lime active vs Snow-White idle!)
     this._tabContainer = new PIXI.Container();
     this.container.addChild(this._tabContainer);
-    this._renderTabs(W, panelY + 56, panelW);
+    this._renderTabs(W, panelY + 62, panelW);
 
-    const viewportX = panelX + 26;
+    const viewportX = panelX + 28;
     const viewportY = panelY + 148;
-    const viewportW = panelW - 52;
-    const viewportH = panelH - 180;
+    const viewportW = panelW - 56;
+    const viewportH = panelH - 182;
     this._viewportW = viewportW;
     this._viewportH = viewportH;
 
@@ -109,7 +120,7 @@ export class SkinScene implements Scene {
 
     this._viewportMask = new PIXI.Graphics();
     this._viewportMask.beginFill(0xFFFFFF);
-    this._viewportMask.drawRoundedRect(viewportX, viewportY, viewportW, viewportH, 20);
+    this._viewportMask.drawRoundedRect(viewportX, viewportY, viewportW, viewportH, 24);
     this._viewportMask.endFill();
     this._viewportMask.renderable = false;
     this.container.addChild(this._viewportMask);
@@ -122,16 +133,24 @@ export class SkinScene implements Scene {
     this._registerWxSkinScroll();
   }
 
+  update(dt: number): void {
+    this._clock += dt;
+    for (const item of this._floatSprites) {
+      if (item.sp.destroyed) continue;
+      item.sp.y = item.baseY + Math.sin(this._clock * 3.0 + item.phase) * 4.5;
+    }
+  }
+
   setTab(category: SkinCategory): void {
     if (this._activeTab === category) return;
     this._activeTab = category;
     this._scrollY = 0;
     const W = Game.logicWidth;
     const H = Game.logicHeight;
-    const panelW = Math.min(690, W - 36);
-    const panelH = Math.min(1040, H - Math.max(Game.safeTop + 110, 140));
-    const panelY = Math.max(Game.safeTop + 76, Math.round((H - panelH) / 2 + 24));
-    this._renderTabs(W, panelY + 56, panelW);
+    const panelW = Math.min(686, W - 40);
+    const panelH = Math.min(1020, H - Math.max(Game.safeTop + 132, 168));
+    const panelY = Math.max(Game.safeTop + 98, Math.round((H - panelH) / 2 + 28));
+    this._renderTabs(W, panelY + 62, panelW);
     this._renderCards(this._viewportW, this._viewportH);
   }
 
@@ -141,38 +160,43 @@ export class SkinScene implements Scene {
     btn.y = y;
     btn.eventMode = 'static';
     btn.cursor = 'pointer';
-    btn.hitArea = new PIXI.Circle(0, 0, 40);
+    btn.hitArea = new PIXI.RoundedRectangle(-38, -38, 76, 76, 18);
 
-    const tex = getUiIconTexture('back');
-    if (tex) {
-      const sp = new PIXI.Sprite(tex);
-      sp.anchor.set(0.5, 0.5);
-      sp.width = 74;
-      sp.height = 74;
-      btn.addChild(sp);
-    } else {
-      const g = new PIXI.Graphics();
-      g.lineStyle(3, 0xFFF7E4, 0.95);
-      g.beginFill(0x168A90, 1);
-      g.drawCircle(0, 0, 32);
-      g.endFill();
-      btn.addChild(g);
-    }
+    const sh = new PIXI.Graphics();
+    sh.beginFill(0x0A1533, 0.28);
+    sh.drawRoundedRect(-30, -26, 60, 60, 16);
+    sh.endFill();
+    btn.addChild(sh);
+
+    const holder = new PIXI.Container();
+    btn.addChild(holder);
+    addImageSprite(holder, `${UI}btn_back_white_3d.png`, (sp) => {
+      sp.anchor.set(0.5);
+      sp.width = 70;
+      sp.height = 72;
+    });
 
     btn.on('pointerdown', () => {
       AudioManager.play('button');
+      TweenManager.to({ target: btn.scale, props: { x: 0.90, y: 0.90 }, duration: 0.07, ease: Ease.easeOutQuad });
+    });
+    btn.on('pointerup', () => {
+      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutBack });
       const target = SkinManager.returnScene || 'home';
       SkinManager.returnScene = 'home';
       SceneManager.switchTo(target);
+    });
+    btn.on('pointerupoutside', () => {
+      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutQuad });
     });
     this.container.addChild(btn);
   }
 
   private _renderTabs(W: number, y: number, panelW: number): void {
     this._tabContainer.removeChildren();
-    const tabW = Math.min(264, Math.round((panelW - 88) / 2));
-    const tabH = 68;
-    const gap = 22;
+    const tabW = Math.min(260, Math.round((panelW - 96) / 2));
+    const tabH = 62;
+    const gap = 20;
     this._createTab('orb', '3D 棋子', W / 2 - tabW - gap / 2, y, tabW, tabH);
     this._createTab('background', '场景主题', W / 2 + gap / 2, y, tabW, tabH);
   }
@@ -186,36 +210,24 @@ export class SkinScene implements Scene {
     tab.cursor = 'pointer';
     tab.hitArea = new PIXI.RoundedRectangle(0, 0, w, h, h / 2);
 
-    if (active) {
-      const pill = createPillSliceBox('subpkg_assets/images/ui/btn_green_9slice.png', w, h, 0x22C55E);
-      tab.addChild(pill);
-    } else {
-      const g = new PIXI.Graphics();
-      g.lineStyle(3, 0xD6CAB4, 1);
-      g.beginFill(0xEFE6D5, 1);
-      g.drawRoundedRect(0, 0, w, h, h / 2);
-      g.endFill();
-      tab.addChild(g);
-    }
+    const pillPath = active ? `${UI}ui_pill_row_lime.png` : `${UI}ui_pill_row_white.png`;
+    tab.addChild(createPillSliceBox(pillPath, w, h, active ? 0x45D91A : 0xF3F7FF));
 
     const txt = new PIXI.Text(
       label,
       active
-        ? createCandyTextStyle({ fontSize: 28, stroke: 0x0D5417, strokeThickness: 5, shadowDistance: 2 })
-        : createCreamTextStyle({ fontSize: 26, fill: 0x7A6652, heavy: true }),
+        ? createCandyTextStyle({ fontSize: 26, fill: '#FFFFFF', stroke: 0x155E09, strokeThickness: 5, shadowDistance: 1.5 })
+        : new PIXI.TextStyle({ fontFamily: getHeavyFont(), fontSize: 25, fontWeight: 'bold', fill: 0x35507D }),
     );
-    txt.anchor.set(0.5, 0.5);
+    txt.anchor.set(0.5);
     txt.x = w / 2;
-    txt.y = h / 2 - (active ? 2 : 0);
+    txt.y = h / 2 - 1;
     tab.addChild(txt);
 
     tab.on('pointerdown', () => {
       if (this._activeTab === category) return;
       AudioManager.play('button');
-      this._activeTab = category;
-      this._scrollY = 0;
-      this._renderTabs(Game.logicWidth, y, Math.min(690, Game.logicWidth - 36));
-      this._renderCards(this._viewportW, this._viewportH);
+      this.setTab(category);
     });
 
     this._tabContainer.addChild(tab);
@@ -223,53 +235,62 @@ export class SkinScene implements Scene {
 
   private _renderCards(viewportW: number, viewportH: number): void {
     this._scrollContent.removeChildren();
+    this._floatSprites = [];
     const skins: readonly SkinDef[] = this._activeTab === 'orb'
       ? SkinManager.getOrbSkins()
       : SkinManager.getBackgroundSkins();
 
-    // Generous 2-column showcase cards for themes & 3D piece packs!
-    const cols = this._activeTab === 'background' ? 1 : 2;
-    const insetX = 6;
-    const innerW = viewportW - insetX * 2;
-    const gapX = 16;
-    const gapY = 16;
-    const cardW = Math.floor((innerW - gapX * (cols - 1)) / cols);
-    const cardH = this._activeTab === 'background' ? 236 : 256;
+    // Full-width spacious luxury boutique showcase cards for BOTH 3D Piece Packs & 3D Scene Themes!
+    const insetX = 8;
+    const cardW = viewportW - insetX * 2;
+    const cardH = this._activeTab === 'orb' ? 252 : 244;
+    const gapY = 18;
 
     skins.forEach((skin, idx) => {
-      const card = this._createCard(skin, cardW, cardH);
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      card.x = insetX + col * (cardW + gapX);
-      card.y = 4 + row * (cardH + gapY);
+      const card = this._createCard(skin, cardW, cardH, idx);
+      card.x = insetX;
+      card.y = 6 + idx * (cardH + gapY);
       this._scrollContent.addChild(card);
+
+      // Subtle staggered entrance wave
+      const targetY = card.y;
+      card.y = targetY + 24;
+      card.alpha = 0;
+      TweenManager.to({ target: card, props: { y: targetY, alpha: 1 }, duration: 0.30, delay: idx * 0.06, ease: Ease.easeOutBack });
     });
 
-    const rows = Math.ceil(skins.length / cols);
-    const contentH = rows * cardH + Math.max(0, rows - 1) * gapY;
-    this._minScrollY = Math.min(0, viewportH - contentH - 12);
+    const contentH = skins.length * cardH + Math.max(0, skins.length - 1) * gapY;
+    this._minScrollY = Math.min(0, viewportH - contentH - 18);
     this._scrollY = this._clampScroll(this._scrollY);
     this._scrollContent.y = this._scrollY;
   }
 
-  private _createCard(skin: SkinDef, w: number, h: number): PIXI.Container {
+  private _createCard(skin: SkinDef, w: number, h: number, cardIdx: number): PIXI.Container {
     const selected = SkinManager.isSelected(skin);
     const unlocked = SkinManager.isUnlocked(skin);
 
     const card = new PIXI.Container();
     card.eventMode = 'static';
     card.cursor = 'pointer';
-    card.hitArea = new PIXI.RoundedRectangle(0, 0, w, h, 24);
+    card.hitArea = new PIXI.RoundedRectangle(0, 0, w, h, 30);
 
-    const bg = new PIXI.Graphics();
-    bg.lineStyle(selected ? 5 : 3, selected ? 0x22C55E : 0xDECDB2, 1);
-    bg.beginFill(selected ? 0xF3FBF4 : 0xFFFDF8, 1);
-    bg.drawRoundedRect(0, 0, w, h, 24);
-    bg.endFill();
-    card.addChild(bg);
+    // Baked vector-smooth 9-slice 3D Snow-White card shell (ZERO ugly procedural stroke boxes!)
+    const shell = createModernFloatingCard(w, h);
+    shell.x = w / 2;
+    shell.y = h / 2;
+    card.addChild(shell);
+
+    // Subtle soft mint glow tint inside selected card (no harsh neon outline)
+    if (selected) {
+      const tint = new PIXI.Graphics();
+      tint.beginFill(0x45D91A, 0.09);
+      tint.drawRoundedRect(10, 10, w - 20, h - 22, 24);
+      tint.endFill();
+      card.addChild(tint);
+    }
 
     if (skin.category === 'orb') {
-      this._drawOrbCardContent(card, skin, w, h, selected, unlocked);
+      this._drawOrbCardContent(card, skin, w, h, selected, unlocked, cardIdx);
     } else {
       this._drawThemeCardContent(card, skin, w, h, selected, unlocked);
     }
@@ -288,60 +309,75 @@ export class SkinScene implements Scene {
   }
 
   private _drawOrbCardContent(
-    card: PIXI.Container, skin: OrbSkinDef, w: number, h: number, selected: boolean, unlocked: boolean,
+    card: PIXI.Container, skin: OrbSkinDef, w: number, h: number, selected: boolean, unlocked: boolean, cardIdx: number,
   ): void {
-    // Soft turquoise mini-tray showcasing 3 iconic pieces (Red, Yellow, Blue/Green)
+    // Clean soft sky-blue recessed gallery tray showcasing 5 animated 3D pieces!
     const tray = new PIXI.Graphics();
-    tray.beginFill(0xDFF2F0, 1);
-    tray.drawRoundedRect(14, 14, w - 28, 112, 18);
+    tray.beginFill(0xE8F2FF, 1);
+    tray.drawRoundedRect(20, 18, w - 40, 114, 22);
     tray.endFill();
     card.addChild(tray);
 
-    const sampleColors = [0, 1, 2];
-    const spacing = Math.min(82, (w - 64) / 3);
-    const startX = w / 2 - spacing;
+    const sampleColors = [0, 1, 2, 3, 4];
+    const spacing = Math.min(104, (w - 110) / 5);
+    const startX = w / 2 - spacing * 2;
     sampleColors.forEach((ci, i) => {
       const tex = getOrbSkinPreviewTexture(skin, ci);
       if (!tex) return;
+      const sh = new PIXI.Graphics();
+      sh.beginFill(0x1E3A6E, 0.14);
+      sh.drawEllipse(startX + i * spacing, 110, 26, 7);
+      sh.endFill();
+      card.addChild(sh);
+
       const sp = new PIXI.Sprite(tex);
-      sp.anchor.set(0.5, 0.5);
-      sp.width = 76;
-      sp.height = 76;
+      sp.anchor.set(0.5);
+      sp.width = 82;
+      sp.height = 82;
       sp.x = startX + i * spacing;
-      sp.y = 70;
+      sp.y = 72;
       card.addChild(sp);
+      this._floatSprites.push({ sp, baseY: 72, phase: cardIdx * 1.3 + i * 0.75 });
     });
 
-    const name = new PIXI.Text(skin.name, createCreamTextStyle({ fontSize: 24, fill: 0x2B3A42, heavy: true }));
-    name.anchor.set(0.5, 0);
-    name.x = w / 2;
-    name.y = 136;
+    const name = new PIXI.Text(skin.name, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 28,
+      fontWeight: 'bold',
+      fill: 0x1E3A6E,
+    }));
+    name.anchor.set(0, 0.5);
+    name.x = 28;
+    name.y = 166;
     card.addChild(name);
 
-    const desc = new PIXI.Text(skin.description, createCreamTextStyle({
-      fontSize: 15, fill: 0x7A6D5E, heavy: false, wordWrapWidth: w - 24,
+    const desc = new PIXI.Text(skin.description, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 18,
+      fontWeight: 'bold',
+      fill: 0x6280B5,
     }));
-    desc.anchor.set(0.5, 0);
-    desc.x = w / 2;
-    desc.y = 168;
+    desc.anchor.set(0, 0.5);
+    desc.x = 28;
+    desc.y = 204;
     card.addChild(desc);
 
-    this._drawStatusPill(card, skin, w / 2, h - 32, Math.min(180, w - 44), selected, unlocked);
+    this._drawStatusPill(card, skin, w - 118, 186, 188, selected, unlocked);
   }
 
   private _drawThemeCardContent(
     card: PIXI.Container, skin: BackgroundSkinDef, w: number, h: number, selected: boolean, unlocked: boolean,
   ): void {
-    const pvW = 160;
-    const pvH = h - 32;
+    const pvW = 164;
+    const pvH = h - 38;
     const holder = new PIXI.Container();
-    holder.x = 16;
-    holder.y = 16;
+    holder.x = 20;
+    holder.y = 18;
     card.addChild(holder);
 
     const mask = new PIXI.Graphics();
     mask.beginFill(0xFFFFFF);
-    mask.drawRoundedRect(16, 16, pvW, pvH, 18);
+    mask.drawRoundedRect(20, 18, pvW, pvH, 20);
     mask.endFill();
     mask.renderable = false;
     card.addChild(mask);
@@ -351,75 +387,89 @@ export class SkinScene implements Scene {
       if (!tex || card.destroyed) return;
       const sc = Math.max(pvW / tex.width, pvH / tex.height);
       const sp = new PIXI.Sprite(tex);
-      const isOakGameBg = skin.id === 'oak_tabletop';
-      sp.anchor.set(0.5, isOakGameBg ? 0.04 : 0.5);
+      sp.anchor.set(0.5, 0.48);
       sp.x = pvW / 2;
-      sp.y = isOakGameBg ? 0 : pvH / 2;
+      sp.y = pvH / 2;
       sp.width = tex.width * sc;
       sp.height = tex.height * sc;
       holder.addChild(sp);
     });
 
-    const rightX = 196;
-    const rightW = w - rightX - 20;
+    const rightX = 206;
+    const rightW = w - rightX - 24;
 
-    const name = new PIXI.Text(skin.name, createCreamTextStyle({
-      fontSize: 30, fill: 0x223944, heavy: true, align: 'left',
+    const name = new PIXI.Text(skin.name, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 30,
+      fontWeight: 'bold',
+      fill: 0x1E3A6E,
     }));
     name.anchor.set(0, 0);
     name.x = rightX;
-    name.y = 30;
+    name.y = 28;
     card.addChild(name);
 
-    const desc = new PIXI.Text(skin.description, createCreamTextStyle({
-      fontSize: 19, fill: 0x6F6254, heavy: false, align: 'left', wordWrapWidth: rightW, lineHeight: 28,
+    const desc = new PIXI.Text(skin.description, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 19,
+      fontWeight: 'bold',
+      fill: 0x6280B5,
+      wordWrap: true,
+      wordWrapWidth: rightW,
+      lineHeight: 28,
     }));
     desc.anchor.set(0, 0);
     desc.x = rightX;
-    desc.y = 76;
+    desc.y = 74;
     card.addChild(desc);
 
-    this._drawStatusPill(card, skin, rightX + 106, h - 46, 212, selected, unlocked);
+    this._drawStatusPill(card, skin, rightX + 104, h - 52, 204, selected, unlocked);
   }
 
   private _drawStatusPill(
     card: PIXI.Container, skin: SkinDef, cx: number, cy: number, pw: number, selected: boolean, unlocked: boolean,
   ): void {
     const isAdLocked = !unlocked && skin.unlock.type === 'ad';
-    const ph = 46;
-    const label = selected ? '✓ 使用中' : unlocked ? '立即换上' : isAdLocked ? '▶ 看广告解锁' : SkinManager.getUnlockText(skin);
+    const ph = 52;
+    const label = selected ? '✓ 使用中' : unlocked ? '立即换上' : isAdLocked ? '看广告解锁' : SkinManager.getUnlockText(skin);
 
-    if (selected || unlocked || isAdLocked) {
-      const btnPath = selected
-        ? 'subpkg_assets/images/ui/btn_green_9slice.png'
-        : unlocked
-          ? 'subpkg_assets/images/ui/btn_blue_9slice.png'
-          : 'subpkg_assets/images/ui/btn_gold_9slice.png';
-      const pill = createPillSliceBox(btnPath, pw, ph, selected ? 0x16A34A : unlocked ? 0x1D8CF8 : 0xF59E0B);
-      pill.x = cx - pw / 2;
-      pill.y = cy - ph / 2;
-      card.addChild(pill);
-    } else {
-      const g = new PIXI.Graphics();
-      g.lineStyle(2, 0xD6C8B0, 1);
-      g.beginFill(0xE8DEC8, 1);
-      g.drawRoundedRect(cx - pw / 2, cy - ph / 2, pw, ph, ph / 2);
-      g.endFill();
-      card.addChild(g);
-    }
+    const btnPath = selected
+      ? `${UI}ui_btn_play_lime.png`
+      : unlocked
+        ? `${UI}ui_btn_play_blue.png`
+        : isAdLocked
+          ? `${UI}ui_btn_play_gold.png`
+          : `${UI}ui_pill_row_white.png`;
+    const pill = createPillSliceBox(btnPath, pw, ph, selected ? 0x45D91A : unlocked ? 0x2F8AF5 : 0xF59E0B);
+    pill.x = cx - pw / 2;
+    pill.y = cy - ph / 2;
+    card.addChild(pill);
 
     const t = new PIXI.Text(label, (selected || unlocked || isAdLocked)
       ? createCandyTextStyle({
-          fontSize: 19,
-          stroke: selected ? 0x0D5417 : unlocked ? 0x0A3E7C : 0x7A3D04,
-          strokeThickness: 4,
-          shadowDistance: 1.5,
-        })
-      : createCreamTextStyle({ fontSize: 18, fill: 0x7A6652, heavy: true }));
-    t.anchor.set(0.5, 0.5);
+        fontSize: 20,
+        fill: '#FFFFFF',
+        stroke: selected ? 0x155E09 : unlocked ? 0x0C3A7A : 0x7A3904,
+        strokeThickness: 4,
+        shadowDistance: 1.5,
+      })
+      : new PIXI.TextStyle({ fontFamily: getHeavyFont(), fontSize: 18, fontWeight: 'bold', fill: 0x526E9C }));
+    t.anchor.set(0.5);
     t.x = cx;
-    t.y = cy - (selected || unlocked || isAdLocked ? 1 : 0);
+    t.y = cy - 1;
     card.addChild(t);
+
+    if (isAdLocked) {
+      const holder = new PIXI.Container();
+      holder.x = cx + pw / 2 - 12;
+      holder.y = cy - ph / 2 + 2;
+      card.addChild(holder);
+      addImageSprite(holder, `${UI}icon_ad_ticket_3d.png`, (sp) => {
+        sp.anchor.set(0.5);
+        sp.width = 44;
+        sp.height = 34;
+      });
+    }
   }
 
   private _muteCardSubtreeForHit(root: PIXI.Container): void {
@@ -449,12 +499,9 @@ export class SkinScene implements Scene {
     if (skin.category === 'orb') {
       await refreshOrbTextures();
     } else if (skin.category === 'background' && skin.themePack) {
-      // Refresh background scene preview smoothly!
       Platform.showToast(`已切换主题：${skin.name}`, 'success');
       this.onEnter();
-      this._activeTab = 'background';
-      this._renderTabs(Game.logicWidth, Math.max(Game.safeTop + 76, Math.round((Game.logicHeight - Math.min(1040, Game.logicHeight - Math.max(Game.safeTop + 110, 140))) / 2 + 24)) + 56, Math.min(690, Game.logicWidth - 36));
-      this._renderCards(this._viewportW, this._viewportH);
+      this.setTab('background');
       return;
     }
     Platform.showToast(`已换上：${skin.name}`, 'success');

@@ -51,7 +51,7 @@ export const DEFAULT_CLASSIC_BACKGROUND = THEME_PACKS[0].gameBg;
 export const DEFAULT_LEVEL_BACKGROUND = THEME_PACKS[0].gameBg;
 
 export const ORB_SKINS: readonly OrbSkinDef[] = [
-  // Flagship 3D-Baked Piece Packs (Route A)
+  // 100% High-DPI 3D-Baked Piece Packs (Unified Pixar Toy Craft — zero legacy flat 2D marbles!)
   ...PIECE_PACKS.map((pack, idx): OrbSkinDef => ({
     id: pack.id,
     category: 'orb',
@@ -61,31 +61,6 @@ export const ORB_SKINS: readonly OrbSkinDef[] = [
     unlock: pack.unlock,
     piecePack: pack,
   })),
-  // Additional classic unlockable material skins (legacy sheet fallback)
-  {
-    id: 'gem',
-    category: 'orb',
-    name: '宝石璀璨',
-    description: '通关到第 8 关解锁',
-    sheetRow: 2,
-    unlock: { type: 'levelReached', level: 8 },
-  },
-  {
-    id: 'galaxy',
-    category: 'orb',
-    name: '星河流光',
-    description: '通关到第 15 关解锁',
-    sheetRow: 5,
-    unlock: { type: 'levelReached', level: 15 },
-  },
-  {
-    id: 'frost',
-    category: 'orb',
-    name: '冰晶雪花',
-    description: '经典最高分 800 解锁',
-    sheetRow: 6,
-    unlock: { type: 'classicScore', score: 800 },
-  },
 ];
 
 export const BACKGROUND_SKINS: readonly BackgroundSkinDef[] = [

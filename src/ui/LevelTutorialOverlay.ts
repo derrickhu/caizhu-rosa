@@ -21,7 +21,7 @@ export interface LevelTutorialTargets {
   previewBanner: { width: number; height: number };
 }
 
-const PANEL_ASSET = 'subpkg_assets/images/ui/panel_cream_9slice.png';
+const PANEL_ASSET = 'subpkg_assets/images/ui/ui_modal_sky_9slice.png';
 const PANEL_W = 580;
 const PANEL_H = 290;
 const PANEL_INNER_INSET = { left: 48, right: 48, top: 44, bottom: 36 };
@@ -98,7 +98,7 @@ export class LevelTutorialOverlay extends PIXI.Container {
 
     this._text = new PIXI.Text('', new PIXI.TextStyle({
       fontSize: 25,
-      fill: 0x4A3118,
+      fill: 0x1E3A6E,
       fontWeight: 'bold',
       fontFamily: getHeavyFont(),
       wordWrap: true,
@@ -412,7 +412,7 @@ export class LevelTutorialOverlay extends PIXI.Container {
 
     const w = 232;
     const h = 64;
-    const bg = createPillSliceBox('subpkg_assets/images/ui/btn_green_9slice.png', w, h, 0x22C55E);
+    const bg = createPillSliceBox('subpkg_assets/images/ui/ui_btn_play_lime.png', w, h, 0x45D91A);
     bg.x = -w / 2;
     bg.y = -h / 2;
     btn.addChild(bg);

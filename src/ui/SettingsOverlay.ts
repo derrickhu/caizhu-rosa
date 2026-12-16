@@ -5,19 +5,30 @@ import { AudioManager } from '@/core/AudioManager';
 import { BackendService } from '@/core/BackendService';
 import { UserProfileManager } from '@/managers/UserProfileManager';
 import { TweenManager, Ease } from '@/core/TweenManager';
-import { createCandyTextStyle, createCreamTextStyle, getHeavyFont } from '@/utils/fontLoader';
-import { createCreamModalPanel, createJellyButton } from '@/ui/NineSliceUi';
+import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
+import {
+  createCreamModalPanel,
+  createJellyButton,
+  createPillSliceBox,
+} from '@/ui/NineSliceUi';
 
 const PANEL_W = 596;
-const PANEL_H = 650;
-const CARD_W = 496;
+const PANEL_H = 656;
+const CARD_W = 498;
+const UI = 'subpkg_assets/images/ui/';
 
 interface ToggleParts {
-  track: PIXI.Graphics;
-  knob: PIXI.Graphics;
+  bgOn: PIXI.Container;
+  bgOff: PIXI.Container;
+  knob: PIXI.Container;
   text: PIXI.Text;
 }
 
+/**
+ * Modern 2026 Glossy Sky-Cerulean & Snow-White 3D Settings Modal:
+ *   - ZERO muddy brown wood frame, ZERO flat beige procedural boxes, ZERO flat drawn close X!
+ *   - Baked 3D coral close button, soft recessed sky-ice rows & elastic animated 3D pill toggles!
+ */
 export class SettingsOverlay extends PIXI.Container {
   private _panel: PIXI.Container;
   private _userIdText!: PIXI.Text;
@@ -33,7 +44,7 @@ export class SettingsOverlay extends PIXI.Container {
     this.eventMode = 'static';
 
     const backdrop = new PIXI.Graphics();
-    backdrop.beginFill(0x0E1F2A, 0.58);
+    backdrop.beginFill(0x111E42, 0.72);
     backdrop.drawRect(0, 0, Game.logicWidth, Game.logicHeight);
     backdrop.endFill();
     backdrop.eventMode = 'static';
@@ -45,25 +56,33 @@ export class SettingsOverlay extends PIXI.Container {
     this._panel.on('pointerdown', (e) => e.stopPropagation());
     this.addChild(this._panel);
 
-    this._drawPanel();
-    this._musicToggle = this._createSettingRow(-166, '背景音乐', '轻快阳光场景配乐', !AudioManager.musicMuted, (enabled) => {
+    const shell = createCreamModalPanel({
+      width: PANEL_W,
+      height: PANEL_H,
+      title: '游 戏 设 置',
+      ribbonVariant: 'violet',
+      onClose: () => this.hide(),
+    });
+    this._panel.addChild(shell);
+
+    this._musicToggle = this._createSettingRow(-162, '背景音乐', '轻快阳光场景配乐', !AudioManager.musicMuted, (enabled) => {
       AudioManager.musicMuted = !enabled;
     });
-    this._sfxToggle = this._createSettingRow(-46, '互动音效', '拟物点击、落珠与消除音效', !AudioManager.sfxMuted, (enabled) => {
+    this._sfxToggle = this._createSettingRow(-48, '互动音效', '拟物点击、落珠与消除音效', !AudioManager.sfxMuted, (enabled) => {
       AudioManager.sfxMuted = !enabled;
       if (enabled) AudioManager.play('select');
     });
-    this._createUserIdBlock(122);
+    this._createUserIdBlock(116);
 
     const closeBtn = createJellyButton({
       label: '完 成',
       variant: 'green',
-      width: 248,
-      height: 68,
-      fontSize: 27,
+      width: 264,
+      height: 74,
+      fontSize: 28,
       onTap: () => this.hide(),
     });
-    closeBtn.y = 266;
+    closeBtn.y = 258;
     this._panel.addChild(closeBtn);
   }
 
@@ -96,46 +115,6 @@ export class SettingsOverlay extends PIXI.Container {
     this._onClose?.();
   }
 
-  private _drawPanel(): void {
-    const shell = createCreamModalPanel({
-      width: PANEL_W,
-      height: PANEL_H,
-      title: '游 戏 设 置',
-      ribbonVariant: 'teal',
-    });
-    this._panel.addChild(shell);
-
-    // Sculpted round coral close button at top-right corner
-    const close = new PIXI.Container();
-    close.x = PANEL_W / 2 - 22;
-    close.y = -PANEL_H / 2 + 22;
-    close.eventMode = 'static';
-    close.cursor = 'pointer';
-    close.hitArea = new PIXI.Circle(0, 0, 32);
-
-    const cg = new PIXI.Graphics();
-    cg.lineStyle(4, 0xFFF7E4, 0.96);
-    cg.beginFill(0xEF4444, 1);
-    cg.drawCircle(0, 0, 26);
-    cg.endFill();
-    close.addChild(cg);
-
-    const closeX = new PIXI.Text('×', createCandyTextStyle({
-      fontSize: 34,
-      stroke: 0x7F1D1D,
-      strokeThickness: 4,
-      shadowDistance: 1,
-    }));
-    closeX.anchor.set(0.5, 0.54);
-    close.addChild(closeX);
-
-    close.on('pointerdown', () => {
-      AudioManager.play('button');
-      this.hide();
-    });
-    this._panel.addChild(close);
-  }
-
   private _createSettingRow(
     y: number,
     title: string,
@@ -147,27 +126,34 @@ export class SettingsOverlay extends PIXI.Container {
     row.y = y;
     this._panel.addChild(row);
 
+    // Clean borderless soft periwinkle recessed capsule (ZERO muddy beige box!)
     const bg = new PIXI.Graphics();
-    this._drawWarmCard(bg, CARD_W, 96, 24);
+    bg.beginFill(0xEBF3FF, 1);
+    bg.drawRoundedRect(-CARD_W / 2, -48, CARD_W, 96, 26);
+    bg.endFill();
     row.addChild(bg);
 
-    const titleText = new PIXI.Text(title, createCreamTextStyle({
-      fontSize: 28,
-      fill: 0x3D2512,
+    const titleText = new PIXI.Text(title, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 27,
+      fontWeight: 'bold',
+      fill: 0x1E3A6E,
     }));
     titleText.x = -CARD_W / 2 + 28;
-    titleText.y = -30;
+    titleText.y = -32;
     row.addChild(titleText);
 
     const subText = new PIXI.Text(subtitle, new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
-      fontSize: 18,
-      fill: 0x8A6642,
+      fontSize: 17,
+      fontWeight: 'bold',
+      fill: 0x6280B5,
     }));
     subText.x = -CARD_W / 2 + 28;
-    subText.y = 8;
+    subText.y = 6;
     row.addChild(subText);
 
+    // Glossy 3D Pill Toggle Switch with elastic sliding pearl knob!
     const toggle = new PIXI.Container();
     toggle.x = CARD_W / 2 - 74;
     toggle.eventMode = 'static';
@@ -175,25 +161,45 @@ export class SettingsOverlay extends PIXI.Container {
     toggle.hitArea = new PIXI.RoundedRectangle(-56, -28, 112, 56, 28);
     row.addChild(toggle);
 
-    const track = new PIXI.Graphics();
-    const knob = new PIXI.Graphics();
-    const text = new PIXI.Text('', new PIXI.TextStyle({
-      fontSize: 20,
-      fill: 0xFFFFFF,
-      fontWeight: 'bold',
-      fontFamily: getHeavyFont(),
+    const bgOff = createPillSliceBox(`${UI}ui_pill_row_white.png`, 108, 48, 0xDCE6F7);
+    bgOff.x = -54;
+    bgOff.y = -24;
+    toggle.addChild(bgOff);
+
+    const bgOn = createPillSliceBox(`${UI}ui_pill_row_lime.png`, 108, 48, 0x45D91A);
+    bgOn.x = -54;
+    bgOn.y = -24;
+    toggle.addChild(bgOn);
+
+    const text = new PIXI.Text('', createCandyTextStyle({
+      fontSize: 19,
+      fill: '#FFFFFF',
+      stroke: 0x155E09,
+      strokeThickness: 3.5,
+      shadowDistance: 1,
     }));
     text.anchor.set(0.5);
-    toggle.addChild(track, knob, text);
+    toggle.addChild(text);
 
-    const parts = { track, knob, text };
-    this._drawToggle(parts, enabled);
+    const knob = new PIXI.Container();
+    const kg = new PIXI.Graphics();
+    kg.beginFill(0x1E3A6E, 0.18);
+    kg.drawCircle(0, 3, 20);
+    kg.endFill();
+    kg.beginFill(0xFFFFFF, 1);
+    kg.drawCircle(0, 0, 19);
+    kg.endFill();
+    knob.addChild(kg);
+    toggle.addChild(knob);
+
+    const parts: ToggleParts = { bgOn, bgOff, knob, text };
+    this._syncToggle(parts, enabled, false);
 
     toggle.on('pointerdown', () => {
       AudioManager.play('button');
-      const nextEnabled = parts.text.text !== '开';
+      const nextEnabled = !parts.bgOn.visible;
       onToggle(nextEnabled);
-      this._drawToggle(parts, nextEnabled);
+      this._syncToggle(parts, nextEnabled, true);
     });
 
     return parts;
@@ -205,12 +211,16 @@ export class SettingsOverlay extends PIXI.Container {
     this._panel.addChild(block);
 
     const bg = new PIXI.Graphics();
-    this._drawWarmCard(bg, CARD_W, 184, 24);
+    bg.beginFill(0xEBF3FF, 1);
+    bg.drawRoundedRect(-CARD_W / 2, -92, CARD_W, 184, 26);
+    bg.endFill();
     block.addChild(bg);
 
-    const title = new PIXI.Text('游戏 usrid', createCreamTextStyle({
-      fontSize: 25,
-      fill: 0x3D2512,
+    const title = new PIXI.Text('游戏 usrid', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 24,
+      fontWeight: 'bold',
+      fill: 0x1E3A6E,
     }));
     title.x = -CARD_W / 2 + 28;
     title.y = -68;
@@ -218,7 +228,7 @@ export class SettingsOverlay extends PIXI.Container {
 
     this._userIdText = new PIXI.Text('', new PIXI.TextStyle({
       fontSize: 18,
-      fill: 0x16687A,
+      fill: 0x25539C,
       fontWeight: 'bold',
       fontFamily: getHeavyFont(),
       wordWrap: true,
@@ -233,7 +243,7 @@ export class SettingsOverlay extends PIXI.Container {
     const copy = createJellyButton({
       label: '复制',
       variant: 'blue',
-      width: 102,
+      width: 108,
       height: 46,
       fontSize: 20,
       onTap: () => {
@@ -247,61 +257,49 @@ export class SettingsOverlay extends PIXI.Container {
         });
       },
     });
-    copy.x = CARD_W / 2 - 74;
+    copy.x = CARD_W / 2 - 76;
     copy.y = -52;
     block.addChild(copy);
 
     this._hintText = new PIXI.Text('', new PIXI.TextStyle({
-      fontSize: 18,
-      fill: 0x8A6642,
       fontFamily: getHeavyFont(),
-      align: 'center',
-      wordWrap: true,
-      wordWrapWidth: 440,
+      fontSize: 16,
+      fontWeight: 'bold',
+      fill: 0x6280B5,
     }));
-    this._hintText.anchor.set(0.5);
-    this._hintText.y = 58;
+    this._hintText.x = -CARD_W / 2 + 28;
+    this._hintText.y = 48;
     block.addChild(this._hintText);
   }
 
-  private _drawWarmCard(g: PIXI.Graphics, w: number, h: number, radius: number): void {
-    g.lineStyle(2.5, 0xE5D2B2, 0.95);
-    g.beginFill(0xF6EAD3, 0.96);
-    g.drawRoundedRect(-w / 2, -h / 2, w, h, radius);
-    g.endFill();
+  private _syncToggle(parts: ToggleParts, enabled: boolean, animate: boolean): void {
+    parts.bgOn.visible = enabled;
+    parts.bgOff.visible = !enabled;
+    parts.text.text = enabled ? '开' : '关';
+    parts.text.x = enabled ? -18 : 18;
+    parts.text.style = enabled
+      ? createCandyTextStyle({ fontSize: 19, fill: '#FFFFFF', stroke: 0x155E09, strokeThickness: 3.5, shadowDistance: 1 })
+      : new PIXI.TextStyle({ fontFamily: getHeavyFont(), fontSize: 19, fontWeight: 'bold', fill: 0x6280B5 });
 
-    g.lineStyle(1.5, 0xFFFDF8, 0.85);
-    g.drawRoundedRect(-w / 2 + 4, -h / 2 + 4, w - 8, h - 8, Math.max(10, radius - 4));
+    const targetX = enabled ? 28 : -28;
+    if (animate) {
+      TweenManager.to({ target: parts.knob, props: { x: targetX }, duration: 0.16, ease: Ease.easeOutBack });
+    } else {
+      parts.knob.x = targetX;
+    }
   }
 
   private _refreshToggles(): void {
-    this._drawToggle(this._musicToggle, !AudioManager.musicMuted);
-    this._drawToggle(this._sfxToggle, !AudioManager.sfxMuted);
-  }
-
-  private _refreshUserId(): void {
-    const userId = this._getUserId();
-    this._userIdText.text = userId || '获取中...';
+    this._syncToggle(this._musicToggle, !AudioManager.musicMuted, false);
+    this._syncToggle(this._sfxToggle, !AudioManager.sfxMuted, false);
   }
 
   private _getUserId(): string {
     return BackendService.userId || UserProfileManager.userId || '';
   }
 
-  private _drawToggle(parts: ToggleParts, enabled: boolean): void {
-    parts.track.clear();
-    parts.track.lineStyle(3, enabled ? 0xBBF7D0 : 0xD6C4A8, 1);
-    parts.track.beginFill(enabled ? 0x22C55E : 0xA89680, 1);
-    parts.track.drawRoundedRect(-52, -24, 104, 48, 24);
-    parts.track.endFill();
-
-    parts.knob.clear();
-    parts.knob.lineStyle(3, enabled ? 0x15803D : 0x7A6A58, 0.95);
-    parts.knob.beginFill(0xFFFDF9, 1);
-    parts.knob.drawCircle(enabled ? 26 : -26, 0, 21);
-    parts.knob.endFill();
-
-    parts.text.text = enabled ? '开' : '关';
-    parts.text.x = enabled ? -20 : 20;
+  private _refreshUserId(): void {
+    const uid = this._getUserId();
+    this._userIdText.text = uid || '获取中...';
   }
 }

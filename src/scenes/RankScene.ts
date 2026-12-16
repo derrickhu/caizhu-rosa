@@ -47,7 +47,9 @@ const RANK_PRELOAD_ASSETS = [
   `${UI_PREFIX}shield_1_gold.png`,
   `${UI_PREFIX}shield_2_silver.png`,
   `${UI_PREFIX}shield_3_bronze.png`,
+  `${UI_PREFIX}icon_gift_box_3d.png`,
   'subpkg_assets/images/vfx/vfx_soft_glow.png',
+  'subpkg_assets/images/vfx/vfx_sparkle_4pt.png',
   'subpkg_assets/images/vfx/fx_star_gold.png',
 ] as const;
 
@@ -114,6 +116,7 @@ interface RankRowView extends PIXI.Container {
   __subText: PIXI.Text;
   __scorePillBg: PIXI.Graphics;
   __valueText: PIXI.Text;
+  __giftSprite: PIXI.Sprite;
   __avatarSeq: number;
   __lastAvatarKey?: string;
   __lastNick?: string;
@@ -189,6 +192,7 @@ export class RankScene implements Scene {
   private _scopeTabBtns: { tab: ScopeTab; container: PIXI.Container; label: PIXI.Text; bgActive: PIXI.Container; bgIdle: PIXI.Container }[] = [];
 
   private _podiumGlow: PIXI.Sprite | null = null;
+  private _podiumSparkles: { sp: PIXI.Sprite; phase: number; baseScale: number }[] = [];
   private _animClock = 0;
 
   private _listArea!: PIXI.Container;
@@ -205,6 +209,7 @@ export class RankScene implements Scene {
   // Cached baked textures for zero-latency row pool rendering
   private _shieldTextures: (PIXI.Texture | null)[] = [null, null, null];
   private _starTexture: PIXI.Texture | null = null;
+  private _giftTexture: PIXI.Texture | null = null;
 
   // Layout anchors (design coordinates)
   private _tabsBottomY = 192;
@@ -259,6 +264,7 @@ export class RankScene implements Scene {
     this._friendScrollY = 0;
     this._animClock = 0;
     this._podiumGlow = null;
+    this._podiumSparkles = [];
     this._resetWorldRowPool();
 
     const W = Game.logicWidth;
@@ -365,6 +371,13 @@ export class RankScene implements Scene {
       this._podiumGlow.alpha = 0.44 + Math.sin(this._animClock * 2.4) * 0.14;
       const s = 1 + Math.sin(this._animClock * 2.4) * 0.04;
       this._podiumGlow.scale.set(s);
+    }
+    for (const sk of this._podiumSparkles) {
+      if (sk.sp.destroyed) continue;
+      const pulse = Math.pow(Math.max(0, Math.sin(this._animClock * 2.8 + sk.phase)), 2);
+      sk.sp.alpha = 0.25 + pulse * 0.75;
+      sk.sp.scale.set(sk.baseScale * (0.65 + pulse * 0.55));
+      sk.sp.rotation = Math.sin(this._animClock * 1.6 + sk.phase) * 0.25;
     }
   }
 
@@ -579,6 +592,7 @@ export class RankScene implements Scene {
     this._worldVisibleStart = -1;
     this._worldVisibleEnd = -1;
     this._podiumGlow = null;
+    this._podiumSparkles = [];
     this._recalcListAreaRect();
 
     if (this._scopeTab === 'friends') {
@@ -656,10 +670,10 @@ export class RankScene implements Scene {
     this._worldScrollY = this._clampScrollY(this._worldScrollY, items.length, listViewportH);
     content.y = area.y + listPaddingTop + this._worldScrollY;
 
-    this._renderWorldVisibleRows(listViewportH);
+    this._renderWorldVisibleRows(listViewportH, true);
   }
 
-  private _renderWorldVisibleRows(listH: number): void {
+  private _renderWorldVisibleRows(listH: number, animateEntrance = false): void {
     const content = this._worldListContent;
     if (!content) return;
     const items = this._worldListRecords;
@@ -696,8 +710,17 @@ export class RankScene implements Scene {
         content.addChild(row);
         this._worldRowByIndex.set(i, row);
       }
+      TweenManager.cancelTarget(row);
       row.x = LIST_PADDING_X;
-      row.y = i * step;
+      const targetY = i * step;
+      if (animateEntrance && i < 8) {
+        row.y = targetY + 26;
+        row.alpha = 0;
+        TweenManager.to({ target: row, props: { y: targetY, alpha: 1 }, duration: 0.26, delay: 0.03 + i * 0.035, ease: Ease.easeOutBack });
+      } else {
+        row.y = targetY;
+        row.alpha = 1;
+      }
     }
   }
 
@@ -709,6 +732,8 @@ export class RankScene implements Scene {
 
   private _reclaimWorldRowsToPool(): void {
     for (const row of this._worldRowByIndex.values()) {
+      TweenManager.cancelTarget(row);
+      row.alpha = 1;
       row.parent?.removeChild(row);
       this._worldRowPool.push(row);
     }
@@ -874,6 +899,30 @@ export class RankScene implements Scene {
       scoreRow.addChild(scoreTxt);
     }
 
+    // Twinkling golden 4-pt sparkles dancing around the #1 Gold Trophy Cup!
+    loadImageTexture('subpkg_assets/images/vfx/vfx_sparkle_4pt.png').then((tex) => {
+      if (!tex || stage.destroyed) return;
+      const pts = [
+        { x: 0.37, y: 0.09, sz: 28, ph: 0.2 },
+        { x: 0.64, y: 0.08, sz: 24, ph: 1.8 },
+        { x: 0.50, y: 0.02, sz: 32, ph: 3.1 },
+        { x: 0.33, y: 0.22, sz: 20, ph: 4.4 },
+        { x: 0.67, y: 0.23, sz: 22, ph: 5.5 },
+      ];
+      for (const p of pts) {
+        const sp = new PIXI.Sprite(tex);
+        sp.anchor.set(0.5);
+        sp.blendMode = PIXI.BLEND_MODES.ADD;
+        sp.x = podW * p.x;
+        sp.y = podH * p.y;
+        const baseScale = p.sz / Math.max(1, tex.width);
+        sp.scale.set(baseScale);
+        sp.tint = 0xFFF4B8;
+        stage.addChild(sp);
+        this._podiumSparkles.push({ sp, phase: p.ph, baseScale });
+      }
+    });
+
     TweenManager.to({ target: stage, props: { y: podY, alpha: 1 }, duration: 0.36, ease: Ease.easeOutBack });
   }
 
@@ -976,10 +1025,10 @@ export class RankScene implements Scene {
     row.addChild(sub);
     row.__subText = sub;
 
-    // Recessed right-side score capsule (1:1 Ref Video `[★ 68]`!)
-    const scorePillW = 148;
+    // Recessed right-side score capsule + Top-3 gleaming 3D Gift Box (1:1 Parking Jam Flow frame_040!)
+    const scorePillW = 138;
     const scorePillH = 40;
-    const scorePillX = w - scorePillW - 22;
+    const scorePillX = w - scorePillW - 76;
     const scorePillY = Math.round((h - scorePillH) / 2) - 1;
 
     const scorePillBg = new PIXI.Graphics();
@@ -1014,6 +1063,24 @@ export class RankScene implements Scene {
     valueT.y = h / 2 - 1;
     row.addChild(valueT);
     row.__valueText = valueT;
+
+    const giftSp = new PIXI.Sprite(this._giftTexture || PIXI.Texture.EMPTY);
+    giftSp.anchor.set(0.5, 0.5);
+    giftSp.x = w - 42;
+    giftSp.y = h / 2 - 2;
+    giftSp.width = 44;
+    giftSp.height = 46;
+    giftSp.visible = false;
+    row.addChild(giftSp);
+    row.__giftSprite = giftSp;
+    if (!this._giftTexture) {
+      void loadImageTexture(`${UI_PREFIX}icon_gift_box_3d.png`).then((tex) => {
+        if (tex) {
+          this._giftTexture = tex;
+          if (!giftSp.destroyed) giftSp.texture = tex;
+        }
+      });
+    }
 
     return row;
   }
@@ -1115,11 +1182,12 @@ export class RankScene implements Scene {
         });
       }
 
-      const scorePillW = 148;
+      const scorePillW = 138;
       const scorePillH = 40;
-      const scorePillX = w - scorePillW - 22;
+      const scorePillX = w - scorePillW - 76;
       const scorePillY = Math.round((h - scorePillH) / 2) - 1;
       this._drawScorePillBg(row.__scorePillBg, scorePillX, scorePillY, scorePillW, scorePillH, isMe);
+      row.__giftSprite.visible = isTop3;
     }
 
     const rankStr = String(rank);
@@ -1915,9 +1983,11 @@ export class RankScene implements Scene {
       loadImageTexture(`${UI_PREFIX}shield_2_silver.png`),
       loadImageTexture(`${UI_PREFIX}shield_3_bronze.png`),
       loadImageTexture('subpkg_assets/images/vfx/fx_star_gold.png'),
-    ]).then(([s1, s2, s3, star]) => {
+      loadImageTexture(`${UI_PREFIX}icon_gift_box_3d.png`),
+    ]).then(([s1, s2, s3, star, gift]) => {
       this._shieldTextures = [s1, s2, s3];
       this._starTexture = star;
+      this._giftTexture = gift;
     });
   }
 
