@@ -303,9 +303,23 @@ export function attachButtonGlossSheen(btn: PIXI.Container, width: number, heigh
   return sheen;
 }
 
+const MEDALLION_PATHS: Record<'gold' | 'cyan' | 'violet' | 'coral', string> = {
+  gold: `${UI}ui_medallion_gold_3d.png`,
+  cyan: `${UI}ui_medallion_cyan_3d.png`,
+  violet: `${UI}ui_medallion_violet_3d.png`,
+  coral: `${UI}ui_medallion_coral_3d.png`,
+};
+
+const MEDALLION_STROKE: Record<'gold' | 'cyan' | 'violet' | 'coral', number> = {
+  gold: 0x924B08,
+  cyan: 0x0B549A,
+  violet: 0x5B189A,
+  coral: 0xA31942,
+};
+
 /**
- * Modern 2026 Snow-White 3D Ceramic Tile Side Widget (排行 / 皮肤 / 每日 / 福利)
- * with vivid 3D icon centered inside the glossy ceramic tile and crisp candy-outlined label below.
+ * Modern 2026 Jewel-Gloss 3D Circular Medallion (or Snow-White Ceramic Tile) Side Widget
+ * (排行 / 皮肤 / 每日 / 福利) — Royal Match / Fish of Fortune top-grossing candy-3D finish!
  */
 export function createSculptedWidget(opts: {
   iconTexture: PIXI.Texture | null;
@@ -313,32 +327,43 @@ export function createSculptedWidget(opts: {
   label: string;
   iconSize?: number;
   badgeText?: string;
+  medallionVariant?: 'gold' | 'cyan' | 'violet' | 'coral';
   onTap: () => void;
 }): PIXI.Container {
-  const tileSize = opts.iconSize ?? 94;
+  const tileSize = opts.iconSize ?? 96;
+  const variant = opts.medallionVariant;
   const wrap = new PIXI.Container();
   wrap.eventMode = 'static';
   wrap.cursor = 'pointer';
-  wrap.hitArea = new PIXI.RoundedRectangle(-tileSize * 0.62, -tileSize * 0.58, tileSize * 1.24, tileSize * 1.48, 24);
+  wrap.hitArea = new PIXI.RoundedRectangle(-tileSize * 0.62, -tileSize * 0.58, tileSize * 1.24, tileSize * 1.50, 26);
 
-  // Soft cast drop shadow beneath the snow-white ceramic tile
+  // Soft elevation cast shadow beneath the glossy circular medallion or tile
   const sh = new PIXI.Graphics();
-  sh.beginFill(0x0B2E38, 0.28);
-  sh.drawRoundedRect(-tileSize * 0.47, -tileSize * 0.40 + 8, tileSize * 0.94, tileSize * 0.92, 24);
+  sh.beginFill(0x0A3566, 0.28);
+  if (variant) {
+    sh.drawEllipse(0, tileSize * 0.08 + 7, tileSize * 0.45, tileSize * 0.43);
+  } else {
+    sh.drawRoundedRect(-tileSize * 0.47, -tileSize * 0.40 + 8, tileSize * 0.94, tileSize * 0.92, 24);
+  }
   sh.endFill();
   wrap.addChild(sh);
 
-  // Glossy snow-white 3D ceramic rounded-square dock tile
+  // Glossy Jewel-3D circular medallion (or fallback snow-white ceramic tile)
   const tileHolder = new PIXI.Container();
   wrap.addChild(tileHolder);
+  const basePath = variant ? MEDALLION_PATHS[variant] : `${UI}btn_widget_tile_3d.png`;
   const fallbackTile = new PIXI.Graphics();
-  fallbackTile.lineStyle(3, 0xE2EEF5, 0.96);
-  fallbackTile.beginFill(0xF8FCFF, 1);
-  fallbackTile.drawRoundedRect(-tileSize / 2, -tileSize / 2, tileSize, tileSize, 24);
+  fallbackTile.lineStyle(4, 0xFFFFFF, 0.98);
+  fallbackTile.beginFill(variant ? 0x38BDF8 : 0xF8FCFF, 1);
+  if (variant) {
+    fallbackTile.drawCircle(0, 0, tileSize * 0.48);
+  } else {
+    fallbackTile.drawRoundedRect(-tileSize / 2, -tileSize / 2, tileSize, tileSize, 24);
+  }
   fallbackTile.endFill();
   tileHolder.addChild(fallbackTile);
 
-  loadImageTexture(`${UI}btn_widget_tile_3d.png`).then((tileTex) => {
+  loadImageTexture(basePath).then((tileTex) => {
     if (!tileTex || tileHolder.destroyed) return;
     tileHolder.removeChildren();
     const sp = new PIXI.Sprite(tileTex);
@@ -348,7 +373,7 @@ export function createSculptedWidget(opts: {
     tileHolder.addChild(sp);
   });
 
-  // Colorful 3D sculpted icon nested snugly inside the ceramic tile
+  // Colorful 3D sculpted icon nested crisply inside the glossy medallion center
   const iconHolder = new PIXI.Container();
   iconHolder.y = -2;
   wrap.addChild(iconHolder);
@@ -356,7 +381,7 @@ export function createSculptedWidget(opts: {
   const attachSprite = (tex: PIXI.Texture) => {
     const sp = new PIXI.Sprite(tex);
     sp.anchor.set(0.5, 0.5);
-    const maxDim = tileSize * 0.72;
+    const maxDim = tileSize * (variant ? 0.64 : 0.72);
     const scale = maxDim / Math.max(1, Math.max(tex.width, tex.height));
     sp.width = tex.width * scale;
     sp.height = tex.height * scale;
@@ -371,28 +396,28 @@ export function createSculptedWidget(opts: {
     });
   }
 
-  // Clean frameless candy-outlined white label (no muddy dark capsule!)
+  // Crisp candy-outlined white label matching the medallion's jewel hue (zero dark muddy box!)
   const labelY = tileSize * 0.50 + 18;
   const txt = new PIXI.Text(opts.label, createCandyTextStyle({
     fontSize: 22,
     fill: '#FFFFFF',
-    stroke: 0x0F4858,
-    strokeThickness: 5,
-    shadowColor: 0x082B36,
-    shadowDistance: 2,
+    stroke: variant ? MEDALLION_STROKE[variant] : 0x0D478A,
+    strokeThickness: 5.5,
+    shadowColor: 0x07234A,
+    shadowDistance: 2.5,
   }));
   txt.anchor.set(0.5, 0.5);
   txt.y = labelY;
   wrap.addChild(txt);
 
   if (opts.badgeText) {
-    const bw = Math.max(58, opts.badgeText.length * 14 + 18);
+    const bw = Math.max(60, opts.badgeText.length * 14 + 18);
     const badge = new PIXI.Container();
     badge.x = tileSize * 0.36;
-    badge.y = -tileSize * 0.44;
+    badge.y = -tileSize * 0.42;
     const bg = new PIXI.Graphics();
     bg.lineStyle(2.5, 0xFFFFFF, 0.98);
-    bg.beginFill(0xFF4769, 1);
+    bg.beginFill(0xFF3D6E, 1);
     bg.drawRoundedRect(-bw / 2, -13, bw, 26, 13);
     bg.endFill();
     badge.addChild(bg);

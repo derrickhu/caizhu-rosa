@@ -86,6 +86,7 @@ async function main(): Promise<void> {
       loadImageTexture('images/logo_cz5.png'),
       loadImageTexture('images/home_shiba_hero_3d.png'),
       loadImageTexture('images/contact_shadow_soft.png'),
+      loadImageTexture('images/bubble_iridescent_3d.png'),
     ]);
     SceneManager.switchTo('loading');
 

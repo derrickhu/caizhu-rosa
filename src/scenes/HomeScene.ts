@@ -18,6 +18,11 @@ import { createJellyButton, createSculptedWidget, createPillSliceBox, attachButt
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import { TweenManager, Ease } from '@/core/TweenManager';
 
+const SKYLAND_BG_W = 750;
+const SKYLAND_BG_H = 1560;
+const PLAZA_CENTER_NORM = 0.595;
+const PLAZA_BOTTOM_NORM = 0.710;
+
 interface GachaToyNode {
   sprite: PIXI.Sprite;
   baseX: number;
@@ -28,13 +33,14 @@ interface GachaToyNode {
   jumpVel: number;
 }
 
-interface FloatingMote {
-  node: PIXI.Graphics;
+interface FloatingBubble {
+  node: PIXI.Container;
   baseX: number;
-  baseY: number;
-  ampY: number;
+  y: number;
+  speedY: number;
+  ampX: number;
   phase: number;
-  speed: number;
+  maxH: number;
 }
 
 interface BurstSparkle {
@@ -68,12 +74,13 @@ export class HomeScene implements Scene {
   private _gachaToys: GachaToyNode[] = [];
   private _gachaShakeTimer = 0;
 
-  private _motes: FloatingMote[] = [];
+  private _bubbles: FloatingBubble[] = [];
   private _oakOrbs: { sprite: PIXI.Sprite; baseY: number; phase: number }[] = [];
   private _fxLayer: PIXI.Container | null = null;
   private _sparkles: BurstSparkle[] = [];
 
   private _startBtn: PIXI.Container | null = null;
+  private _startBtnGlow: PIXI.Sprite | null = null;
   private _startBtnSheen: PIXI.Graphics | null = null;
 
   onEnter(): void {
@@ -88,38 +95,49 @@ export class HomeScene implements Scene {
     this._gachaWrap = null;
     this._gachaToys = [];
     this._gachaShakeTimer = 0;
-    this._motes = [];
+    this._bubbles = [];
     this._oakOrbs = [];
     this._sparkles = [];
     this._startBtn = null;
+    this._startBtnGlow = null;
     this._startBtnSheen = null;
 
     AudioManager.playBGM(AUDIO_ASSETS.bgmClassic, AUDIO_VOLUME.bgmClassic);
     const W = Game.logicWidth;
     const H = Game.logicHeight;
     const theme = SkinManager.getSelectedTheme();
+    const isToyshop = theme.topStageKind === 'toyshop_mascot';
+    const isHarbor = theme.topStageKind === 'harbor_pier';
 
-    // 1. Full-bleed Theme Backdrop using uniform aspect-cover (ZERO distortion on tall 19.5:9 phones!)
-    const bg = createBgSprite(theme.homeBg, W, H, theme.palette.fallbackBg);
+    // Exact uniform aspect-cover landmark projection for our 750x1560 Sky-Toyland world
+    const bgScale = Math.max(W / SKYLAND_BG_W, H / SKYLAND_BG_H);
+    const plazaCenterY = Math.round(H / 2 + (PLAZA_CENTER_NORM - 0.5) * SKYLAND_BG_H * bgScale);
+    const plazaBottomY = Math.round(H / 2 + (PLAZA_BOTTOM_NORM - 0.5) * SKYLAND_BG_H * bgScale);
+
+    // 1. Layer 1: Luminous Sunlit Sky-Toyland World Backdrop (ZERO distortion on 16:9 / 19.5:9 / 20:9!)
+    const bg = createBgSprite(theme.homeBg, W, H, isToyshop ? 0x22A8FF : theme.palette.fallbackBg);
     this.container.addChild(bg);
 
-    // 2. Theme-Specific Multi-Layered Hero Stage
-    if (theme.topStageKind === 'toyshop_mascot') {
-      this._buildToyshopHeroStage(W, H);
+    // 2. Layer 2: Multi-Layered Hero Stage Actors on the Sunlit Floating White-Marble Plaza
+    if (isToyshop) {
+      this._buildToyshopHeroStage(W, H, bgScale, plazaCenterY);
     } else if (theme.topStageKind === 'oak_chute') {
       this._buildOakHeroStage(W, H);
     } else {
       this._buildHarborHeroStage(W, H);
     }
 
-    // Sparkle FX layer above diorama props
+    // 3. Layer 3: Foreground Parallax Depth-of-Field Soap Bubbles + Interactive Burst Sparkle FX
+    if (isToyshop) {
+      this._buildForegroundParallaxBubbles(W, H);
+    }
     this._fxLayer = new PIXI.Container();
     this.container.addChild(this._fxLayer);
 
-    // 3. Exact 1:1 Pixar 3D Glossy Enamel Title Logo "彩珠五连" (instant from main-pkg cache!)
+    // 4. Layer 4: Brand-New Candy-Crown 3D Title Logo "彩珠五连" floating in the bright sunlit sky
     const logoHolder = new PIXI.Container();
     logoHolder.x = W / 2;
-    this._logoBaseY = Math.max(Game.safeTop + 150, H * 0.162);
+    this._logoBaseY = Math.max(Game.safeTop + 144, H * 0.146);
     logoHolder.y = this._logoBaseY;
     this.container.addChild(logoHolder);
     this._logoSprite = logoHolder;
@@ -128,55 +146,73 @@ export class HomeScene implements Scene {
       if (!tex || logoHolder.destroyed) return;
       const sp = new PIXI.Sprite(tex);
       sp.anchor.set(0.5, 0.5);
-      const targetW = Math.min(596, W * 0.80);
+      const targetW = Math.min(610, W * 0.82);
       sp.width = targetW;
       sp.height = targetW * (tex.height / Math.max(1, tex.width));
       logoHolder.addChildAt(sp, 0);
     });
 
-    // Subtle twinkling golden star glints around the 3D Logo
     const glintSpecs = [
-      { x: -242, y: -56, s: 12, phase: 0.3 },
-      { x: 248, y: -44, s: 14, phase: 1.7 },
-      { x: -162, y: 68, s: 10, phase: 3.1 },
-      { x: 186, y: 64, s: 11, phase: 4.5 },
+      { x: -246, y: -50, s: 13, phase: 0.3 },
+      { x: 252, y: -42, s: 15, phase: 1.7 },
+      { x: -164, y: 78, s: 11, phase: 3.1 },
+      { x: 184, y: 74, s: 12, phase: 4.5 },
     ];
     for (const gs of glintSpecs) {
-      const g = this._drawFourPointSparkle(gs.s, 0xFFF9D0);
+      const g = this._drawFourPointSparkle(gs.s, 0xFFFCE0);
       g.x = gs.x;
       g.y = gs.y;
       logoHolder.addChild(g);
       this._logoGlints.push({ node: g, phase: gs.phase });
     }
 
-    // Modern Snow-White 3D Ceramic Settings Button cleanly aligned horizontally with WeChat top-right capsule
+    // Clean Top-Left Glossy White 3D Settings Button aligned horizontally with WeChat top-right capsule
     const settingsBtn = this._createTopSettingsButton();
     settingsBtn.x = 58;
     settingsBtn.y = Math.max(Game.safeTop + 32, 58);
     this.container.addChild(settingsBtn);
 
-    // 4. Lower Interactive CTA Zone — harmoniously centered inside the coastal-turquoise counter front!
-    const isHarbor = theme.topStageKind === 'harbor_pier';
-    const isToyshop = theme.topStageKind === 'toyshop_mascot';
-    const apronTop = Math.round(H * 0.690);
-    const apronH = H - apronTop;
+    // 5. Layer 5: 2026 Top-Grossing Pyramid CTA Hierarchy & 4 Jewel-Gloss Candy Medallions
+    const lowerTop = isToyshop ? plazaBottomY : Math.round(H * 0.690);
+    const lowerH = Math.max(260, H - lowerTop);
     const ctaBaseY = isToyshop
-      ? Math.round(apronTop + apronH * 0.295)
+      ? Math.round(lowerTop + lowerH * (H > 1450 ? 0.28 : 0.30))
       : (isHarbor ? H * 0.808 : H * 0.782);
     const rowGap = isToyshop
-      ? Math.round(Math.min(166, Math.max(146, apronH * 0.355)))
+      ? Math.round(Math.min(156, Math.max(126, lowerH * 0.365)))
       : (isHarbor ? 136 : 152);
-    const mainW = Math.min(376, Math.round(W * 0.50));
-    const subW = Math.min(370, Math.round(W * 0.494));
 
-    // Hero Emerald-Green 3D Push Button ("开始闯关" · "第 N 关")
+    // Strong pyramid hierarchy: HUGE radiant Emerald Play CTA dominates over sleek Sapphire secondary CTA!
+    const mainW = Math.min(396, Math.round(W * 0.53));
+    const mainH = isToyshop ? (H > 1450 ? 116 : 108) : (isHarbor ? 106 : 114);
+    const subW = Math.min(324, Math.round(W * 0.432));
+    const subH = isToyshop ? (H > 1450 ? 86 : 82) : (isHarbor ? 86 : 92);
+
+    // Silky Gaussian-feathered radiant emerald-gold bloom behind hero Play CTA (ZERO hard halo edge!)
+    const glowHolder = new PIXI.Container();
+    glowHolder.x = W / 2;
+    glowHolder.y = ctaBaseY;
+    this.container.addChild(glowHolder);
+    loadImageTexture('subpkg_assets/images/vfx/vfx_soft_glow.png').then((tex) => {
+      if (!tex || glowHolder.destroyed) return;
+      const gsp = new PIXI.Sprite(tex);
+      gsp.anchor.set(0.5, 0.5);
+      gsp.blendMode = PIXI.BLEND_MODES.ADD;
+      gsp.tint = 0x9DFFBA;
+      gsp.width = mainW * 1.38;
+      gsp.height = mainH * 1.95;
+      gsp.alpha = 0.42;
+      glowHolder.addChild(gsp);
+      this._startBtnGlow = gsp;
+    });
+
     const frontierLevel = LevelManager.maxUnlocked;
     const startBtn = createJellyButton({
       label: '开始闯关',
       subLabel: `第 ${frontierLevel} 关`,
       variant: 'green',
       width: mainW,
-      height: isHarbor ? 106 : 114,
+      height: mainH,
       fontSize: 38,
       onTap: () => {
         LevelManager.currentLevelId = LevelManager.maxUnlocked;
@@ -186,17 +222,16 @@ export class HomeScene implements Scene {
     });
     startBtn.x = W / 2;
     startBtn.y = ctaBaseY;
-    this._startBtnSheen = attachButtonGlossSheen(startBtn, mainW, isHarbor ? 106 : 114);
+    this._startBtnSheen = attachButtonGlossSheen(startBtn, mainW, mainH);
     this.container.addChild(startBtn);
     this._startBtn = startBtn;
 
-    // Secondary Sapphire-Blue 3D Button ("经典模式")
     const classicBtn = createJellyButton({
       label: '经典模式',
       variant: 'blue',
       width: subW,
-      height: isHarbor ? 88 : 94,
-      fontSize: 36,
+      height: subH,
+      fontSize: 33,
       onTap: () => {
         DailyChallengeManager.setActiveMode('classic');
         this._trackModeEnter('classic');
@@ -207,17 +242,18 @@ export class HomeScene implements Scene {
     classicBtn.y = ctaBaseY + rowGap;
     this.container.addChild(classicBtn);
 
-    // 5. Flanking 4 Snow-White 3D Ceramic Dock Tiles (排行/皮肤 on left, 每日/福利 on right)
-    const leftX = Math.max(88, Math.round(W * 0.132));
-    const rightX = Math.min(W - 88, Math.round(W * 0.868));
-    const row1Y = ctaBaseY - 4;
-    const row2Y = ctaBaseY + rowGap - 4;
-    const tileSize = isHarbor ? 88 : 94;
+    // 4 Vibrant Distinct Jewel-Gloss Circular 3D Medallions (Gold / Violet / Cyan / Coral!)
+    const leftX = Math.max(88, Math.round(W * 0.130));
+    const rightX = Math.min(W - 88, Math.round(W * 0.870));
+    const row1Y = ctaBaseY - (H > 1450 ? 6 : 12);
+    const row2Y = ctaBaseY + rowGap - (H > 1450 ? 4 : 6);
+    const medSize = H > 1450 ? 94 : 86;
 
     const rankWidget = createSculptedWidget({
       iconTexture: getUiIconTexture('trophy'),
       label: '排行',
-      iconSize: tileSize,
+      iconSize: medSize,
+      medallionVariant: 'gold',
       onTap: () => {
         this._trackModeEnter('rank');
         SceneManager.switchTo('rank');
@@ -230,7 +266,8 @@ export class HomeScene implements Scene {
     const skinWidget = createSculptedWidget({
       iconTexture: getUiIconTexture('skin'),
       label: '皮肤',
-      iconSize: tileSize,
+      iconSize: medSize,
+      medallionVariant: 'violet',
       badgeText: SkinManager.hasLockedAdSkins() ? '换主题' : undefined,
       onTap: () => {
         SkinManager.returnScene = 'home';
@@ -246,7 +283,8 @@ export class HomeScene implements Scene {
     const dailyWidget = createSculptedWidget({
       iconTexture: getUiIconTexture('daily'),
       label: '每日',
-      iconSize: tileSize,
+      iconSize: medSize,
+      medallionVariant: 'cyan',
       badgeText: isFreeDaily ? '免费' : undefined,
       onTap: () => {
         this._trackModeEnter('daily');
@@ -260,7 +298,8 @@ export class HomeScene implements Scene {
     const clubWidget = createSculptedWidget({
       iconTexture: getUiIconTexture('gift'),
       label: '福利',
-      iconSize: tileSize,
+      iconSize: medSize,
+      medallionVariant: 'coral',
       onTap: () => {
         this._trackModeEnter('game_club');
         this._handleRewardsTap();
@@ -288,7 +327,7 @@ export class HomeScene implements Scene {
     btn.hitArea = new PIXI.RoundedRectangle(-38, -38, 76, 76, 20);
 
     const shadow = new PIXI.Graphics();
-    shadow.beginFill(0x0B2E38, 0.24);
+    shadow.beginFill(0x0B3D78, 0.24);
     shadow.drawRoundedRect(-30, -24 + 8, 60, 56, 16);
     shadow.endFill();
     btn.addChild(shadow);
@@ -320,41 +359,41 @@ export class HomeScene implements Scene {
   }
 
   /**
-   * True 4-Layer Living 3D Toyshop Diorama (v1.3.0):
-   *  - Volumetric sunlit window beams & drifting golden dust motes
-   *  - Standalone Pixar 3D Waving Shiba grounded on oak counter (breathing + tap-to-cheer!)
-   *  - Standalone 3D Gacha Machine populated live with 7 animated High-DPI 3D Blindbox Toys
-   *    enclosed behind a glossy blown-glass specular dome (bobbing + tap-to-tumble!)
+   * 5-Layer Living Sky-Toyland Hero Stage (v1.4.0):
+   *  - Grounded precisely inside the sunlit floating snow-white marble & mint-crystal circular plaza!
+   *  - Left: Dynamic waving Red-Scarf Pixar 3D Shiba (breathing + tap-to-cheer elastic hop & stars!)
+   *  - Right: Jewel-like Gold/Coral/Cyan Crystal Gacha Machine filled LIVE with 7 animated 3D Blindbox Toys
+   *    enclosed behind a glossy blown-glass dome (bobbing + tap-to-tumble & sparkle burst!)
    */
-  private _buildToyshopHeroStage(W: number, H: number): void {
-    const stageScale = Math.min(1.15, Math.max(1.0, (H / 1334) * 0.96));
-    const counterRestY = Math.round(H * 0.654);
+  private _buildToyshopHeroStage(W: number, _H: number, bgScale: number, plazaCenterY: number): void {
+    const stageScale = Math.min(1.06, Math.max(0.95, bgScale * 0.96));
 
-    // Layer A: Standalone Pixar 3D Waving Shiba on Left of Oak Counter w/ soft Gaussian contact shadow
-    const shibaX = Math.round(W * 0.278);
-    const shibaH = Math.round(392 * stageScale);
-    this._shibaBaseY = counterRestY;
+    // Left-Center on Sunlit Marble Circle: Dynamic Red-Scarf Waving Pixar 3D Shiba
+    const shibaX = Math.round(W * 0.308);
+    const shibaRestY = plazaCenterY + Math.round(32 * stageScale);
+    const shibaH = Math.round(356 * stageScale);
+    this._shibaBaseY = shibaRestY;
 
     const shibaShadow = new PIXI.Container();
-    shibaShadow.x = shibaX - 8;
-    shibaShadow.y = counterRestY - 2;
+    shibaShadow.x = shibaX - 4;
+    shibaShadow.y = shibaRestY - 2;
     this.container.addChild(shibaShadow);
     this._shibaShadow = shibaShadow;
     loadImageTexture('images/contact_shadow_soft.png').then((tex) => {
       if (!tex || shibaShadow.destroyed) return;
       const sp = new PIXI.Sprite(tex);
       sp.anchor.set(0.5, 0.5);
-      sp.width = Math.round(268 * stageScale);
-      sp.height = Math.round(60 * stageScale);
+      sp.width = Math.round(234 * stageScale);
+      sp.height = Math.round(54 * stageScale);
       shibaShadow.addChild(sp);
     });
 
     const shibaWrap = new PIXI.Container();
     shibaWrap.x = shibaX;
-    shibaWrap.y = counterRestY;
+    shibaWrap.y = shibaRestY;
     shibaWrap.eventMode = 'static';
     shibaWrap.cursor = 'pointer';
-    shibaWrap.hitArea = new PIXI.Rectangle(-140 * stageScale, -shibaH, 280 * stageScale, shibaH);
+    shibaWrap.hitArea = new PIXI.Rectangle(-130 * stageScale, -shibaH, 260 * stageScale, shibaH);
     this.container.addChild(shibaWrap);
     this._shibaWrap = shibaWrap;
 
@@ -370,14 +409,14 @@ export class HomeScene implements Scene {
     shibaWrap.on('pointertap', () => {
       AudioManager.play('mascotCheer');
       this._shibaCheerTimer = 0.62;
-      this._spawnSparkleBurst(shibaX + 26, counterRestY - shibaH * 0.68, 9, 0xFFE066);
+      this._spawnSparkleBurst(shibaX, shibaRestY - shibaH * 0.68, 10, 0xFFE45E);
     });
 
-    // Layer C: Standalone 3D Gacha Machine + 7 Live 3D Blindbox Toys + Crystal Glass Dome on Right of Counter!
-    const gachaX = Math.round(W * 0.728);
-    const gachaBaseY = Math.round(H * 0.658);
-    const gachaW = Math.round(234 * stageScale);
-    const gachaH = Math.round(gachaW * (520 / 281));
+    // Right-Center on Sunlit Marble Circle: Jewel-Like Gold/Coral/Cyan Crystal Gacha + 7 Live 3D Toys!
+    const gachaX = Math.round(W * 0.692);
+    const gachaBaseY = plazaCenterY + Math.round(28 * stageScale);
+    const gachaW = Math.round(208 * stageScale);
+    const gachaH = Math.round(gachaW * (520 / 267));
 
     const gachaShadow = new PIXI.Container();
     gachaShadow.x = gachaX;
@@ -388,7 +427,7 @@ export class HomeScene implements Scene {
       const sp = new PIXI.Sprite(tex);
       sp.anchor.set(0.5, 0.5);
       sp.width = Math.round(gachaW * 1.16);
-      sp.height = Math.round(54 * stageScale);
+      sp.height = Math.round(50 * stageScale);
       gachaShadow.addChild(sp);
     });
 
@@ -406,13 +445,12 @@ export class HomeScene implements Scene {
     const glassLayer = new PIXI.Container();
     gachaWrap.addChild(backLayer, toysClipLayer, glassLayer);
 
-    // Exact measured glass dome center & radii matching home_gacha_back.png (281x520, globe_cy=0.342)
+    // Exact measured glass sphere cavity matching home_gacha_back.png (267x520, globe_cy=0.340)
     const globeCx = 0;
-    const globeCy = -gachaH * 0.662;
-    const globeRx = gachaW * 0.455;
+    const globeCy = -gachaH * 0.660;
+    const globeRx = gachaW * 0.458;
     const globeRy = gachaH * 0.208;
 
-    // Smooth elliptical interior glass mask so bouncing 3D toys stay cleanly enclosed inside the sphere!
     const domeMask = new PIXI.Graphics();
     domeMask.beginFill(0xFFFFFF, 1);
     domeMask.drawEllipse(globeCx, globeCy, globeRx * 0.94, globeRy * 0.96);
@@ -420,16 +458,13 @@ export class HomeScene implements Scene {
     gachaWrap.addChild(domeMask);
     toysClipLayer.mask = domeMask;
 
-    // Populate 7 real High-DPI 3D pieces (reflecting player's equipped piece pack!) in a balanced 3D pile
+    // 7 real High-DPI 3D pieces (reflecting player's equipped skin pack!) playfully packed inside the glass dome
     const toyLayout: Array<{ colorIdx: number; nx: number; ny: number; sizeMul: number; rot: number; phase: number }> = [
-      // Back depth tier (all faces clearly peeking out!)
       { colorIdx: 4, nx: -0.44, ny: -0.34, sizeMul: 0.35, rot: -0.15, phase: 0.4 },
       { colorIdx: 6, nx: +0.44, ny: -0.30, sizeMul: 0.35, rot: +0.16, phase: 1.5 },
       { colorIdx: 0, nx: -0.02, ny: -0.40, sizeMul: 0.36, rot: -0.05, phase: 2.6 },
-      // Mid tier
       { colorIdx: 5, nx: -0.47, ny: +0.14, sizeMul: 0.37, rot: -0.12, phase: 3.4 },
       { colorIdx: 3, nx: +0.45, ny: +0.14, sizeMul: 0.37, rot: +0.12, phase: 4.3 },
-      // Front hero tier pressed against front glass
       { colorIdx: 2, nx: -0.19, ny: +0.40, sizeMul: 0.38, rot: -0.07, phase: 5.2 },
       { colorIdx: 1, nx: +0.20, ny: +0.34, sizeMul: 0.40, rot: +0.08, phase: 0.9 },
     ];
@@ -477,7 +512,7 @@ export class HomeScene implements Scene {
         gsp.x = globeCx;
         gsp.y = globeCy;
         gsp.width = gachaW * 0.97;
-        gsp.height = gachaH * 0.434;
+        gsp.height = gachaH * 0.432;
         glassLayer.addChild(gsp);
       }
     });
@@ -488,35 +523,40 @@ export class HomeScene implements Scene {
       for (const toy of this._gachaToys) {
         toy.jumpVel = -(120 + Math.random() * 95);
       }
-      this._spawnSparkleBurst(gachaX, gachaBaseY + globeCy, 8, 0xA5F3FC);
+      this._spawnSparkleBurst(gachaX, gachaBaseY + globeCy, 9, 0x7DF9FF);
     });
+  }
 
-    // Layer D: Floating warm sunlit golden dust motes across the sunlit room
-    const moteSpecs = [
-      { x: W * 0.14, y: H * 0.31, r: 4.6, phase: 0.2, speed: 1.5 },
-      { x: W * 0.46, y: H * 0.34, r: 3.6, phase: 1.4, speed: 1.9 },
-      { x: W * 0.60, y: H * 0.28, r: 4.8, phase: 2.3, speed: 1.4 },
-      { x: W * 0.86, y: H * 0.36, r: 3.8, phase: 3.7, speed: 2.0 },
-      { x: W * 0.50, y: H * 0.46, r: 3.2, phase: 4.8, speed: 1.7 },
+  private _buildForegroundParallaxBubbles(W: number, H: number): void {
+    const specs = [
+      { x: W * 0.08, y: H * 0.42, size: 46, speedY: 22, ampX: 11, phase: 0.4 },
+      { x: W * 0.92, y: H * 0.36, size: 52, speedY: 19, ampX: 12, phase: 1.8 },
+      { x: W * 0.14, y: H * 0.72, size: 34, speedY: 26, ampX: 8, phase: 3.1 },
+      { x: W * 0.88, y: H * 0.68, size: 38, speedY: 24, ampX: 10, phase: 4.4 },
+      { x: W * 0.52, y: H * 0.30, size: 28, speedY: 18, ampX: 9, phase: 2.2 },
     ];
-    for (const m of moteSpecs) {
-      const g = new PIXI.Graphics();
-      g.beginFill(0xFFF6C2, 0.54);
-      g.drawCircle(0, 0, m.r * 1.5);
-      g.endFill();
-      g.beginFill(0xFFFFFF, 0.92);
-      g.drawCircle(0, 0, m.r * 0.6);
-      g.endFill();
-      g.x = m.x;
-      g.y = m.y;
-      this.container.addChild(g);
-      this._motes.push({
-        node: g,
-        baseX: m.x,
-        baseY: m.y,
-        ampY: 8 + m.r * 1.2,
-        phase: m.phase,
-        speed: m.speed,
+    for (const s of specs) {
+      const holder = new PIXI.Container();
+      holder.x = s.x;
+      holder.y = s.y;
+      holder.alpha = 0.76;
+      this.container.addChild(holder);
+      loadImageTexture('images/bubble_iridescent_3d.png').then((tex) => {
+        if (!tex || holder.destroyed) return;
+        const sp = new PIXI.Sprite(tex);
+        sp.anchor.set(0.5, 0.5);
+        sp.width = s.size;
+        sp.height = s.size;
+        holder.addChild(sp);
+      });
+      this._bubbles.push({
+        node: holder,
+        baseX: s.x,
+        y: s.y,
+        speedY: s.speedY,
+        ampX: s.ampX,
+        phase: s.phase,
+        maxH: H,
       });
     }
   }
@@ -661,15 +701,15 @@ export class HomeScene implements Scene {
     if (!this._fxLayer || this._fxLayer.destroyed) return;
     for (let i = 0; i < count; i++) {
       const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
-      const speed = 110 + Math.random() * 140;
-      const g = this._drawFourPointSparkle(10 + Math.random() * 7, i % 2 === 0 ? color : 0xFFFFFF);
+      const speed = 115 + Math.random() * 145;
+      const g = this._drawFourPointSparkle(11 + Math.random() * 7, i % 2 === 0 ? color : 0xFFFFFF);
       g.x = cx + (Math.random() - 0.5) * 24;
       g.y = cy + (Math.random() - 0.5) * 24;
       this._fxLayer.addChild(g);
       this._sparkles.push({
         node: g,
         vx: Math.cos(ang) * speed,
-        vy: Math.sin(ang) * speed - 60,
+        vy: Math.sin(ang) * speed - 65,
         life: 0,
         maxLife: 0.55 + Math.random() * 0.25,
       });
@@ -694,13 +734,15 @@ export class HomeScene implements Scene {
     const safeDt = Math.min(0.05, Math.max(0, dt));
     this._animClock += safeDt;
 
-    // Gentle floating 3D Logo + twinkling glints
+    // Gentle floating Crown Logo + twinkling glints
     if (this._logoSprite) {
-      this._logoSprite.y = this._logoBaseY + Math.sin(this._animClock * 1.9) * 5;
+      this._logoSprite.y = this._logoBaseY + Math.sin(this._animClock * 2.0) * 5;
+      const lb = 1 + Math.sin(this._animClock * 2.0) * 0.011;
+      this._logoSprite.scale.set(lb, lb);
     }
     for (const gl of this._logoGlints) {
       const tw = 0.5 + 0.5 * Math.sin(this._animClock * 3.3 + gl.phase);
-      gl.node.scale.set(0.6 + tw * 0.65);
+      gl.node.scale.set(0.55 + tw * 0.7);
       gl.node.alpha = 0.35 + tw * 0.65;
     }
 
@@ -709,20 +751,20 @@ export class HomeScene implements Scene {
       if (this._shibaCheerTimer > 0) {
         this._shibaCheerTimer = Math.max(0, this._shibaCheerTimer - safeDt);
         const t = 1 - this._shibaCheerTimer / 0.62;
-        const hop = Math.sin(t * Math.PI) * 32;
-        const sq = Math.sin(t * Math.PI * 2) * 0.08;
+        const hop = Math.sin(t * Math.PI) * 34;
+        const sq = Math.sin(t * Math.PI * 2) * 0.085;
         this._shibaWrap.y = this._shibaBaseY - hop;
         this._shibaWrap.scale.set(1 - sq, 1 + sq);
         this._shibaWrap.rotation = Math.sin(t * Math.PI * 3) * 0.075;
         if (this._shibaShadow) {
-          const shS = 1 - (hop / 32) * 0.24;
+          const shS = 1 - (hop / 34) * 0.26;
           this._shibaShadow.scale.set(shS, shS);
         }
       } else {
         const breathe = Math.sin(this._animClock * 2.6);
         this._shibaWrap.y = this._shibaBaseY;
-        this._shibaWrap.scale.set(1 - breathe * 0.013, 1 + breathe * 0.022);
-        this._shibaWrap.rotation = Math.sin(this._animClock * 1.7) * 0.024;
+        this._shibaWrap.scale.set(1 - breathe * 0.014, 1 + breathe * 0.023);
+        this._shibaWrap.rotation = Math.sin(this._animClock * 1.7) * 0.025;
         if (this._shibaShadow) {
           this._shibaShadow.scale.set(1 - breathe * 0.02, 1);
         }
@@ -758,10 +800,12 @@ export class HomeScene implements Scene {
       toy.sprite.rotation = toy.baseRot + idleTilt + (toy.jumpOffset < 0 ? Math.sin(this._animClock * 16 + toy.phase) * 0.25 : 0);
     }
 
-    // Drifting sunlit motes
-    for (const m of this._motes) {
-      m.node.y = m.baseY + Math.sin(this._animClock * m.speed + m.phase) * m.ampY;
-      m.node.alpha = 0.55 + Math.sin(this._animClock * 2.3 + m.phase) * 0.35;
+    // Foreground parallax soap bubbles drifting smoothly upward
+    for (const b of this._bubbles) {
+      b.y -= b.speedY * safeDt;
+      if (b.y < -60) b.y = b.maxH + 60;
+      b.node.y = b.y;
+      b.node.x = b.baseX + Math.sin(this._animClock * 1.3 + b.phase) * b.ampX;
     }
 
     // Oak theme sample orbs
@@ -769,7 +813,7 @@ export class HomeScene implements Scene {
       item.sprite.y = item.baseY + Math.sin(this._animClock * 2.4 + item.phase) * 3.2;
     }
 
-    // Update interactive burst sparkles
+    // Interactive burst sparkles
     for (let i = this._sparkles.length - 1; i >= 0; i--) {
       const sp = this._sparkles[i];
       sp.life += safeDt;
@@ -787,13 +831,16 @@ export class HomeScene implements Scene {
       sp.node.scale.set(1 - p * 0.55);
     }
 
-    // Hero CTA gentle pulse + sweeping specular gloss sheen
+    // Hero CTA breathing pulse + radiant glow aura + sweeping diagonal specular sheen
     if (this._startBtn) {
-      const pulse = 1 + Math.sin(this._animClock * 2.8) * 0.015;
+      const pulse = 1 + Math.sin(this._animClock * 2.8) * 0.018;
       this._startBtn.scale.set(pulse, pulse);
+      if (this._startBtnGlow && !this._startBtnGlow.destroyed) {
+        this._startBtnGlow.alpha = 0.30 + Math.sin(this._animClock * 2.8) * 0.16;
+      }
     }
     if (this._startBtnSheen && !this._startBtnSheen.destroyed) {
-      const cycle = (this._animClock % 2.6) / 2.6;
+      const cycle = (this._animClock % 2.4) / 2.4;
       this._startBtnSheen.x = cycle < 0.36 ? -260 + (cycle / 0.36) * 540 : -260;
     }
   }
