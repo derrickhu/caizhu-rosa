@@ -72,17 +72,25 @@ async function main(): Promise<void> {
 
     Game.init(canvas);
 
+    // Start scene update loop BEFORE entering LoadingScene so Frame 1 (0%) animates at 60 FPS!
+    Game.ticker.add(() => {
+      const dt = Game.ticker.deltaMS / 1000;
+      SceneManager.current?.update?.(dt);
+    });
+
     const loadingScene = new LoadingScene();
     SceneManager.register(loadingScene);
-    await loadImageTexture('images/loading_screen.jpg');
+    // Preload lightweight main-package splash layers in parallel so 0% is instantly rich & animated!
+    await Promise.all([
+      loadImageTexture('images/loading_screen.jpg'),
+      loadImageTexture('images/logo_cz5.png'),
+      loadImageTexture('images/home_shiba_hero_3d.png'),
+      loadImageTexture('images/contact_shadow_soft.png'),
+    ]);
     SceneManager.switchTo('loading');
 
     await loadWechatSubpackage('assets');
-    await Promise.all([
-      loadGameFonts(),
-      loadImageTexture('subpkg_assets/images/ui/logo_cz5.png'),
-      loadImageTexture('subpkg_assets/images/themes/toyshop/mascot_shiba_loading.png'),
-    ]);
+    await loadGameFonts();
     loadingScene.addGameTitle();
     await Promise.all([
       loadWechatSubpackage('level'),
@@ -149,11 +157,6 @@ async function main(): Promise<void> {
     SceneManager.register(levelScene);
     SceneManager.register(rankScene);
     SceneManager.register(skinScene);
-
-    Game.ticker.add(() => {
-      const dt = Game.ticker.deltaMS / 1000;
-      SceneManager.current?.update?.(dt);
-    });
 
     // Enter home scene
     SceneManager.switchTo('home');

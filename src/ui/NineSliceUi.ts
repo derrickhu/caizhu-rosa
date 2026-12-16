@@ -304,7 +304,8 @@ export function attachButtonGlossSheen(btn: PIXI.Container, width: number, heigh
 }
 
 /**
- * Frameless sculpted 3D side widget icon + compact deep-navy capsule label.
+ * Modern 2026 Snow-White 3D Ceramic Tile Side Widget (排行 / 皮肤 / 每日 / 福利)
+ * with vivid 3D icon centered inside the glossy ceramic tile and crisp candy-outlined label below.
  */
 export function createSculptedWidget(opts: {
   iconTexture: PIXI.Texture | null;
@@ -314,25 +315,49 @@ export function createSculptedWidget(opts: {
   badgeText?: string;
   onTap: () => void;
 }): PIXI.Container {
-  const iconSize = opts.iconSize ?? 92;
+  const tileSize = opts.iconSize ?? 94;
   const wrap = new PIXI.Container();
   wrap.eventMode = 'static';
   wrap.cursor = 'pointer';
-  wrap.hitArea = new PIXI.RoundedRectangle(-iconSize * 0.62, -iconSize * 0.60, iconSize * 1.24, iconSize * 1.45, 22);
+  wrap.hitArea = new PIXI.RoundedRectangle(-tileSize * 0.62, -tileSize * 0.58, tileSize * 1.24, tileSize * 1.48, 24);
 
+  // Soft cast drop shadow beneath the snow-white ceramic tile
   const sh = new PIXI.Graphics();
-  sh.beginFill(0x142A36, 0.24);
-  sh.drawEllipse(0, iconSize * 0.42, iconSize * 0.38, iconSize * 0.13);
+  sh.beginFill(0x0B2E38, 0.28);
+  sh.drawRoundedRect(-tileSize * 0.47, -tileSize * 0.40 + 8, tileSize * 0.94, tileSize * 0.92, 24);
   sh.endFill();
   wrap.addChild(sh);
 
+  // Glossy snow-white 3D ceramic rounded-square dock tile
+  const tileHolder = new PIXI.Container();
+  wrap.addChild(tileHolder);
+  const fallbackTile = new PIXI.Graphics();
+  fallbackTile.lineStyle(3, 0xE2EEF5, 0.96);
+  fallbackTile.beginFill(0xF8FCFF, 1);
+  fallbackTile.drawRoundedRect(-tileSize / 2, -tileSize / 2, tileSize, tileSize, 24);
+  fallbackTile.endFill();
+  tileHolder.addChild(fallbackTile);
+
+  loadImageTexture(`${UI}btn_widget_tile_3d.png`).then((tileTex) => {
+    if (!tileTex || tileHolder.destroyed) return;
+    tileHolder.removeChildren();
+    const sp = new PIXI.Sprite(tileTex);
+    sp.anchor.set(0.5, 0.5);
+    sp.width = tileSize;
+    sp.height = tileSize;
+    tileHolder.addChild(sp);
+  });
+
+  // Colorful 3D sculpted icon nested snugly inside the ceramic tile
   const iconHolder = new PIXI.Container();
+  iconHolder.y = -2;
   wrap.addChild(iconHolder);
 
   const attachSprite = (tex: PIXI.Texture) => {
     const sp = new PIXI.Sprite(tex);
     sp.anchor.set(0.5, 0.5);
-    const scale = iconSize / Math.max(1, Math.max(tex.width, tex.height));
+    const maxDim = tileSize * 0.72;
+    const scale = maxDim / Math.max(1, Math.max(tex.width, tex.height));
     sp.width = tex.width * scale;
     sp.height = tex.height * scale;
     iconHolder.addChild(sp);
@@ -346,34 +371,29 @@ export function createSculptedWidget(opts: {
     });
   }
 
-  const pillW = Math.max(76, opts.label.length * 24 + 26);
-  const pillH = 30;
-  const pillY = iconSize * 0.52;
-  const pill = new PIXI.Graphics();
-  pill.beginFill(0x162D42, 0.94);
-  pill.drawRoundedRect(-pillW / 2, pillY - pillH / 2, pillW, pillH, pillH / 2);
-  pill.endFill();
-  wrap.addChild(pill);
-
-  const txt = new PIXI.Text(opts.label, new PIXI.TextStyle({
-    fontFamily: getHeavyFont(),
-    fontSize: 19,
-    fontWeight: 'bold',
-    fill: 0xFFFDF7,
+  // Clean frameless candy-outlined white label (no muddy dark capsule!)
+  const labelY = tileSize * 0.50 + 18;
+  const txt = new PIXI.Text(opts.label, createCandyTextStyle({
+    fontSize: 22,
+    fill: '#FFFFFF',
+    stroke: 0x0F4858,
+    strokeThickness: 5,
+    shadowColor: 0x082B36,
+    shadowDistance: 2,
   }));
   txt.anchor.set(0.5, 0.5);
-  txt.y = pillY;
+  txt.y = labelY;
   wrap.addChild(txt);
 
   if (opts.badgeText) {
     const bw = Math.max(58, opts.badgeText.length * 14 + 18);
     const badge = new PIXI.Container();
-    badge.x = iconSize * 0.36;
-    badge.y = -iconSize * 0.38;
+    badge.x = tileSize * 0.36;
+    badge.y = -tileSize * 0.44;
     const bg = new PIXI.Graphics();
-    bg.lineStyle(2, 0xFFF8D6, 0.96);
-    bg.beginFill(0xF43F5E, 0.98);
-    bg.drawRoundedRect(-bw / 2, -12, bw, 24, 12);
+    bg.lineStyle(2.5, 0xFFFFFF, 0.98);
+    bg.beginFill(0xFF4769, 1);
+    bg.drawRoundedRect(-bw / 2, -13, bw, 26, 13);
     bg.endFill();
     badge.addChild(bg);
     const bt = new PIXI.Text(opts.badgeText, new PIXI.TextStyle({

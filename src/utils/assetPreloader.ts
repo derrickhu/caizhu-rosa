@@ -2,6 +2,9 @@ import { loadImageTexture } from './imageTexture';
 
 export const IMAGE_ASSETS: readonly string[] = [
   'images/loading_screen.jpg',
+  'images/logo_cz5.png',
+  'images/home_shiba_hero_3d.png',
+  'images/contact_shadow_soft.png',
   // Unified 3D Title Logo & UI Kits (Route A — Blender 5.2 + Sculpted 3D Icons)
   'subpkg_assets/images/ui/logo_cz5.png',
   'subpkg_assets/images/ui/btn_green_9slice.png',
@@ -47,6 +50,8 @@ export const IMAGE_ASSETS: readonly string[] = [
   'subpkg_assets/images/ui/shield_2_silver.png',
   'subpkg_assets/images/ui/shield_3_bronze.png',
   'subpkg_assets/images/ui/btn_back_white_3d.png',
+  'subpkg_assets/images/ui/btn_widget_tile_3d.png',
+  'subpkg_assets/images/ui/btn_settings_white_3d.png',
   'subpkg_assets/images/vfx/vfx_match_starburst.png',
   'subpkg_assets/images/vfx/vfx_soft_glow.png',
   'subpkg_assets/images/vfx/vfx_sparkle_4pt.png',
