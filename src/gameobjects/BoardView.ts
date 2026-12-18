@@ -11,7 +11,7 @@ import { getPieceDisplayColor, isMovablePiece, isRocketPiece, type Piece } from 
 import { AudioManager } from '@/core/AudioManager';
 import { Platform } from '@/core/PlatformService';
 import { SkinManager } from '@/managers/SkinManager';
-import { BoardPerspective, TOYSHOP_BOARD_QUAD_NORM } from '@/utils/boardPerspective';
+import { BoardPerspective, toyshopFrame } from '@/utils/boardPerspective';
 import { createCandyTextStyle } from '@/utils/fontLoader';
 
 export type BoardInteractionMode = 'normal' | 'crossClear' | 'colorBlast' | 'wildPick';
@@ -97,12 +97,13 @@ export class BoardView extends PIXI.Container {
     const activeTheme = SkinManager.getSelectedTheme();
     if (activeTheme.id === 'toyshop') {
       // TRUE 2.5D Tabletop Perspective Mode: matches the baked 3D honey-oak wooden tray & 9x9 perspective tiles!
-      this._perspective = new BoardPerspective(TOYSHOP_BOARD_QUAD_NORM, logicWidth, logicHeight, BOARD_SIZE);
+      const frame = toyshopFrame(logicWidth, logicHeight);
+      this._perspective = new BoardPerspective(frame.quad, logicWidth, logicHeight, BOARD_SIZE);
       this._cellSize = Math.round(this._perspective.avgCellW);
       this._boardPixelSize = Math.round(this._perspective.avgCellW * BOARD_SIZE);
       this._ballRadius = Math.round(this._perspective.avgCellW * 0.455);
-      this._visualTopY = Math.round(logicHeight * (460 / 1334));
-      this._visualBottomY = Math.round(logicHeight * (1076 / 1334));
+      this._visualTopY = Math.round(frame.y + frame.height * (460 / 1334));
+      this._visualBottomY = Math.round(frame.y + frame.height * (1076 / 1334));
       this.x = 0;
       this.y = 0;
       this._bgGraphics.clear();
@@ -508,6 +509,7 @@ export class BoardView extends PIXI.Container {
         result.changedPieces,
         false,
         {
+          origin: pos,
           rocketBeams: result.rocketBeams,
           synthesizedPiece: result.synthesizedPiece,
         },
@@ -722,6 +724,7 @@ export class BoardView extends PIXI.Container {
         false,
         {
           rocketBeams: result.rocketBeams,
+          origin: to,
           synthesizedPiece: result.synthesizedPiece,
           comboStreak: result.comboStreak,
           goldMultiplier: result.goldMultiplier,
@@ -807,21 +810,22 @@ export class BoardView extends PIXI.Container {
         const nextScale = this._cellDepthScale(nextPos.row, nextPos.col);
         ball.zIndex = Math.max(prevPos.row, nextPos.row) * 20 + nextPos.col + 15;
         const hopState = { t: 0 };
+        const duration = path.length <= 3 ? 0.084 : 0.054;
+        TweenManager.to({ target: hopState, props: { t: 1 }, duration });
 
         TweenManager.to({
           target: ball.scale,
           props: { x: nextScale, y: nextScale },
-          duration: 0.048,
+          duration,
           ease: Ease.linear,
         });
         TweenManager.to({
           target: ball,
           props: { x: center.x, y: center.y },
-          duration: 0.048,
+          duration,
           ease: Ease.linear,
           onUpdate: () => {
-            hopState.t = Math.min(1, hopState.t + 0.34);
-            ball.setLiftHeight(Math.sin(hopState.t * Math.PI) * 16);
+            ball.setLiftHeight(Math.sin(hopState.t * Math.PI) * this._ballRadius * 0.55);
           },
           onComplete: () => {
             ball.setLiftHeight(0);
@@ -847,6 +851,7 @@ export class BoardView extends PIXI.Container {
       comboStreak?: number;
       goldMultiplier?: number;
       revealedMysteries?: Point[];
+      origin?: Point;
       instantBlast?: boolean;
     } = {},
   ): Promise<void> {
@@ -867,6 +872,12 @@ export class BoardView extends PIXI.Container {
         : '';
       const rocketBeams = extra.rocketBeams ?? [];
       const lineGroups = this._groupEliminationLines(sorted);
+      // The landing square leads. Equal-distance arms of a cross respond together.
+      // Bombs, rockets and automatic chains retain their own sequencing.
+      const origin = !rocketBeams.length && !bombCells.length && !isAutoChain ? extra.origin : null;
+      const wave = (p: Point, index: number) => origin
+        ? Math.max(Math.abs(p.row - origin.row), Math.abs(p.col - origin.col)) : index;
+      if (origin) sorted.sort((a, b) => wave(a, 0) - wave(b, 0));
       const isBig = eliminated.length >= 6
         || lineGroups.length >= 2
         || scoreDelta >= 16
@@ -877,20 +888,20 @@ export class BoardView extends PIXI.Container {
       // ── ACT 1: Character-Specific Celebration Ripple Wave (snappy on instant Rocket blast!) ──
       const CHARGE_HOLD = extra.instantBlast
         ? 0.06
-        : (bombCells.length > 0 || rocketBeams.length > 0) ? 0.18 : 0.46;
+        : (bombCells.length > 0 || rocketBeams.length > 0) ? 0.18 : 0.29;
       if (!extra.instantBlast) {
         sorted.forEach((pos, idx) => {
           const b = this._balls[pos.row]?.[pos.col];
           if (b) {
             b.zIndex = 300 + pos.row * 20 + pos.col;
-            b.animateMatchCharge(CHARGE_HOLD, idx);
+            b.animateMatchCharge(CHARGE_HOLD, wave(pos, idx));
           }
         });
         lineGroups.forEach((line) => this._spawnLineGlow(line, CHARGE_HOLD));
       }
       AudioManager.play('propSuccess', { volumeMul: 0.48, throttleMs: 80 });
       Platform.vibrateShort(isBig ? 'heavy' : 'medium');
-      EventBus.emit('mascot:react', 'cheer');
+      if (!scoreDelta || !this._feedbackHooks.getScoreTargetGlobal) EventBus.emit('mascot:react', 'cheer');
 
       // ── ACT 2: Staggered Pop Wave + Rocket Laser Beams + Banners + Flying Score Stars ──
       const startPop = () => {
@@ -909,7 +920,7 @@ export class BoardView extends PIXI.Container {
         }
 
         let remaining = sorted.length;
-        const STAGGER = (bombCells.length > 0 || rocketBeams.length > 0) ? 0.022 : 0.042;
+        const STAGGER = (bombCells.length > 0 || rocketBeams.length > 0) ? 0.022 : 0.036;
         const blastCenter = bombCells.length > 0 ? this._averageCenter(bombCells) : null;
 
         sorted.forEach((pos, i) => {
@@ -932,7 +943,7 @@ export class BoardView extends PIXI.Container {
           const distanceDelay = blastCenter
             ? Math.hypot(center.x - blastCenter.x, center.y - blastCenter.y) / this._cellSize * 0.020
             : 0;
-          const delay = isBombTarget ? 0.05 + distanceDelay : i * STAGGER;
+          const delay = isBombTarget ? 0.05 + distanceDelay : wave(pos, i) * STAGGER;
 
           const trigger = { _v: 0 };
           TweenManager.to({
@@ -1677,7 +1688,7 @@ export class BoardView extends PIXI.Container {
     const streak = extra.comboStreak ?? 0;
     const hasMystery = (extra.revealedMysteries?.length ?? 0) > 0;
 
-    if (count < 5 && !isAutoChain && !hasRocket && !hasSynth && !hasGold && streak < 2 && !hasMystery) return;
+    if (count <= 5 && lineCount <= 1 && !isAutoChain && !hasRocket && !hasSynth && !hasGold && streak < 2 && !hasMystery) return;
 
     let text = '五连消除!';
     let fill: [string, string] = ['#FFFDF4', '#FDE047'];
@@ -1930,6 +1941,7 @@ export class BoardView extends PIXI.Container {
               : Math.round(startTotal + totalDelta * ((idx + 1) / chosen.length));
             AudioManager.play('pvcPop', { volumeMul: 0.42, throttleMs: 65 });
             Platform.vibrateShort('light');
+            if (isFinal) EventBus.emit('mascot:react', 'cheer');
             this._feedbackHooks.onScoreStarArrived?.(partial, isFinal, totalDelta);
           },
         });

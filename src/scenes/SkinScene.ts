@@ -1,10 +1,11 @@
+import { counterNav, workshopSurface, actionFace } from '@/ui/WorkshopControls';
 import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { SceneManager, type Scene } from '@/core/SceneManager';
 import { Platform } from '@/core/PlatformService';
 import { SkinManager } from '@/managers/SkinManager';
 import { createBgSprite } from '@/utils/bgHelper';
-import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
+import { loadImageTexture } from '@/utils/imageTexture';
 import { getOrbSkinPreviewTexture, refreshOrbTextures } from '@/utils/orbLoader';
 import type { SkinCategory, SkinDef, OrbSkinDef, BackgroundSkinDef } from '@/config/SkinConfig';
 import { AudioManager } from '@/core/AudioManager';
@@ -13,18 +14,9 @@ import { TweenManager, Ease } from '@/core/TweenManager';
 import {
   createCreamModalPanel,
   createModernFloatingCard,
-  createPillSliceBox,
 } from '@/ui/NineSliceUi';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 
-const UI = 'subpkg_assets/images/ui/';
-
-/**
- * Modern 2026 Glossy Sky-Blue & Snow-White 3D Theme + Piece Boutique (SkinScene).
- *   - ZERO muddy brown wood frames, ZERO procedural green/beige borders, ZERO low-res 2D legacy marbles!
- *   - Full-width luxurious 3D showcase cards displaying 5 animated floating 3D pieces per pack
- *     and full-framed Pixar theme miniatures!
- */
 export class SkinScene implements Scene {
   readonly name = 'skin';
   readonly container = new PIXI.Container();
@@ -74,11 +66,10 @@ export class SkinScene implements Scene {
     const theme = SkinManager.getSelectedTheme();
     this.container.eventMode = 'static';
     this.container.hitArea = new PIXI.Rectangle(0, 0, W, H);
-    this.container.addChild(createBgSprite(theme.gameBg, W, H, theme.palette.fallbackBg));
+    this.container.addChild(createBgSprite(theme.homeBg, W, H, theme.palette.fallbackBg));
 
-    // Velvety royal-indigo dim backdrop
     const scrim = new PIXI.Graphics();
-    scrim.beginFill(0x13224A, 0.72);
+    scrim.beginFill(0x0B265C, 0.56);
     scrim.drawRect(0, 0, W, H);
     scrim.endFill();
     this.container.addChild(scrim);
@@ -92,23 +83,20 @@ export class SkinScene implements Scene {
       width: panelW,
       height: panelH,
       title: '主题与棋子',
-      ribbonVariant: 'violet',
     });
     modal.x = W / 2;
     modal.y = panelY + panelH / 2;
     this.container.addChild(modal);
 
-    // Crisp snow-white 3D Back button top-left
     this._createBackButton(58, Math.max(Game.safeTop + 44, 58));
 
-    // Modern 3D Pill Tabs (Electric-Lime active vs Snow-White idle!)
     this._tabContainer = new PIXI.Container();
     this.container.addChild(this._tabContainer);
     this._renderTabs(W, panelY + 62, panelW);
 
-    const viewportX = panelX + 28;
+    const viewportX = panelX + 35;
     const viewportY = panelY + 148;
-    const viewportW = panelW - 56;
+    const viewportW = panelW - 70;
     const viewportH = panelH - 182;
     this._viewportW = viewportW;
     this._viewportH = viewportH;
@@ -155,40 +143,12 @@ export class SkinScene implements Scene {
   }
 
   private _createBackButton(x: number, y: number): void {
-    const btn = new PIXI.Container();
-    btn.x = x;
-    btn.y = y;
-    btn.eventMode = 'static';
-    btn.cursor = 'pointer';
-    btn.hitArea = new PIXI.RoundedRectangle(-38, -38, 76, 76, 18);
-
-    const sh = new PIXI.Graphics();
-    sh.beginFill(0x0A1533, 0.28);
-    sh.drawRoundedRect(-30, -26, 60, 60, 16);
-    sh.endFill();
-    btn.addChild(sh);
-
-    const holder = new PIXI.Container();
-    btn.addChild(holder);
-    addImageSprite(holder, `${UI}btn_back_white_3d.png`, (sp) => {
-      sp.anchor.set(0.5);
-      sp.width = 70;
-      sp.height = 72;
-    });
-
-    btn.on('pointerdown', () => {
-      AudioManager.play('button');
-      TweenManager.to({ target: btn.scale, props: { x: 0.90, y: 0.90 }, duration: 0.07, ease: Ease.easeOutQuad });
-    });
-    btn.on('pointerup', () => {
-      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutBack });
+    const btn = counterNav('back', () => {
       const target = SkinManager.returnScene || 'home';
       SkinManager.returnScene = 'home';
       SceneManager.switchTo(target);
     });
-    btn.on('pointerupoutside', () => {
-      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutQuad });
-    });
+    btn.position.set(x, y);
     this.container.addChild(btn);
   }
 
@@ -210,14 +170,13 @@ export class SkinScene implements Scene {
     tab.cursor = 'pointer';
     tab.hitArea = new PIXI.RoundedRectangle(0, 0, w, h, h / 2);
 
-    const pillPath = active ? `${UI}ui_pill_row_lime.png` : `${UI}ui_pill_row_white.png`;
-    tab.addChild(createPillSliceBox(pillPath, w, h, active ? 0x45D91A : 0xF3F7FF));
+    tab.addChild(workshopSurface(active ? 'jade' : 'linen', w, h));
 
     const txt = new PIXI.Text(
       label,
       active
-        ? createCandyTextStyle({ fontSize: 26, fill: '#FFFFFF', stroke: 0x155E09, strokeThickness: 5, shadowDistance: 1.5 })
-        : new PIXI.TextStyle({ fontFamily: getHeavyFont(), fontSize: 25, fontWeight: 'bold', fill: 0x35507D }),
+        ? createCandyTextStyle({ fontSize: 26, fill: '#FFFFFF', stroke: 0x0E6B20, strokeThickness: 4.5, shadowDistance: 1.5 })
+        : new PIXI.TextStyle({ fontFamily: getHeavyFont(), fontSize: 25, fontWeight: 'bold', fill: 0x1A3D6B }),
     );
     txt.anchor.set(0.5);
     txt.x = w / 2;
@@ -280,10 +239,10 @@ export class SkinScene implements Scene {
     shell.y = h / 2;
     card.addChild(shell);
 
-    // Subtle soft mint glow tint inside selected card (no harsh neon outline)
+    // Subtle luminous sky tint inside selected card (no harsh neon outline)
     if (selected) {
       const tint = new PIXI.Graphics();
-      tint.beginFill(0x45D91A, 0.09);
+      tint.beginFill(0x24A9FF, 0.09);
       tint.drawRoundedRect(10, 10, w - 20, h - 22, 24);
       tint.endFill();
       card.addChild(tint);
@@ -313,7 +272,7 @@ export class SkinScene implements Scene {
   ): void {
     // Clean soft sky-blue recessed gallery tray showcasing 5 animated 3D pieces!
     const tray = new PIXI.Graphics();
-    tray.beginFill(0xE8F2FF, 1);
+    tray.beginFill(0xEAF4FF, 1);
     tray.drawRoundedRect(20, 18, w - 40, 114, 22);
     tray.endFill();
     card.addChild(tray);
@@ -325,7 +284,7 @@ export class SkinScene implements Scene {
       const tex = getOrbSkinPreviewTexture(skin, ci);
       if (!tex) return;
       const sh = new PIXI.Graphics();
-      sh.beginFill(0x1E3A6E, 0.14);
+      sh.beginFill(0x1A4B84, 0.15);
       sh.drawEllipse(startX + i * spacing, 110, 26, 7);
       sh.endFill();
       card.addChild(sh);
@@ -344,7 +303,7 @@ export class SkinScene implements Scene {
       fontFamily: getHeavyFont(),
       fontSize: 28,
       fontWeight: 'bold',
-      fill: 0x1E3A6E,
+      fill: 0x1A3D6B,
     }));
     name.anchor.set(0, 0.5);
     name.x = 28;
@@ -355,7 +314,7 @@ export class SkinScene implements Scene {
       fontFamily: getHeavyFont(),
       fontSize: 18,
       fontWeight: 'bold',
-      fill: 0x6280B5,
+      fill: 0x4E7299,
     }));
     desc.anchor.set(0, 0.5);
     desc.x = 28;
@@ -402,7 +361,7 @@ export class SkinScene implements Scene {
       fontFamily: getHeavyFont(),
       fontSize: 30,
       fontWeight: 'bold',
-      fill: 0x1E3A6E,
+      fill: 0x1A3D6B,
     }));
     name.anchor.set(0, 0);
     name.x = rightX;
@@ -413,7 +372,7 @@ export class SkinScene implements Scene {
       fontFamily: getHeavyFont(),
       fontSize: 19,
       fontWeight: 'bold',
-      fill: 0x6280B5,
+      fill: 0x4E7299,
       wordWrap: true,
       wordWrapWidth: rightW,
       lineHeight: 28,
@@ -433,43 +392,12 @@ export class SkinScene implements Scene {
     const ph = 52;
     const label = selected ? '✓ 使用中' : unlocked ? '立即换上' : isAdLocked ? '看广告解锁' : SkinManager.getUnlockText(skin);
 
-    const btnPath = selected
-      ? `${UI}ui_btn_play_lime.png`
-      : unlocked
-        ? `${UI}ui_btn_play_blue.png`
-        : isAdLocked
-          ? `${UI}ui_btn_play_gold.png`
-          : `${UI}ui_pill_row_white.png`;
-    const pill = createPillSliceBox(btnPath, pw, ph, selected ? 0x45D91A : unlocked ? 0x2F8AF5 : 0xF59E0B);
-    pill.x = cx - pw / 2;
-    pill.y = cy - ph / 2;
-    card.addChild(pill);
-
-    const t = new PIXI.Text(label, (selected || unlocked || isAdLocked)
-      ? createCandyTextStyle({
-        fontSize: 20,
-        fill: '#FFFFFF',
-        stroke: selected ? 0x155E09 : unlocked ? 0x0C3A7A : 0x7A3904,
-        strokeThickness: 4,
-        shadowDistance: 1.5,
-      })
-      : new PIXI.TextStyle({ fontFamily: getHeavyFont(), fontSize: 18, fontWeight: 'bold', fill: 0x526E9C }));
-    t.anchor.set(0.5);
-    t.x = cx;
-    t.y = cy - 1;
-    card.addChild(t);
-
-    if (isAdLocked) {
-      const holder = new PIXI.Container();
-      holder.x = cx + pw / 2 - 12;
-      holder.y = cy - ph / 2 + 2;
-      card.addChild(holder);
-      addImageSprite(holder, `${UI}icon_ad_ticket_3d.png`, (sp) => {
-        sp.anchor.set(0.5);
-        sp.width = 44;
-        sp.height = 34;
-      });
-    }
+    const status = actionFace({
+      label, width: pw, height: ph, fontSize: 21, adTicket: isAdLocked,
+      variant: selected ? 'jade' : isAdLocked ? 'honey' : 'linen',
+    });
+    status.position.set(cx, cy);
+    card.addChild(status);
   }
 
   private _muteCardSubtreeForHit(root: PIXI.Container): void {

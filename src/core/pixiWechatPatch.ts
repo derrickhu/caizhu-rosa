@@ -38,6 +38,7 @@ if (_api) {
     };
 
     settings.ADAPTER = {
+      ...settings.ADAPTER,
       createCanvas: _create2DCanvas,
       getCanvasRenderingContext2D: (): any => {
         try {

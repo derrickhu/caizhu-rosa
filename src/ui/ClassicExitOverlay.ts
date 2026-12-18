@@ -7,11 +7,6 @@ import { createCreamModalPanel, createJellyButton } from '@/ui/NineSliceUi';
 const PANEL_W = 508;
 const PANEL_H = 516;
 
-/**
- * Modern 2026 Glossy Sky-Blue & Snow-White 3D Pause Overlay:
- *   - Unified Sky-Blue/Snow-White 3D modal + sleek Royal Violet ribbon + baked 3D coral close button
- *   - Vector-smooth white-rimmed Electric-Lime / Sunny-Gold / Juicy-Coral 3D buttons!
- */
 export class ClassicExitOverlay extends PIXI.Container {
   private _panel: PIXI.Container;
   private _onRestart: (() => void) | null = null;
@@ -24,7 +19,7 @@ export class ClassicExitOverlay extends PIXI.Container {
     this.interactiveChildren = true;
 
     const backdrop = new PIXI.Graphics();
-    backdrop.beginFill(0x111E42, 0.72);
+    backdrop.beginFill(0x0B265C, 0.64);
     backdrop.drawRect(0, 0, Game.logicWidth, Game.logicHeight);
     backdrop.endFill();
     backdrop.eventMode = 'static';
@@ -40,13 +35,12 @@ export class ClassicExitOverlay extends PIXI.Container {
       width: PANEL_W,
       height: PANEL_H,
       title: '游戏暂停',
-      ribbonVariant: 'violet',
       onClose: () => this.hide(),
     });
     this._panel.addChild(shell);
 
     const hintPill = new PIXI.Graphics();
-    hintPill.beginFill(0xEBF3FF, 1);
+    hintPill.beginFill(0xEAF4FF, 1);
     hintPill.drawRoundedRect(-196, -158, 392, 42, 21);
     hintPill.endFill();
     this._panel.addChild(hintPill);
@@ -55,7 +49,7 @@ export class ClassicExitOverlay extends PIXI.Container {
       fontFamily: getHeavyFont(),
       fontSize: 20,
       fontWeight: 'bold',
-      fill: 0x35507D,
+      fill: 0x2B578C,
     }));
     hint.anchor.set(0.5);
     hint.y = -137;
@@ -63,7 +57,7 @@ export class ClassicExitOverlay extends PIXI.Container {
 
     const continueBtn = createJellyButton({
       label: '继续游戏',
-      variant: 'green',
+      variant: 'jade',
       width: 356,
       height: 82,
       fontSize: 29,
@@ -74,7 +68,7 @@ export class ClassicExitOverlay extends PIXI.Container {
 
     const restartBtn = createJellyButton({
       label: '重新开始',
-      variant: 'gold',
+      variant: 'linen',
       width: 356,
       height: 78,
       fontSize: 28,
@@ -89,7 +83,7 @@ export class ClassicExitOverlay extends PIXI.Container {
 
     const homeBtn = createJellyButton({
       label: '返回首页',
-      variant: 'coral',
+      variant: 'linen',
       width: 356,
       height: 78,
       fontSize: 28,

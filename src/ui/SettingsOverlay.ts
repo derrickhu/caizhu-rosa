@@ -1,3 +1,4 @@
+import { workshopSurface } from './WorkshopControls';
 import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { Platform } from '@/core/PlatformService';
@@ -9,13 +10,11 @@ import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import {
   createCreamModalPanel,
   createJellyButton,
-  createPillSliceBox,
 } from '@/ui/NineSliceUi';
 
 const PANEL_W = 596;
 const PANEL_H = 656;
 const CARD_W = 498;
-const UI = 'subpkg_assets/images/ui/';
 
 interface ToggleParts {
   bgOn: PIXI.Container;
@@ -24,11 +23,6 @@ interface ToggleParts {
   text: PIXI.Text;
 }
 
-/**
- * Modern 2026 Glossy Sky-Cerulean & Snow-White 3D Settings Modal:
- *   - ZERO muddy brown wood frame, ZERO flat beige procedural boxes, ZERO flat drawn close X!
- *   - Baked 3D coral close button, soft recessed sky-ice rows & elastic animated 3D pill toggles!
- */
 export class SettingsOverlay extends PIXI.Container {
   private _panel: PIXI.Container;
   private _userIdText!: PIXI.Text;
@@ -44,7 +38,7 @@ export class SettingsOverlay extends PIXI.Container {
     this.eventMode = 'static';
 
     const backdrop = new PIXI.Graphics();
-    backdrop.beginFill(0x111E42, 0.72);
+    backdrop.beginFill(0x0B265C, 0.64);
     backdrop.drawRect(0, 0, Game.logicWidth, Game.logicHeight);
     backdrop.endFill();
     backdrop.eventMode = 'static';
@@ -59,8 +53,7 @@ export class SettingsOverlay extends PIXI.Container {
     const shell = createCreamModalPanel({
       width: PANEL_W,
       height: PANEL_H,
-      title: '游 戏 设 置',
-      ribbonVariant: 'violet',
+      title: '游戏设置',
       onClose: () => this.hide(),
     });
     this._panel.addChild(shell);
@@ -68,7 +61,7 @@ export class SettingsOverlay extends PIXI.Container {
     this._musicToggle = this._createSettingRow(-162, '背景音乐', '轻快阳光场景配乐', !AudioManager.musicMuted, (enabled) => {
       AudioManager.musicMuted = !enabled;
     });
-    this._sfxToggle = this._createSettingRow(-48, '互动音效', '拟物点击、落珠与消除音效', !AudioManager.sfxMuted, (enabled) => {
+    this._sfxToggle = this._createSettingRow(-48, '互动音效', '点击、落珠和消除的声音', !AudioManager.sfxMuted, (enabled) => {
       AudioManager.sfxMuted = !enabled;
       if (enabled) AudioManager.play('select');
     });
@@ -76,7 +69,7 @@ export class SettingsOverlay extends PIXI.Container {
 
     const closeBtn = createJellyButton({
       label: '完 成',
-      variant: 'green',
+      variant: 'jade',
       width: 264,
       height: 74,
       fontSize: 28,
@@ -89,7 +82,7 @@ export class SettingsOverlay extends PIXI.Container {
   show(): void {
     this._refreshToggles();
     this._refreshUserId();
-    this._hintText.text = '联系客服或反馈问题时，可一键复制上方 usrid';
+    this._hintText.text = '联系客服或反馈问题时，可一键复制玩家 ID';
     this._panel.x = Game.logicWidth / 2;
     this._panel.y = Game.logicHeight / 2;
     this._panel.scale.set(0.62);
@@ -126,9 +119,9 @@ export class SettingsOverlay extends PIXI.Container {
     row.y = y;
     this._panel.addChild(row);
 
-    // Clean borderless soft periwinkle recessed capsule (ZERO muddy beige box!)
+    // Crisp pale-ice ceramic card inside Bright Toy Boutique modal
     const bg = new PIXI.Graphics();
-    bg.beginFill(0xEBF3FF, 1);
+    bg.beginFill(0xEAF4FF, 1);
     bg.drawRoundedRect(-CARD_W / 2, -48, CARD_W, 96, 26);
     bg.endFill();
     row.addChild(bg);
@@ -137,7 +130,7 @@ export class SettingsOverlay extends PIXI.Container {
       fontFamily: getHeavyFont(),
       fontSize: 27,
       fontWeight: 'bold',
-      fill: 0x1E3A6E,
+      fill: 0x1A3D6B,
     }));
     titleText.x = -CARD_W / 2 + 28;
     titleText.y = -32;
@@ -147,7 +140,7 @@ export class SettingsOverlay extends PIXI.Container {
       fontFamily: getHeavyFont(),
       fontSize: 17,
       fontWeight: 'bold',
-      fill: 0x6280B5,
+      fill: 0x4E7299,
     }));
     subText.x = -CARD_W / 2 + 28;
     subText.y = 6;
@@ -161,12 +154,12 @@ export class SettingsOverlay extends PIXI.Container {
     toggle.hitArea = new PIXI.RoundedRectangle(-56, -28, 112, 56, 28);
     row.addChild(toggle);
 
-    const bgOff = createPillSliceBox(`${UI}ui_pill_row_white.png`, 108, 48, 0xDCE6F7);
+    const bgOff = workshopSurface('linen', 108, 48);
     bgOff.x = -54;
     bgOff.y = -24;
     toggle.addChild(bgOff);
 
-    const bgOn = createPillSliceBox(`${UI}ui_pill_row_lime.png`, 108, 48, 0x45D91A);
+    const bgOn = workshopSurface('jade', 108, 48);
     bgOn.x = -54;
     bgOn.y = -24;
     toggle.addChild(bgOn);
@@ -174,7 +167,7 @@ export class SettingsOverlay extends PIXI.Container {
     const text = new PIXI.Text('', createCandyTextStyle({
       fontSize: 19,
       fill: '#FFFFFF',
-      stroke: 0x155E09,
+      stroke: 0x0E6B20,
       strokeThickness: 3.5,
       shadowDistance: 1,
     }));
@@ -183,7 +176,7 @@ export class SettingsOverlay extends PIXI.Container {
 
     const knob = new PIXI.Container();
     const kg = new PIXI.Graphics();
-    kg.beginFill(0x1E3A6E, 0.18);
+    kg.beginFill(0x1A3D6B, 0.18);
     kg.drawCircle(0, 3, 20);
     kg.endFill();
     kg.beginFill(0xFFFFFF, 1);
@@ -211,16 +204,16 @@ export class SettingsOverlay extends PIXI.Container {
     this._panel.addChild(block);
 
     const bg = new PIXI.Graphics();
-    bg.beginFill(0xEBF3FF, 1);
+    bg.beginFill(0xEAF4FF, 1);
     bg.drawRoundedRect(-CARD_W / 2, -92, CARD_W, 184, 26);
     bg.endFill();
     block.addChild(bg);
 
-    const title = new PIXI.Text('游戏 usrid', new PIXI.TextStyle({
+    const title = new PIXI.Text('玩家 ID', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
       fontSize: 24,
       fontWeight: 'bold',
-      fill: 0x1E3A6E,
+      fill: 0x1A3D6B,
     }));
     title.x = -CARD_W / 2 + 28;
     title.y = -68;
@@ -228,7 +221,7 @@ export class SettingsOverlay extends PIXI.Container {
 
     this._userIdText = new PIXI.Text('', new PIXI.TextStyle({
       fontSize: 18,
-      fill: 0x25539C,
+      fill: 0x1E65A8,
       fontWeight: 'bold',
       fontFamily: getHeavyFont(),
       wordWrap: true,
@@ -249,11 +242,11 @@ export class SettingsOverlay extends PIXI.Container {
       onTap: () => {
         const userId = this._getUserId();
         if (!userId) {
-          Platform.showToast('usrid 获取中');
+          Platform.showToast('正在获取玩家 ID');
           return;
         }
         void Platform.setClipboardData(userId).then((ok) => {
-          Platform.showToast(ok ? 'usrid 已复制' : '复制失败，请长按选择', ok ? 'success' : 'none');
+          Platform.showToast(ok ? '玩家 ID 已复制' : '复制失败，请重试', ok ? 'success' : 'none');
         });
       },
     });
@@ -265,7 +258,7 @@ export class SettingsOverlay extends PIXI.Container {
       fontFamily: getHeavyFont(),
       fontSize: 16,
       fontWeight: 'bold',
-      fill: 0x6280B5,
+      fill: 0x56789E,
     }));
     this._hintText.x = -CARD_W / 2 + 28;
     this._hintText.y = 48;
@@ -278,8 +271,8 @@ export class SettingsOverlay extends PIXI.Container {
     parts.text.text = enabled ? '开' : '关';
     parts.text.x = enabled ? -18 : 18;
     parts.text.style = enabled
-      ? createCandyTextStyle({ fontSize: 19, fill: '#FFFFFF', stroke: 0x155E09, strokeThickness: 3.5, shadowDistance: 1 })
-      : new PIXI.TextStyle({ fontFamily: getHeavyFont(), fontSize: 19, fontWeight: 'bold', fill: 0x6280B5 });
+      ? createCandyTextStyle({ fontSize: 19, fill: '#FFFFFF', stroke: 0x0E6B20, strokeThickness: 3.5, shadowDistance: 1 })
+      : new PIXI.TextStyle({ fontFamily: getHeavyFont(), fontSize: 19, fontWeight: 'bold', fill: 0x4E7299 });
 
     const targetX = enabled ? 28 : -28;
     if (animate) {

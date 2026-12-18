@@ -111,8 +111,15 @@ export const SPECIAL_PIECE_INTROS: readonly SpecialPieceIntroDef[] = [
   },
 ] as const;
 
-export function getSpecialPieceIntros(levelId: number): SpecialPieceIntroDef[] {
-  return SPECIAL_PIECE_INTROS.filter(intro => intro.levelId === levelId);
+export function getSpecialPieceIntros(levelId: number, piecePackId: string): SpecialPieceIntroDef[] {
+  const colors: Record<string, string> = {
+    'color-green': '绿色', 'color-purple': '紫色', 'color-orange': '橙色', 'color-cyan': '青色',
+  };
+  return SPECIAL_PIECE_INTROS.filter(intro => intro.levelId === levelId).map(intro => {
+    const color = colors[intro.id];
+    if (!color || piecePackId === 'blindbox') return intro;
+    return { ...intro, title: color + '彩珠', description: color + '彩珠加入棋盘，\n连起 5 颗同色彩珠就能消除！' };
+  });
 }
 
 export function hasSeenSpecialPieceIntro(id: string): boolean {

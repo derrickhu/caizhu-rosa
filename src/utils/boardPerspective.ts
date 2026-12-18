@@ -7,6 +7,18 @@ export interface QuadNorm {
   bl: readonly [number, number];
 }
 
+/** Use exactly the same centred crop for the painted floor and the touch plane.
+ * On extra tall screens extend only the shelf and apron, keeping the outer cells visible. */
+export function toyshopFrame(w: number, h: number) {
+  const scale = Math.min(w / 750 * 1.13, Math.max(w / 750, h / 1334));
+  const width = 750 * scale, height = 1334 * scale;
+  const x = (w - width) / 2, y = (h - height) / 2;
+  const map = ([u, v]: readonly [number, number]) =>
+    [(x + u * width) / w, (y + v * height) / h] as const;
+  const { tl, tr, bl, br } = TOYSHOP_BOARD_QUAD_NORM;
+  return { width, height, y, quad: { tl: map(tl), tr: map(tr), bl: map(bl), br: map(br) } };
+}
+
 export interface PerspectiveCellMetrics {
   cx: number;
   cy: number;

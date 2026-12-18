@@ -8,15 +8,10 @@ import { addImageSprite } from '@/utils/imageTexture';
 import { getHeavyFont } from '@/utils/fontLoader';
 import { createCreamModalPanel, createJellyButton } from '@/ui/NineSliceUi';
 
-const PANEL_W = 540;
+const PANEL_W = 572;
 const PANEL_H = 592;
 const UI = 'subpkg_assets/images/ui/';
 
-/**
- * Modern 2026 Glossy Sky-Blue & Snow-White 3D Prop Detail Modal:
- *   - Baked 3D Icy Pearl-White Medallion Dish + soft golden halo + baked 3D coral close button
- *   - Clean borderless sky-blue text tint + white-rimmed 3D CTA w/ angled 3D video ticket on ad unlock!
- */
 export class PropInfoOverlay extends PIXI.Container {
   private _panel: PIXI.Container;
   private _shellLayer: PIXI.Container;
@@ -33,7 +28,7 @@ export class PropInfoOverlay extends PIXI.Container {
     this.eventMode = 'static';
 
     const backdrop = new PIXI.Graphics();
-    backdrop.beginFill(0x111E42, 0.74);
+    backdrop.beginFill(0x0B265C, 0.64);
     backdrop.drawRect(0, 0, Game.logicWidth, Game.logicHeight);
     backdrop.endFill();
     backdrop.eventMode = 'static';
@@ -48,7 +43,6 @@ export class PropInfoOverlay extends PIXI.Container {
     this._shellLayer = new PIXI.Container();
     this._panel.addChild(this._shellLayer);
 
-    // Baked 3D Icy Pearl-White Medallion Dish + Golden Halo
     const dishWrap = new PIXI.Container();
     dishWrap.y = -114;
     this._panel.addChild(dishWrap);
@@ -71,35 +65,35 @@ export class PropInfoOverlay extends PIXI.Container {
     this._panel.addChild(this._iconLayer);
 
     const descBox = new PIXI.Graphics();
-    descBox.beginFill(0xEBF3FF, 1);
-    descBox.drawRoundedRect(-218, 6, 436, 138, 24);
+    descBox.beginFill(0xEAF4FF, 1);
+    descBox.drawRoundedRect(-237, -12, 474, 161, 24);
     descBox.endFill();
     this._panel.addChild(descBox);
 
     this._descText = new PIXI.Text('', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
-      fontSize: 22,
+      fontSize: 26,
       fontWeight: 'bold',
-      fill: 0x1E3A6E,
+      fill: 0x1A3D6B,
       align: 'center',
       wordWrap: true,
-      wordWrapWidth: 386,
+      wordWrapWidth: 442,
       breakWords: true,
-      lineHeight: 31,
+      lineHeight: 35,
     }));
     this._descText.anchor.set(0.5);
-    this._descText.y = 54;
+    this._descText.y = 43;
     this._panel.addChild(this._descText);
 
     this._statusText = new PIXI.Text('', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
-      fontSize: 19,
+      fontSize: 22,
       fontWeight: 'bold',
-      fill: 0x15803D,
+      fill: 0x2467A8,
       align: 'center',
     }));
     this._statusText.anchor.set(0.5);
-    this._statusText.y = 116;
+    this._statusText.y = 111;
     this._panel.addChild(this._statusText);
 
     this._btnLayer = new PIXI.Container();
@@ -112,16 +106,15 @@ export class PropInfoOverlay extends PIXI.Container {
     const stock = PropManager.getStock(type);
     const remaining = PropManager.getRemainingSessionUses(type);
 
-    this._shellLayer.removeChildren();
+    this._shellLayer.removeChildren().forEach(child => child.destroy({ children: true }));
     this._shellLayer.addChild(createCreamModalPanel({
       width: PANEL_W,
       height: PANEL_H,
       title: PROP_DEFS[type].name,
-      ribbonVariant: 'gold',
       onClose: () => this.hide(),
     }));
 
-    this._iconLayer.removeChildren();
+    this._iconLayer.removeChildren().forEach(child => child.destroy({ children: true }));
     const tex = getPropIconTexture(type);
     if (tex) {
       const sp = new PIXI.Sprite(tex);
@@ -135,15 +128,15 @@ export class PropInfoOverlay extends PIXI.Container {
     this._descText.text = getPropDescription(type);
     this._statusText.text = this._getStatusText(type, canRequestUse, stock, remaining);
 
-    this._btnLayer.removeChildren();
+    this._btnLayer.removeChildren().forEach(child => child.destroy({ children: true }));
     const needAd = canRequestUse && stock <= 0;
     const confirmLabel = !canRequestUse
-      ? '本局次数已用完'
-      : stock > 0 ? '免费使用' : '看广告使用';
+      ? '知道了'
+      : stock > 0 ? '使用 1 个' : '看视频使用';
 
     const confirmBtn = createJellyButton({
       label: confirmLabel,
-      variant: !canRequestUse ? 'coral' : stock > 0 ? 'green' : 'cyan',
+      variant: !canRequestUse ? 'linen' : needAd ? 'honey' : 'jade',
       width: 356,
       height: 82,
       fontSize: 29,
@@ -151,7 +144,7 @@ export class PropInfoOverlay extends PIXI.Container {
       onTap: () => {
         const confirm = this._onConfirm;
         this.hide();
-        confirm?.();
+        if (canRequestUse) confirm?.();
       },
     });
     confirmBtn.y = 214;
@@ -186,18 +179,18 @@ export class PropInfoOverlay extends PIXI.Container {
   ): string {
     const limit = PROP_DEFS[type].maxPerGame;
     if (!canRequestUse) return `本局已用完（上限 ${limit} 次）`;
-    if (stock > 0) return `免费库存 ×${stock} · 本局还可用 ${remaining} 次`;
-    return `看完广告立即生效 · 本局还可用 ${remaining} 次`;
+    if (stock > 0) return `库存 ×${stock} · 本局还可用 ${remaining} 次`;
+    return `库存为 0 · 本局还可用 ${remaining} 次`;
   }
 }
 
 function getPropDescription(type: PropType): string {
   switch (type) {
     case PropType.ColorBlast:
-      return '点选棋盘上任意一颗彩珠，吸除全盘同色珠子（每颗 +2 分）';
+      return '选一颗，消除全盘同色棋子\n每颗 +2 分';
     case PropType.CrossClear:
-      return '点选任意格子，击碎整横排与竖排所有珠子及障碍（每颗 +2 分）';
+      return '选一格，清除整行和整列\n可破障碍，每颗 +2 分';
     case PropType.WildNext:
-      return '点选棋盘任意珠子，立刻变为万能彩虹球并触发连线消除';
+      return '选一颗，变成万能彩虹球\n可代替任意颜色参与五连';
   }
 }

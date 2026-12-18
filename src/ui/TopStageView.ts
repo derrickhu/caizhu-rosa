@@ -3,10 +3,11 @@ import { SkinManager } from '@/managers/SkinManager';
 import { EventBus } from '@/core/EventBus';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { BallSprite } from '@/gameobjects/BallSprite';
-import { loadImageTexture } from '@/utils/imageTexture';
+import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
 import { createCandyTextStyle, createCreamTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import { AudioManager } from '@/core/AudioManager';
 import { Game } from '@/core/Game';
+import { toyshopFrame } from '@/utils/boardPerspective';
 import type { Piece } from '@/config/PieceConfig';
 
 export type MascotMood = 'idle' | 'cheer' | 'nervous';
@@ -111,6 +112,7 @@ export class TopStageView extends PIXI.Container {
   private _previewRadius = 24;
   private _previewContainer!: PIXI.Container;
   private _leftPlaqueWrap: PIXI.Container | null = null;
+  private _remainingText?: PIXI.Text;
   private _rightPlaqueWrap: PIXI.Container | null = null;
   private _displayedLeftScore = 0;
   private _scoreRollState = { val: 0 };
@@ -141,21 +143,22 @@ export class TopStageView extends PIXI.Container {
   // ─── Theme 1: Toyshop (1:1 Match to toy_counter_gachapon_puzzle_ui) ────────
 
   private _buildToyshopStage(W: number, SH: number): void {
-    // 1. Fluffy sitting Pixar Shiba resting right on the sunlit pale birch shelf (1:1 prototype scale!)
-    const shelfY = Math.round(SH * 0.258);
+    // 1. Fluffy sitting Pixar Shiba resting squarely on the sunlit white-marble shelf (aligned across 16:9 & 19.5:9!)
+    const frame = toyshopFrame(W, SH);
+    const shelfY = Math.round(frame.y + frame.height * 0.289);
     const mascotWrap = new PIXI.Container();
-    mascotWrap.x = W * 0.428;
+    mascotWrap.x = W * 0.400;
     mascotWrap.y = shelfY;
     this.addChild(mascotWrap);
     this._mascotWrap = mascotWrap;
 
     const shWrap = new PIXI.Container();
-    shWrap.position.set(4, 5);
+    shWrap.position.set(2, 6);
     mascotWrap.addChild(shWrap);
     this._mascotShadow = shWrap;
 
     const shFallback = new PIXI.Graphics();
-    shFallback.beginFill(0x6D4525, 0.24);
+    shFallback.beginFill(0x245C88, 0.20);
     shFallback.drawEllipse(0, 0, 78, 17);
     shFallback.endFill();
     shWrap.addChild(shFallback);
@@ -164,10 +167,10 @@ export class TopStageView extends PIXI.Container {
       if (!tex || shWrap.destroyed) return;
       const shSp = new PIXI.Sprite(tex);
       shSp.anchor.set(0.5, 0.5);
-      shSp.width = 212;
-      shSp.height = 68;
-      shSp.alpha = 0.72;
-      shSp.tint = 0x8F5E38;
+      shSp.width = 210;
+      shSp.height = 64;
+      shSp.alpha = 0.54;
+      shSp.tint = 0x2A6691;
       shWrap.addChild(shSp);
       shFallback.visible = false;
     });
@@ -213,18 +216,18 @@ export class TopStageView extends PIXI.Container {
       });
     });
 
-    // 2. 2-Layer Brass-Capped Retro Vertical Glass Gacha Tube (extended clear glass chamber — ZERO cap clipping!)
-    const tubeH = Math.min(296, Math.round(SH * 0.222));
-    const tubeW = Math.round(tubeH * (175 / 536) * 1.12);
+    // 2. 2-Layer Champagne-Gold & Crystal Glass Preview Tube resting squarely on the white marble shelf
+    const tubeH = Math.min(282, Math.round(frame.height * 0.211));
+    const tubeW = Math.round(tubeH * (298 / 536) * 0.85);
     const tubeWrap = new PIXI.Container();
-    tubeWrap.x = W * 0.638;
-    tubeWrap.y = shelfY - tubeH * 0.455;
+    tubeWrap.x = W * 0.594;
+    tubeWrap.y = shelfY - tubeH * 0.448;
     this.addChild(tubeWrap);
     this._previewContainer = tubeWrap;
 
     const tubeSh = new PIXI.Graphics();
-    tubeSh.beginFill(0x6D4525, 0.26);
-    tubeSh.drawEllipse(4, tubeH * 0.48, tubeW * 0.48, 13);
+    tubeSh.beginFill(0x245C88, 0.22);
+    tubeSh.drawEllipse(2, tubeH * 0.46, tubeW * 0.42, 11);
     tubeSh.endFill();
     tubeWrap.addChild(tubeSh);
 
@@ -233,13 +236,13 @@ export class TopStageView extends PIXI.Container {
     const glassLayer = new PIXI.Container();
     tubeWrap.addChild(backLayer, ballsLayer, glassLayer);
 
-    // Hard clip mask locked strictly to the clear glass chamber [17.0%..75.5% of tubeH] so ZERO horns/feet poke out!
-    const chamberTop = -tubeH * 0.330;
-    const chamberBot = tubeH * 0.255;
+    // Hard clip mask locked strictly to the clear crystal chamber [17.5%..79.5% of tubeH]
+    const chamberTop = -tubeH * 0.325;
+    const chamberBot = tubeH * 0.295;
     const chamberH = chamberBot - chamberTop;
     const chamberMask = new PIXI.Graphics();
     chamberMask.beginFill(0xFFFFFF, 1);
-    chamberMask.drawRoundedRect(-tubeW * 0.38, chamberTop, tubeW * 0.76, chamberH, 10);
+    chamberMask.drawRoundedRect(-tubeW * 0.34, chamberTop, tubeW * 0.68, chamberH, 12);
     chamberMask.endFill();
     chamberMask.renderable = false;
     tubeWrap.addChild(chamberMask);
@@ -262,30 +265,28 @@ export class TopStageView extends PIXI.Container {
       glassLayer.addChild(g);
     });
 
-    // 3 chunky live toys gravity-stacked gently on the bottom glass floor (zero awkward levitation & generous top glass headroom!)
-    this._previewRadius = Math.max(23, Math.min(26, Math.floor(chamberH / 6.7)));
+    // 3 chunky live toys gravity-stacked gently on the bottom glass floor
+    this._previewRadius = Math.max(22, Math.min(25, Math.floor(chamberH / 6.9)));
     const stepY = Math.round(this._previewRadius * 1.98);
     const bottomBallY = chamberBot - this._previewRadius - 4;
     for (let i = 0; i < 3; i++) {
       const slot = new PIXI.Container();
       slot.x = 0;
-      // i=0 top, i=1 middle, i=2 bottom resting snugly on the glass floor!
       slot.y = bottomBallY - (2 - i) * stepY;
       ballsLayer.addChild(slot);
       this._previewSlots.push(slot);
     }
 
-    // 3. Left & Right 1:1 Pixar Turquoise Ceramic Beveled HUD Plaques (clean clearance below top Back button & WeChat capsule!)
-    const plaqueW = Math.min(208, Math.round(W * 0.278));
+    // 3. Left & Right Pearl-White & Sky-Blue Tab HUD Plaques flanking the sunlit boutique arch (zero tube overlap!)
+    const plaqueW = Math.min(198, Math.round(W * 0.264));
     const plaqueH = Math.round(plaqueW * (265 / 360));
-    const plaqueY = Math.max(Math.round(SH * 0.088), Game.safeTop + 78);
-    this._buildToyshopPlaque(18, plaqueY, plaqueW, plaqueH, true);
-    this._buildToyshopPlaque(W - plaqueW - 18, plaqueY, plaqueW, plaqueH, false);
+    const plaqueY = Math.max(Game.safeTop + 76, Math.round(shelfY - 266));
+    this._buildToyshopPlaque(14, plaqueY, plaqueW, plaqueH, true);
+    this._buildToyshopPlaque(W - plaqueW - 14, plaqueY, plaqueW, plaqueH, false);
   }
 
   private _buildToyshopPlaque(x: number, y: number, w: number, h: number, isLeft: boolean): void {
     const box = new PIXI.Container();
-    // Pivot around center so elastic score-arrival pop-bounce expands evenly from center!
     box.x = x + w / 2;
     box.y = y + h / 2;
     box.pivot.set(w / 2, h / 2);
@@ -296,52 +297,61 @@ export class TopStageView extends PIXI.Container {
       this._rightPlaqueWrap = box;
     }
 
-    // Subtle soft warm drop shadow behind the ceramic plaque
-    const sh = new PIXI.Graphics();
-    sh.beginFill(0x523418, 0.24);
-    sh.drawRoundedRect(6, 22, w - 12, h - 18, 30);
-    sh.endFill();
-    box.addChild(sh);
-
-    const artLayer = new PIXI.Container();
-    box.addChild(artLayer);
-    loadImageTexture('subpkg_assets/images/ui/hud_plaque_cream.png').then((tex) => {
-      if (!tex || artLayer.destroyed) return;
-      const sp = new PIXI.Sprite(tex);
+    const shadow = new PIXI.Graphics();
+    shadow.beginFill(0x1C5A8A, 0.18).drawRoundedRect(6, 22, w - 12, h - 18, 30).endFill();
+    const art = new PIXI.Container();
+    box.addChild(shadow, art);
+    addImageSprite(art, 'subpkg_assets/images/ui/hud_plaque_cream.png', sp => {
       sp.width = w;
       sp.height = h;
-      artLayer.addChild(sp);
     });
 
-    // Crisp BIG title inside the built-in top turquoise pill tab (matching prototype "目标" / "步数" scale!)
     const titleStr = isLeft ? this._cfg.leftTitle : this._cfg.rightTitle;
     const title = new PIXI.Text(titleStr, createCandyTextStyle({
       fontSize: titleStr.length <= 2 ? 27 : 24,
-      stroke: 0x0C4F5C,
-      strokeThickness: 5,
+      stroke: 0x0D5799,
+      strokeThickness: 4.5,
+      shadowColor: 0x0A3E70,
       shadowDistance: 1.5,
     }));
     title.anchor.set(0.5, 0.5);
     title.x = w / 2;
-    title.y = Math.round(h * 0.142);
+    title.y = Math.round(h * 0.165);
+    title.scale.set(Math.min(1, 108 / title.width));
     box.addChild(title);
 
-    // Hero chunky cream-and-coffee candy numbers matching prototype 1:1!
     const showStars = isLeft && !!this._cfg.showStarBar;
     const showBar = isLeft && !!(this._cfg.showProgressBar || this._cfg.showStarBar);
     const valStr = isLeft ? this._cfg.leftValue : this._cfg.rightValue;
-    const val = new PIXI.Text(valStr, createCandyTextStyle({
-      fontSize: showBar ? 46 : (valStr.length >= 4 ? 52 : 58),
-      fill: ['#FFFDF7', '#FDECC8'],
-      stroke: 0x8A4C1A,
-      strokeThickness: showBar ? 6.5 : 8,
-      shadowColor: 0x5C3110,
-      shadowDistance: 2.5,
+    const goal = !isLeft && this._cfg.mode === 'level';
+    const val = new PIXI.Text(isLeft ? this._scoreLabel(valStr) : valStr, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: showBar ? 46 : 56,
+      fontWeight: 'bold',
+      fill: 0x1A3E6E,
+      dropShadow: true,
+      dropShadowAngle: Math.PI / 2,
+      dropShadowDistance: 1.5,
+      dropShadowBlur: 0,
+      dropShadowColor: 0xDDECF8,
+      padding: 4,
     }));
     val.anchor.set(0.5, 0.5);
     val.x = w / 2;
-    val.y = showBar ? Math.round(h * 0.46) : Math.round(h * 0.60);
+    const valueY = goal ? 0.50 : showBar ? 0.52 : 0.60;
+    val.y = Math.round(h * valueY);
+    this._fitScore(val, isLeft);
     box.addChild(val);
+
+    if (goal) {
+      const gap = new PIXI.Text('', {
+        fontFamily: getHeavyFont(), fontSize: 22, fill: 0x1F568F, align: 'center', fontWeight: 'bold',
+      });
+      gap.anchor.set(0.5);
+      gap.position.set(w / 2, Math.round(h * 0.748));
+      this._remainingText = box.addChild(gap);
+      this.setTargetProgress(0);
+    }
 
     if (isLeft) {
       this._leftTitleText = title;
@@ -597,8 +607,8 @@ export class TopStageView extends PIXI.Container {
     this._starBarH = barH;
 
     const track = new PIXI.Graphics();
-    track.lineStyle(1.5, 0x9C8464, 0.55);
-    track.beginFill(0xC9B79C, 0.65);
+    track.lineStyle(1.5, 0x9BC7E3, 0.80);
+    track.beginFill(0xDCEBF7, 0.94);
     track.drawRoundedRect(bx, by, barW, barH, barH / 2);
     track.endFill();
     parent.addChild(track);
@@ -633,21 +643,40 @@ export class TopStageView extends PIXI.Container {
 
   // ─── Public Update API ────────────────────────────────────────────────────
 
+  private _scoreLabel(value: string): string {
+    return this._leftPlaqueWrap && this._cfg.mode === 'level' ? value + ' 分' : value;
+  }
+
+  // Fit before the score pop, so an animation can still own the scale.
+  private _fitScore(label: PIXI.Text, left: boolean): void {
+    if (!(left ? this._leftPlaqueWrap : this._rightPlaqueWrap)) return;
+    const showBar = left && (this._cfg.showProgressBar || this._cfg.showStarBar);
+    const cap = this._cfg.mode === 'level' ? (showBar ? 46 : 42) : (showBar ? 49 : 56);
+    const fontSize = Math.min(cap, Math.floor(236 / Math.max(1, label.text.length)));
+    if (fontSize !== label.style.fontSize) label.style.fontSize = fontSize;
+  }
+
   setLeft(title: string | null, value: string): void {
     if (title !== null) {
       if (this._headerTabText && this._cfg.mode === 'level') {
         this._headerTabText.text = title;
-      } else if (this._leftTitleText) {
+      } else if (this._leftTitleText && this._leftTitleText.text !== title) {
         this._leftTitleText.text = title;
+        if (this._leftPlaqueWrap && this._cfg.mode === 'level') {
+          this._leftTitleText.scale.set(1);
+          this._leftTitleText.scale.set(Math.min(1, 104 / this._leftTitleText.width));
+        }
       }
     }
     if (this._leftValueText) {
+      TweenManager.cancelTarget(this._scoreRollState);
       const parsed = Number(value);
       if (Number.isFinite(parsed)) {
         this._displayedLeftScore = parsed;
         this._scoreRollState.val = parsed;
       }
-      this._leftValueText.text = value;
+      this._leftValueText.text = this._scoreLabel(value);
+      this._fitScore(this._leftValueText, true);
     }
   }
 
@@ -671,7 +700,9 @@ export class TopStageView extends PIXI.Container {
 
     // 1. Smooth rolling score counter
     if (this._leftValueText && !this._leftValueText.destroyed) {
-      const from = this._displayedLeftScore;
+      // A late star must not restart the roll or move the meter backwards.
+      if (targetScore < this._displayedLeftScore) return;
+      const from = this._scoreRollState.val;
       const to = Math.max(from, targetScore);
       this._displayedLeftScore = to;
       TweenManager.cancelTarget(this._scoreRollState);
@@ -683,19 +714,22 @@ export class TopStageView extends PIXI.Container {
         ease: Ease.easeOutQuad,
         onUpdate: () => {
           if (this._leftValueText && !this._leftValueText.destroyed) {
-            this._leftValueText.text = String(Math.round(this._scoreRollState.val));
+            const score = Math.round(this._scoreRollState.val);
+            this._leftValueText.text = this._scoreLabel(String(score));
+            if (this._cfg.mode === 'level') this.setTargetProgress(score / Math.max(1, Number(this._cfg.rightValue)));
+            this._fitScore(this._leftValueText, true);
           }
         },
         onComplete: () => {
           if (this._leftValueText && !this._leftValueText.destroyed) {
-            this._leftValueText.text = String(to);
+            this._leftValueText.text = this._scoreLabel(String(to));
           }
         },
       });
 
       // Number micro-pop
       TweenManager.cancelTarget(this._leftValueText.scale);
-      this._leftValueText.scale.set(1.26, 1.26);
+      this._leftValueText.scale.set(this._leftPlaqueWrap ? 1.11 : 1.26);
       TweenManager.to({
         target: this._leftValueText.scale,
         props: { x: 1, y: 1 },
@@ -746,10 +780,10 @@ export class TopStageView extends PIXI.Container {
     if (popupDelta && popupDelta > 0) {
       const pop = new PIXI.Text(`+${popupDelta}`, createCandyTextStyle({
         fontSize: 30,
-        fill: ['#FFFDF4', '#FDE047'],
-        stroke: 0x8A4C1A,
+        fill: ['#FFFDF4', '#FFE047'],
+        stroke: 0xB05E08,
         strokeThickness: 5.5,
-        shadowColor: 0x4A260C,
+        shadowColor: 0x1A3E6E,
         shadowDistance: 2,
       }));
       pop.anchor.set(0.5, 0.5);
@@ -804,7 +838,9 @@ export class TopStageView extends PIXI.Container {
       this._rightTitleText.text = title;
     }
     if (this._rightValueText) {
+      this._cfg.rightValue = value;
       this._rightValueText.text = value;
+      this._fitScore(this._rightValueText, false);
       const lvl = urgent === true ? 2 : urgent === false ? 0 : urgent;
       if (lvl === 2) {
         this._rightValueText.style.fill = 0xE11D48;
@@ -817,12 +853,21 @@ export class TopStageView extends PIXI.Container {
   /** Smooth starless 0→100% golden-orange progress bar fill (shifts to luminous emerald-gold at 100%) */
   setTargetProgress(ratioRaw: number): void {
     const ratio = Math.min(1, Math.max(0, ratioRaw));
+    if (this._remainingText) {
+      const gap = Math.max(0, Math.round(Number(this._cfg.rightValue) * (1 - ratio)));
+      const label = gap ? `还差 ${gap} 分` : '已达标';
+      if (this._remainingText.text !== label) {
+        this._remainingText.text = label;
+        this._remainingText.scale.set(1);
+        this._remainingText.scale.set(Math.min(1, 156 / this._remainingText.width));
+      }
+    }
     if (!this._starFillGfx) return;
     this._starFillGfx.clear();
     const fw = Math.round(this._starBarMaxW * ratio);
     if (fw > 3) {
-      const fillColor = ratio >= 1 ? 0x22C55E : ratio >= 0.8 ? 0xFB923C : 0xFBBF24;
-      const hiColor = ratio >= 1 ? 0xDCFCE7 : 0xFEF3C7;
+      const fillColor = ratio >= 1 ? 0x22C55E : ratio >= 0.85 ? 0xFFAE1F : 0x2ED658;
+      const hiColor = ratio >= 0.85 && ratio < 1 ? 0xFFF3C4 : 0xC6FBD2;
       this._starFillGfx.beginFill(fillColor, 1);
       this._starFillGfx.drawRoundedRect(0, 0, fw, this._starBarH, this._starBarH / 2);
       this._starFillGfx.endFill();
@@ -1115,6 +1160,7 @@ export class TopStageView extends PIXI.Container {
   destroy(): void {
     EventBus.off('board:nextColors', this._onNextColors);
     EventBus.off('mascot:react', this._onMascotReact);
+    TweenManager.cancelTarget(this._scoreRollState);
     super.destroy();
   }
 }

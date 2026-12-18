@@ -53,9 +53,10 @@ function _sliceHorizontal(base: PIXI.BaseTexture, count: number): PIXI.Texture[]
 export async function loadPropIcons(): Promise<void> {
   if (_loaded) return;
 
-  const [propTex, uiTex] = await Promise.all([
+  const [propTex, uiTex, ticket] = await Promise.all([
     loadImageTexture(PROP_SHEET_PATH).then((t) => t ?? loadImageTexture(PROP_FALLBACK_PATH)),
     loadImageTexture(UI_ICON_SHEET_PATH),
+    loadImageTexture('subpkg_assets/images/ui/icon_ad_ticket_3d.png'),
   ]);
 
   if (propTex?.baseTexture && propTex.baseTexture.valid) {
@@ -74,6 +75,7 @@ export async function loadPropIcons(): Promise<void> {
     }
   }
 
+  if (ticket) _uiIconTextures.set('videoAd', ticket);
   _loaded = true;
 }
 

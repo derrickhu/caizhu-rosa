@@ -661,7 +661,7 @@ export class BallSprite extends PIXI.Container {
         runWiggle([-0.08, 0.08, 0], 0.11);
         runLift(14, 0.14, 4);
       } else if (color === 4) {
-        // ⭐ Purple Star Jelly Cube: Glowing smiling star + ultra-squishy jelly jiggle!
+        // The purple jelly block smiles as the star lights up.
         if (useActionFrame) {
           runPoseSequence([{ pose: 'action', at: 0.0 }]);
         }

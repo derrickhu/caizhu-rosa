@@ -1,3 +1,4 @@
+import { counterNav, workshopNav } from '@/ui/WorkshopControls';
 import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { SceneManager, type Scene } from '@/core/SceneManager';
@@ -32,8 +33,9 @@ import {
 import { LEVEL1_TUTORIAL_KEY } from '@/config/CloudConfig';
 import { BOARD_SIZE, CELL_GAP } from '@/config/GameConfig';
 import { createBgSprite } from '@/utils/bgHelper';
-import { loadImageTexture } from '@/utils/imageTexture';
-import { TweenManager, Ease } from '@/core/TweenManager';
+import { toyshopFrame } from '@/utils/boardPerspective';
+import { createJellyButton } from '@/ui/NineSliceUi';
+import { getHeavyFont } from '@/utils/fontLoader';
 import { BallSprite } from '@/gameobjects/BallSprite';
 import { SkinManager } from '@/managers/SkinManager';
 import { PersistService } from '@/core/PersistService';
@@ -68,6 +70,7 @@ export class LevelScene implements Scene {
   private _boardView!: BoardView;
   private _topStage!: TopStageView;
   private _propBar!: PropBar;
+  private _nextGift: PropType | null = null;
   private _completeOverlay!: LevelCompleteOverlay;
   private _failOverlay!: LevelFailOverlay;
   private _introOverlay!: SpecialPieceIntroOverlay;
@@ -126,8 +129,8 @@ export class LevelScene implements Scene {
     this._topStage.y = 0;
     this.container.addChild(this._topStage);
 
-    // Harmonized Ivory-Ceramic-Saucer Back Button top-left (returns straight to Home)
-    const backBtn = this._createBackButton();
+    const isCounter = theme.topStageKind === 'toyshop_mascot';
+    const backBtn = this._createBackButton(isCounter);
     backBtn.x = 58;
     backBtn.y = Math.max(Game.safeTop + 28, 56);
     this.container.addChild(backBtn);
@@ -146,21 +149,22 @@ export class LevelScene implements Scene {
       getScoreTargetGlobal: () => this._topStage.getLeftScoreGlobalCenter(),
       onScoreStarArrived: (partialTotal, isFinal, totalDelta) => {
         this._topStage.pulseLeftScore(partialTotal, isFinal ? totalDelta : undefined);
-        const ratio = this._levelDef.targetScore > 0 ? partialTotal / this._levelDef.targetScore : 0;
-        this._topStage.setTargetProgress(ratio);
       },
       getSpawnOriginGlobal: () => this._topStage.getPreviewGlobalCenter(),
       onSpawnDispense: () => this._topStage.animateTubeDispense(),
     });
     this.container.addChild(this._boardView);
 
-    // 4. Bottom Warm Ceramic Pedestal Prop Dock + Counter Settings Gear
+    // 4. Bottom Pearl-Porcelain Pedestal Prop Dock + Boutique Settings Gear (aligned to rail across 16:9 & 19.5:9!)
+    const toyFrame = this._boardView.isPerspective
+      ? toyshopFrame(Game.logicWidth, Game.logicHeight)
+      : null;
     this._propBar = new PropBar({
       onSettingsTap: () => this._openSettingsOverlay(),
     });
     this._propBar.x = Game.logicWidth / 2;
-    this._propBar.y = this._boardView.isPerspective
-      ? Math.round(Game.logicHeight * 0.916)
+    this._propBar.y = toyFrame
+      ? Math.min(Game.logicHeight - 94, Math.round(toyFrame.y + toyFrame.height * 0.896))
       : layout.propY;
     this.container.addChild(this._propBar);
 
@@ -175,6 +179,7 @@ export class LevelScene implements Scene {
 
     this._introOverlay = new SpecialPieceIntroOverlay();
     this.container.addChild(this._introOverlay);
+    this._boardView.on('pointerdown', () => this._introOverlay.dismissNotice());
 
     this._propInfoOverlay = new PropInfoOverlay();
     this.container.addChild(this._propInfoOverlay);
@@ -224,8 +229,9 @@ export class LevelScene implements Scene {
 
     this._boardView.renderGoldTiles(def.goldTiles);
     this._boardView.syncWithBoard(true);
+    const initialBoard = this._boardView;
     requestAnimationFrame(() => {
-      if (!this.container.destroyed && this._boardView) {
+      if (this._boardView === initialBoard && !initialBoard.destroyed) {
         this._boardView.renderGoldTiles(def.goldTiles);
         this._boardView.syncWithBoard(true);
       }
@@ -239,6 +245,7 @@ export class LevelScene implements Scene {
     warmupRewardedAd(PROP_REWARDED_AD_UNIT_ID);
     warmupRewardedAd(REVIVE_REWARDED_AD_UNIT_ID);
     this._showIntroOrTutorial();
+    if (!this._introOverlay.visible || this._introOverlay.isNotice) this._highlightGift();
   }
 
   onExit(): void {
@@ -251,11 +258,13 @@ export class LevelScene implements Scene {
     this._boardView?.setDangerPulse(false);
     this._boardView?.destroy({ children: true });
     this._tutorialOverlay?.hide();
+    this._completeOverlay?.hide();
     this._topStage?.destroy();
     this._propBar?.destroy();
   }
 
   update(dt: number): void {
+    this._tutorialOverlay?.update(dt);
     this._topStage?.update(dt);
     this._boardView?.update(dt);
     this._completeOverlay?.update(dt);
@@ -332,8 +341,8 @@ export class LevelScene implements Scene {
       this._topStage.pulseLeftScore(score);
     } else {
       this._topStage.setLeft(`第 ${this._levelDef.id} 关`, String(score));
+      this._topStage.setTargetProgress(target > 0 ? score / target : 0);
     }
-    this._topStage.setTargetProgress(target > 0 ? score / target : 0);
 
     // Warm right-plaque anticipation bounce when within 1 match of winning!
     if (score < target && target - score <= 16) {
@@ -347,6 +356,9 @@ export class LevelScene implements Scene {
 
   private _onBoardEliminated = () => {
     if (this._finished) return;
+    if (this._tutorialActive && this._tutorialOverlay.currentStep === 'move') {
+      this._tutorialOverlay.visible = false;
+    }
     this._syncMascotTension();
   };
 
@@ -363,6 +375,7 @@ export class LevelScene implements Scene {
           isForce: true,
           extra: { level_id: this._levelDef.id },
         });
+        this._tutorialOverlay.visible = true;
         this._tutorialOverlay.setStep('complete');
       }
       return;
@@ -372,6 +385,7 @@ export class LevelScene implements Scene {
   };
 
   private _onGameOver = () => {
+    this._introOverlay.dismissNotice();
     if (this._finished) return;
     if (BoardManager.score >= this._levelDef.targetScore) {
       this._onLevelComplete();
@@ -380,8 +394,14 @@ export class LevelScene implements Scene {
     }
   };
 
+  // Presentation only. The award was already recorded before the chest opened.
+  private _highlightGift(): void {
+    if (this._nextGift !== null) this._propBar.spotlight(this._nextGift);
+    this._nextGift = null;
+  }
+
   private _showIntroOrTutorial(): void {
-    const intros = getSpecialPieceIntros(this._levelDef.id)
+    const intros = getSpecialPieceIntros(this._levelDef.id, SkinManager.getSelectedPiecePack().id)
       .filter(intro => !hasSeenSpecialPieceIntro(intro.id));
     if (intros.length === 0) {
       if (this._tutorialActive) this._startLevel1Tutorial();
@@ -392,12 +412,19 @@ export class LevelScene implements Scene {
 
   private _showIntroQueue(intros: SpecialPieceIntroDef[]): void {
     const [intro, ...rest] = intros;
+    // A new colour doesn't change the rules. Show it on the apron without blocking the board.
+    if (this._boardView.isPerspective && intro.id.startsWith('color-') && intro.iconPiece && !rest.length) {
+      this._introOverlay.announce(intro, this._boardView.visualTopY - 35, () => markSpecialPieceIntroSeen(intro.id));
+      return;
+    }
     this._introOverlay.show(intro, () => {
       markSpecialPieceIntroSeen(intro.id);
       if (rest.length > 0) {
         this._showIntroQueue(rest);
       } else if (this._tutorialActive) {
         this._startLevel1Tutorial();
+      } else {
+        this._highlightGift();
       }
     });
   }
@@ -432,7 +459,8 @@ export class LevelScene implements Scene {
       target: targetAnchor,
       cellSize: this._boardView.cellSize,
       ballRadius: this._boardView.ballRadius,
-      previewBanner: { width: 560, height: 101 },
+      previewBanner: this._topStage.getPreviewBannerSize(),
+      boardTop: this._boardView.visualTopY,
     }, () => this._completeLevel1Tutorial());
     analytics.trackTutorialStep({
       stepId: 'show_first_move_hint',
@@ -459,6 +487,7 @@ export class LevelScene implements Scene {
   }
 
   private _onLevelComplete(): void {
+    this._introOverlay.dismissNotice();
     if (this._finished) return;
     this._finished = true;
     this._hideTargetingBanner();
@@ -468,15 +497,13 @@ export class LevelScene implements Scene {
     const score = BoardManager.score;
     const def = this._levelDef;
     LevelManager.recordCompletion(def.id, score);
-    this._topStage.setTargetProgress(1);
     this._topStage.setMood('cheer', 3.0);
     AudioManager.play('victory');
 
     // Every 5 levels cleared -> grant 1 free Milestone Prop Gift Chest + optional rewarded-ad 2x claim!
     let milestoneReward: MilestoneRewardInfo | undefined;
     if (def.hasMilestoneChest) {
-      const idx = Math.max(0, Math.floor(def.id / 5) - 1) % MILESTONE_PROP_ROTATION.length;
-      const rewardProp = MILESTONE_PROP_ROTATION[idx];
+      const rewardProp = milestoneProp(def.id);
       const propName = PROP_DEFS[rewardProp].name;
       PropManager.addStock(rewardProp, 1);
       milestoneReward = {
@@ -612,7 +639,7 @@ export class LevelScene implements Scene {
 
     const cleared = BoardManager.revive();
     await this._boardView.animateReviveClear(cleared);
-    Platform.showToast('复活成功！已清空 1/3 棋盘', 'success');
+    Platform.showToast(`复活成功！已清除 ${cleared.length} 颗棋子`, 'success');
     AudioManager.play('propSuccess');
     this._syncMascotTension();
     this._refreshLandingPreview();
@@ -621,6 +648,7 @@ export class LevelScene implements Scene {
   // ─── Prop Handlers ───────────────────────────────────────
 
   private _onPropRequest = (type: PropType) => {
+    this._introOverlay.dismissNotice();
     if (this._finished || this._tutorialActive) return;
 
     if (this._activeTargetingProp) {
@@ -667,15 +695,15 @@ export class LevelScene implements Scene {
     switch (type) {
       case PropType.ColorBlast:
         this._boardView.setInteractionMode('colorBlast');
-        this._showTargetingBanner('点击任意彩珠，吸除全盘同色（含冰冻/锁链）');
+        this._showTargetingBanner('选一颗，吸除同色（含冰冻和锁链）');
         break;
       case PropType.CrossClear:
         this._boardView.setInteractionMode('crossClear');
-        this._showTargetingBanner('点击任意格子，十字爆破并连锁引爆火箭/炸弹');
+        this._showTargetingBanner('选一格，清除整行和整列');
         break;
       case PropType.WildNext:
         this._boardView.setInteractionMode('wildPick');
-        this._showTargetingBanner('点击任意珠子，立即变为万能彩虹珠');
+        this._showTargetingBanner('选一颗，变成万能彩虹球');
         break;
     }
   }
@@ -723,49 +751,28 @@ export class LevelScene implements Scene {
     const w = Math.min(640, Game.logicWidth - 36);
     const h = 72;
     const bg = new PIXI.Graphics();
-    bg.lineStyle(3, 0xFEF08A, 0.95);
-    bg.beginFill(0x0E3B75, 0.94);
-    bg.drawRoundedRect(-w / 2, -h / 2, w, h, 22);
+    bg.lineStyle(3, 0xA6E0FF, 0.96);
+    bg.beginFill(0x1652B8, 0.95);
+    bg.drawRoundedRect(-w / 2, -h / 2, w, h, 24);
     bg.endFill();
     banner.addChild(bg);
 
     const text = new PIXI.Text('', new PIXI.TextStyle({
-      fontSize: 21,
-      fill: 0xFEF08A,
+      fontSize: 24,
+      fill: 0xFFFFFF,
       fontWeight: 'bold',
-      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
+      fontFamily: getHeavyFont(),
     }));
     text.anchor.set(0, 0.5);
     text.x = -w / 2 + 22;
     text.y = 0;
     banner.addChild(text);
 
-    const cancelBtn = new PIXI.Container();
-    cancelBtn.x = w / 2 - 58;
-    cancelBtn.y = 0;
-    cancelBtn.eventMode = 'static';
-    cancelBtn.cursor = 'pointer';
-    cancelBtn.hitArea = new PIXI.RoundedRectangle(-42, -22, 84, 44, 16);
-
-    const cBg = new PIXI.Graphics();
-    cBg.beginFill(0xEF4444, 0.92);
-    cBg.lineStyle(2, 0xFECACA, 0.9);
-    cBg.drawRoundedRect(-40, -20, 80, 40, 14);
-    cBg.endFill();
-    cancelBtn.addChild(cBg);
-
-    const cText = new PIXI.Text('取消', new PIXI.TextStyle({
-      fontSize: 20,
-      fill: 0xFFFFFF,
-      fontWeight: 'bold',
-      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
-    }));
-    cText.anchor.set(0.5, 0.5);
-    cancelBtn.addChild(cText);
-    cancelBtn.on('pointerdown', () => {
-      AudioManager.play('button');
-      this._cancelTargetingProp();
+    const cancelBtn = createJellyButton({
+      label: '取消', variant: 'linen', width: 110, height: 56, fontSize: 23,
+      onTap: () => this._cancelTargetingProp(),
     });
+    cancelBtn.x = w / 2 - 66;
     banner.addChild(cancelBtn);
 
     this.container.addChild(banner);
@@ -776,6 +783,8 @@ export class LevelScene implements Scene {
   private _showTargetingBanner(msg: string): void {
     if (!this._targetingBanner || !this._targetingText) return;
     this._targetingText.text = msg;
+    this._targetingText.scale.set(1);
+    this._targetingText.scale.set(Math.min(1, 476 / this._targetingText.width));
     this._targetingBanner.visible = true;
     this.container.addChild(this._targetingBanner);
   }
@@ -801,6 +810,7 @@ export class LevelScene implements Scene {
 
   private _onNext = () => {
     const nextId = this._levelDef.id + 1;
+    this._nextGift = this._levelDef.hasMilestoneChest ? milestoneProp(this._levelDef.id) : null;
     LevelManager.currentLevelId = nextId;
     SceneManager.switchTo('level');
   };
@@ -875,42 +885,8 @@ export class LevelScene implements Scene {
     EventBus.off('tutorial:rejected', this._onTutorialRejected);
   }
 
-  private _createBackButton(): PIXI.Container {
-    const btn = new PIXI.Container();
-    btn.eventMode = 'static';
-    btn.cursor = 'pointer';
-    btn.hitArea = new PIXI.Circle(0, 0, 44);
-
-    const shHolder = new PIXI.Container();
-    btn.addChild(shHolder);
-    loadImageTexture('subpkg_assets/images/pieces/contact_shadow.png').then((tex) => {
-      if (!tex || shHolder.destroyed) return;
-      const shSp = new PIXI.Sprite(tex);
-      shSp.anchor.set(0.5, 0.5);
-      shSp.width = 112;
-      shSp.height = 104;
-      shSp.x = 2;
-      shSp.y = 14;
-      shSp.alpha = 0.55;
-      shHolder.addChild(shSp);
-    });
-
-    loadImageTexture('subpkg_assets/images/ui/btn_back_counter.png').then((tex) => {
-      if (!tex || btn.destroyed) return;
-      const sp = new PIXI.Sprite(tex);
-      sp.anchor.set(0.5, 0.5);
-      sp.width = 76;
-      sp.height = 76;
-      btn.addChild(sp);
-    });
-
-    btn.on('pointerdown', () => {
-      if (this._tutorialActive) return;
-      AudioManager.play('button');
-      TweenManager.to({ target: btn.scale, props: { x: 0.90, y: 0.90 }, duration: 0.07, ease: Ease.easeOutQuad });
-    });
-    btn.on('pointerup', () => {
-      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutBack });
+  private _createBackButton(isCounter: boolean): PIXI.Container {
+    const onBack = () => {
       if (this._tutorialActive) return;
       analytics.track('level_quit', {
         mode: 'level',
@@ -921,11 +897,8 @@ export class LevelScene implements Scene {
         source: 'top_back',
       });
       SceneManager.switchTo('home');
-    });
-    btn.on('pointerupoutside', () => {
-      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutQuad });
-    });
-    return btn;
+    };
+    return isCounter ? counterNav('back', onBack) : workshopNav('back', 72, onBack);
   }
 
   private _openSettingsOverlay(): void {
@@ -941,4 +914,8 @@ export class LevelScene implements Scene {
     const state = PersistService.readJSON<{ completed?: boolean }>(LEVEL1_TUTORIAL_KEY);
     return state?.completed !== true;
   }
+}
+
+function milestoneProp(level: number): PropType {
+  return MILESTONE_PROP_ROTATION[Math.max(0, Math.floor(level / 5) - 1) % MILESTONE_PROP_ROTATION.length];
 }

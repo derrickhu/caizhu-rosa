@@ -51,8 +51,8 @@ export interface PiecePackDef {
 export const THEME_PACKS: readonly ThemePackDef[] = [
   {
     id: 'toyshop',
-    name: '阳光潮玩台',
-    subtitle: '柴犬掌柜 · 复古扭蛋机 · 青瓷桌面',
+    name: '晴空潮玩馆',
+    subtitle: '柴犬掌柜 · 水晶扭蛋机 · 白瓷薄荷台',
     unlock: { type: 'default' },
     homeBg: 'subpkg_assets/images/themes/toyshop/home_bg.jpg',
     gameBg: 'subpkg_assets/images/themes/toyshop/game_bg.jpg',
@@ -63,12 +63,12 @@ export const THEME_PACKS: readonly ThemePackDef[] = [
     topStageKind: 'toyshop_mascot',
     defaultPieceId: 'blindbox',
     palette: {
-      fallbackBg: 0x6DB8BA,
-      hudStroke: 0x155E6A,
-      hudNumberFill: 0x16535E,
-      hudLabelFill: 0x5E7A80,
-      accentPillBg: 0x188C91,
-      accentPillBorder: 0xFFF5DE,
+      fallbackBg: 0x32B2FF,
+      hudStroke: 0x125496,
+      hudNumberFill: 0x1A3D6B,
+      hudLabelFill: 0x4E7299,
+      accentPillBg: 0x2299F2,
+      accentPillBorder: 0xFFF7E4,
     },
   },
   {

@@ -6,10 +6,11 @@ import { shareClassicRecord } from '@/core/ShareService';
 import { loadImageTexture } from '@/utils/imageTexture';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import {
-  attachButtonGlossSheen,
-  createModernPlayButton,
+  createJellyButton,
   createTheaterBackdrop,
 } from '@/ui/NineSliceUi';
+import { ResultStage } from './ResultStage';
+import { stageRibbon } from './StageRibbon';
 
 interface ConfettiPiece {
   node: PIXI.DisplayObject;
@@ -21,16 +22,8 @@ interface ConfettiPiece {
   maxLife: number;
 }
 
-const UI = 'subpkg_assets/images/ui/';
-const CONFETTI_COLS = [0xFFD93D, 0xFF5E7E, 0x38BDF8, 0x4ADE80, 0xFB923C, 0xC084FC];
+const CONFETTI_COLS = [0xFFE052, 0xFF5C87, 0x45E3FF, 0x4AE66E, 0xB37DFF, 0xFFFFFF];
 
-/**
- * Frameless Commercial Trophy Settlement Theater for Classic & Daily Modes (v1.2.0):
- *   - ZERO clunky brown wood box or flat beige rectangles!
- *   - New Record: Crimson-Gold Dual-Trumpet Ribbon ("刷新纪录!") + Gleaming 3D Gold Trophy on Coins
- *     + Floating Ruby Crown + Foil Confetti + Rolling Golden Score + Gold "炫耀战绩" & Lime "再来一局"!
- *   - Normal End: Sleek Curved Gold Ribbon ("本局结算") + 3D Trophy on Coins + Rolling Score + "再来一局"!
- */
 export class GameOverOverlay extends PIXI.Container {
   private _backdropRoot = new PIXI.Container();
   private _spotLeft: PIXI.Graphics | null = null;
@@ -43,21 +36,8 @@ export class GameOverOverlay extends PIXI.Container {
   private _scoreLayer = new PIXI.Container();
   private _btnLayer = new PIXI.Container();
 
-  private _haloSprite: PIXI.Sprite | null = null;
-  private _trophyNode: PIXI.DisplayObject | null = null;
-  private _crownNode: PIXI.DisplayObject | null = null;
-  private _primaryBtn: PIXI.Container | null = null;
-  private _primarySheen: PIXI.Graphics | null = null;
-
-  private _textures: {
-    ribbonTrumpets?: PIXI.Texture | null;
-    ribbonGold?: PIXI.Texture | null;
-    trophyCoins?: PIXI.Texture | null;
-    pedestal?: PIXI.Texture | null;
-    crown?: PIXI.Texture | null;
-    glow?: PIXI.Texture | null;
-    star?: PIXI.Texture | null;
-  } = {};
+  private readonly _podium = new ResultStage('cup');
+  private _star?: PIXI.Texture | null;
 
   private _particles: ConfettiPiece[] = [];
   private _scoreRoll = { val: 0 };
@@ -82,22 +62,12 @@ export class GameOverOverlay extends PIXI.Container {
     this._stage.addChild(this._headerLayer, this._heroLayer, this._scoreLayer, this._btnLayer);
     this.addChild(this._stage);
 
-    void Promise.all([
-      loadImageTexture(`${UI}ribbon_celebration_trumpets.png`),
-      loadImageTexture(`${UI}ribbon_gold_modern.png`),
-      loadImageTexture(`${UI}trophy_coins_3d.png`),
-      loadImageTexture(`${UI}stage_pedestal_3d.png`),
-      loadImageTexture(`${UI}icon_crown_3d.png`),
-      loadImageTexture('subpkg_assets/images/vfx/vfx_soft_glow.png'),
-      loadImageTexture('subpkg_assets/images/vfx/fx_star_gold.png'),
-    ]).then(([ribbonTrumpets, ribbonGold, trophyCoins, pedestal, crown, glow, star]) => {
-      if (this.destroyed) return;
-      this._textures = { ribbonTrumpets, ribbonGold, trophyCoins, pedestal, crown, glow, star };
+    void loadImageTexture('subpkg_assets/images/vfx/fx_star_gold.png').then(star => {
+      if (!this.destroyed) this._star = star;
     });
   }
 
-  show(score: number, bestScore: number): void {
-    const isNewRecord = score > 0 && score >= bestScore;
+  show(score: number, bestScore: number, isNewRecord = score > 0 && score >= bestScore): void {
     this._recordShareScore = score;
     this._clock = 0;
     this._particles = [];
@@ -106,17 +76,10 @@ export class GameOverOverlay extends PIXI.Container {
     this._heroLayer.removeChildren();
     this._scoreLayer.removeChildren();
     this._btnLayer.removeChildren();
-    this._haloSprite = null;
-    this._trophyNode = null;
-    this._crownNode = null;
-    this._primaryBtn = null;
-    this._primarySheen = null;
-
     const W = Game.logicWidth;
     const H = Game.logicHeight;
     const cx = W / 2;
 
-    // 1. Top Celebration Ribbon (Trumpets on New Record, Sleek Gold on Normal)
     const header = new PIXI.Container();
     header.x = cx;
     header.y = Math.max(Game.safeTop + 124, Math.round(H * 0.14));
@@ -124,78 +87,21 @@ export class GameOverOverlay extends PIXI.Container {
     header.alpha = 0;
     this._headerLayer.addChild(header);
 
-    const ribTex = isNewRecord ? this._textures.ribbonTrumpets : this._textures.ribbonGold;
-    if (ribTex) {
-      const sp = new PIXI.Sprite(ribTex);
-      sp.anchor.set(0.5);
-      const rw = isNewRecord ? Math.min(580, W - 64) : Math.min(510, W - 110);
-      sp.width = rw;
-      sp.height = rw * (ribTex.height / Math.max(1, ribTex.width));
-      header.addChild(sp);
-    }
-    const title = new PIXI.Text(isNewRecord ? '刷新纪录!' : '本局结算', createCandyTextStyle({
-      fontSize: 48,
-      fill: '#FFFFFF',
-      stroke: isNewRecord ? 0x7A0E1E : 0x8F4304,
-      strokeThickness: 7.5,
-      shadowColor: 0x3D0A06,
-      shadowDistance: 2.5,
-    }));
-    title.anchor.set(0.5);
-    title.y = isNewRecord ? 8 : -8;
-    header.addChild(title);
+    header.addChild(stageRibbon(isNewRecord ? '刷新纪录' : '本局结算', isNewRecord, 522));
 
-    // 2. Hero 3D Gold Trophy Cup on Sparkling Coins Mound (Royal Match Well Done style!)
-    const hero = new PIXI.Container();
+    const hero = this._podium;
+    const scoreY = Math.round(H * 0.630);
+    hero.setRecord(isNewRecord);
     hero.x = cx;
-    hero.y = Math.round(H * 0.405);
+    hero.y = hero.fitBetween(header.y + 104, scoreY - 94);
     hero.scale.set(0.45);
     hero.alpha = 0;
     this._heroLayer.addChild(hero);
 
-    if (this._textures.glow) {
-      const halo = new PIXI.Sprite(this._textures.glow);
-      halo.anchor.set(0.5);
-      halo.blendMode = PIXI.BLEND_MODES.ADD;
-      halo.width = 500;
-      halo.height = 500;
-      halo.tint = 0xFFE378;
-      halo.alpha = 0.65;
-      hero.addChild(halo);
-      this._haloSprite = halo;
-    }
-    if (this._textures.pedestal) {
-      const ped = new PIXI.Sprite(this._textures.pedestal);
-      ped.anchor.set(0.5);
-      ped.width = 350;
-      ped.height = Math.round(350 * (this._textures.pedestal.height / Math.max(1, this._textures.pedestal.width)));
-      ped.y = 88;
-      hero.addChild(ped);
-    }
-    if (this._textures.trophyCoins) {
-      const tr = new PIXI.Sprite(this._textures.trophyCoins);
-      tr.anchor.set(0.5);
-      tr.width = 256;
-      tr.height = Math.round(256 * (this._textures.trophyCoins.height / Math.max(1, this._textures.trophyCoins.width)));
-      tr.y = -32;
-      hero.addChild(tr);
-      this._trophyNode = tr;
-    }
-    if (isNewRecord && this._textures.crown) {
-      const cr = new PIXI.Sprite(this._textures.crown);
-      cr.anchor.set(0.5);
-      cr.width = 86;
-      cr.height = 68;
-      cr.y = -172;
-      cr.rotation = -0.06;
-      hero.addChild(cr);
-      this._crownNode = cr;
-    }
-
     // 3. Frameless Open-Space Score Odometer + Record Callout Pill
     const scoreWrap = new PIXI.Container();
     scoreWrap.x = cx;
-    scoreWrap.y = Math.round(H * 0.615);
+    scoreWrap.y = scoreY;
     scoreWrap.alpha = 0;
     this._scoreLayer.addChild(scoreWrap);
 
@@ -203,18 +109,18 @@ export class GameOverOverlay extends PIXI.Container {
       fontFamily: getHeavyFont(),
       fontSize: 22,
       fontWeight: 'bold',
-      fill: 0xCFE3FF,
+      fill: 0xD8F0FF,
     }));
     caption.anchor.set(0.5);
-    caption.y = -58;
+    caption.y = -52;
     scoreWrap.addChild(caption);
 
     const scoreTxt = new PIXI.Text('0', createCandyTextStyle({
       fontSize: 76,
-      fill: ['#FFFDF0', '#FFD43B'],
-      stroke: 0x7A3904,
+      fill: ['#FFFFFF', '#FFE46B'],
+      stroke: 0x0E3A85,
       strokeThickness: 8.5,
-      shadowColor: 0x0A102E,
+      shadowColor: 0x081C4D,
       shadowDistance: 4,
     }));
     scoreTxt.anchor.set(0.5);
@@ -222,21 +128,24 @@ export class GameOverOverlay extends PIXI.Container {
     scoreWrap.addChild(scoreTxt);
 
     const bestPill = new PIXI.Graphics();
-    bestPill.beginFill(isNewRecord ? 0xFF5A5F : 0xFFFFFF, isNewRecord ? 0.94 : 0.14);
+    bestPill.lineStyle(2, isNewRecord ? 0xFFE680 : 0xA2D6FF, 0.55);
+    bestPill.beginFill(isNewRecord ? 0xFF5A78 : 0x164DB8, isNewRecord ? 0.94 : 0.58);
     bestPill.drawRoundedRect(-186, 52, 372, 42, 21);
     bestPill.endFill();
     scoreWrap.addChild(bestPill);
 
     const bestTxt = new PIXI.Text(
-      isNewRecord ? '太强啦！创造了全新个人纪录！' : `历史最高纪录：${bestScore} 分`,
+      isNewRecord ? '创造了新的个人纪录' : score === bestScore ? '追平个人纪录'
+        : `纪录 ${bestScore} 分 · 还差 ${bestScore - score} 分`,
       new PIXI.TextStyle({
         fontFamily: getHeavyFont(),
         fontSize: 20,
         fontWeight: 'bold',
-        fill: isNewRecord ? 0xFFFFFF : 0xDCEBFF,
+        fill: 0xFFFFFF,
       }),
     );
     bestTxt.anchor.set(0.5);
+    bestTxt.scale.set(Math.min(1, 342 / bestTxt.width));
     bestTxt.y = 73;
     scoreWrap.addChild(bestTxt);
 
@@ -247,22 +156,22 @@ export class GameOverOverlay extends PIXI.Container {
     this._btnLayer.alpha = 0;
 
     if (isNewRecord) {
-      const shareBtn = createModernPlayButton({
+      const shareBtn = createJellyButton({
         label: '炫耀战绩',
-        variant: 'gold',
-        width: 224,
+        variant: 'honey',
+        width: 248,
         height: 84,
         fontSize: 28,
         onTap: () => shareClassicRecord(this._recordShareScore),
       });
-      shareBtn.x = -124;
+      shareBtn.x = -136;
       shareBtn.y = 0;
       this._btnLayer.addChild(shareBtn);
 
-      const restartBtn = createModernPlayButton({
+      const restartBtn = createJellyButton({
         label: '再来一局',
-        variant: 'play_lime',
-        width: 224,
+        variant: 'jade',
+        width: 248,
         height: 84,
         fontSize: 28,
         onTap: () => {
@@ -270,26 +179,22 @@ export class GameOverOverlay extends PIXI.Container {
           EventBus.emit('game:restart');
         },
       });
-      restartBtn.x = 124;
+      restartBtn.x = 136;
       restartBtn.y = 0;
-      this._primaryBtn = restartBtn;
-      this._primarySheen = attachButtonGlossSheen(restartBtn, 224, 84);
       this._btnLayer.addChild(restartBtn);
     } else {
-      const restartBtn = createModernPlayButton({
+      const restartBtn = createJellyButton({
         label: '再来一局',
-        variant: 'play_lime',
-        width: 400,
-        height: 92,
-        fontSize: 33,
+        variant: 'jade',
+        width: 448,
+        height: 102,
+        fontSize: 38,
         onTap: () => {
           this.hide();
           EventBus.emit('game:restart');
         },
       });
       restartBtn.y = 0;
-      this._primaryBtn = restartBtn;
-      this._primarySheen = attachButtonGlossSheen(restartBtn, 400, 92);
       this._btnLayer.addChild(restartBtn);
     }
 
@@ -329,8 +234,8 @@ export class GameOverOverlay extends PIXI.Container {
   private _fireConfetti(cx: number, cy: number, count: number): void {
     for (let i = 0; i < count; i++) {
       let node: PIXI.DisplayObject;
-      if (i % 3 === 0 && this._textures.star) {
-        const sp = new PIXI.Sprite(this._textures.star);
+      if (i % 3 === 0 && this._star) {
+        const sp = new PIXI.Sprite(this._star);
         sp.anchor.set(0.5);
         sp.width = 22 + Math.random() * 18;
         sp.height = sp.width;
@@ -364,25 +269,7 @@ export class GameOverOverlay extends PIXI.Container {
     this._clock += dt;
     if (this._spotLeft) this._spotLeft.rotation = Math.sin(this._clock * 0.9) * 0.08;
     if (this._spotRight) this._spotRight.rotation = -Math.sin(this._clock * 0.85 + 0.9) * 0.08;
-    if (this._haloSprite && !this._haloSprite.destroyed) {
-      const s = 1 + Math.sin(this._clock * 2.8) * 0.06;
-      this._haloSprite.scale.set(s);
-    }
-    if (this._trophyNode && !this._trophyNode.destroyed) {
-      this._trophyNode.y = -32 + Math.sin(this._clock * 3.4) * 5;
-    }
-    if (this._crownNode && !this._crownNode.destroyed) {
-      this._crownNode.y = -172 + Math.sin(this._clock * 3.4 + 0.6) * 7;
-      this._crownNode.rotation = -0.06 + Math.sin(this._clock * 2.2) * 0.06;
-    }
-    if (this._primaryBtn && !this._primaryBtn.destroyed && this._clock > 0.7) {
-      const pulse = 1 + Math.sin((this._clock - 0.7) * 3.8) * 0.025;
-      this._primaryBtn.scale.set(pulse);
-    }
-    if (this._primarySheen && !this._primarySheen.destroyed) {
-      const c = (this._clock % 2.4) / 2.4;
-      this._primarySheen.x = c < 0.36 ? -290 + (c / 0.36) * 600 : -290;
-    }
+    this._podium.animate(this._clock);
     for (let i = this._particles.length - 1; i >= 0; i--) {
       const p = this._particles[i];
       p.life += dt;
@@ -396,7 +283,7 @@ export class GameOverOverlay extends PIXI.Container {
       p.node.y += p.vy * dt;
       p.node.rotation += p.rotSpeed * dt;
       const rem = 1 - p.life / p.maxLife;
-      p.node.alpha = rem < 0.25 ? rem / 0.25 : 1;
+      p.node.alpha = rem < 0.25 ? rem / 0.25 * 0.70 : 0.70;
     }
   }
 

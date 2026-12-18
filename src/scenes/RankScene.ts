@@ -1,3 +1,4 @@
+import { counterNav, workshopSurface } from '@/ui/WorkshopControls';
 import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { SceneManager, type Scene } from '@/core/SceneManager';
@@ -21,7 +22,7 @@ import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
 import { AudioManager } from '@/core/AudioManager';
 import { AUDIO_ASSETS, AUDIO_VOLUME } from '@/config/AudioConfig';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
-import { createPillSliceBox } from '@/ui/NineSliceUi';
+import { workshopHeading, createPillSliceBox, createJellyButton } from '@/ui/NineSliceUi';
 
 type ModeTab = 'classic' | 'level';
 type ScopeTab = 'world' | 'friends';
@@ -38,12 +39,7 @@ const UI_PREFIX = 'subpkg_assets/images/ui/';
 const RANK_PRELOAD_ASSETS = [
   `${RANK_ASSET_PREFIX}rank_modern_bg.jpg`,
   `${RANK_ASSET_PREFIX}rank_podium_stage_3d.png`,
-  `${UI_PREFIX}ribbon_violet_modern.png`,
-  `${UI_PREFIX}btn_back_white_3d.png`,
   `${UI_PREFIX}ui_pill_row_white.png`,
-  `${UI_PREFIX}ui_pill_row_lime.png`,
-  `${UI_PREFIX}ui_pill_row_blue.png`,
-  `${UI_PREFIX}ui_btn_play_lime.png`,
   `${UI_PREFIX}shield_1_gold.png`,
   `${UI_PREFIX}shield_2_silver.png`,
   `${UI_PREFIX}shield_3_bronze.png`,
@@ -279,41 +275,16 @@ export class RankScene implements Scene {
     this._wellTopY = Math.round(H * 0.432);
     this._meBarY = H - 108;
 
-    // 2. Crisp Snow-White 3D Rounded-Square Back Button (top-left, exact ref match)
     const backBtn = this._createBackButton();
     backBtn.x = 60;
     backBtn.y = topBase;
     this.container.addChild(backBtn);
 
-    // 3. Sleek Modern Royal-Violet Curved Ribbon ("排行榜" — ZERO baroque filigree!)
-    const titleWrap = new PIXI.Container();
-    titleWrap.x = W / 2;
-    titleWrap.y = topBase + 2;
-    this.container.addChild(titleWrap);
+    const title = workshopHeading('排行榜', 316, 90);
+    title.position.set(W / 2, topBase + 2);
+    this.container.addChild(title);
 
-    const ribbonHolder = new PIXI.Container();
-    titleWrap.addChild(ribbonHolder);
-    const ribbonW = Math.min(436, W - 220);
-    addImageSprite(ribbonHolder, `${UI_PREFIX}ribbon_violet_modern.png`, (sprite) => {
-      sprite.anchor.set(0.5, 0.5);
-      sprite.width = ribbonW;
-      sprite.height = ribbonW * (sprite.texture.height / Math.max(1, sprite.texture.width));
-    });
-
-    const titleText = new PIXI.Text('排行榜', createCandyTextStyle({
-      fontSize: 40,
-      fill: '#FFFFFF',
-      stroke: 0x4A1D96,
-      strokeThickness: 6,
-      shadowColor: 0x2E1065,
-      shadowDistance: 2.5,
-    }));
-    titleText.anchor.set(0.5, 0.5);
-    titleText.y = -6;
-    titleWrap.addChild(titleText);
-
-    // 4. Compact Single-Row Modern 3D Pill Switches (Mode + Scope side-by-side — clean & airy!)
-    const tabsY = topBase + 62;
+    const tabsY = topBase + 70;
     this._createCompactTabStrip(W, tabsY);
     this._tabsBottomY = tabsY + 48;
 
@@ -323,7 +294,7 @@ export class RankScene implements Scene {
     this._listArea.y = 0;
     this.container.addChild(this._listArea);
 
-    // 6. Floating Modern Electric-Lime "我的排名" Bar in lower cerulean dock
+    // 6. Floating Modern Indigo "我的排名" Bar in lower cerulean dock
     this._meBar = this._createMeBar(W);
     this._meBar.x = 0;
     this._meBar.y = this._meBarY;
@@ -340,10 +311,10 @@ export class RankScene implements Scene {
     this._refreshMeBar();
     this._refreshWxProfileCta();
 
-    titleWrap.scale.set(0.55);
-    titleWrap.alpha = 0;
-    TweenManager.to({ target: titleWrap.scale, props: { x: 1, y: 1 }, duration: 0.34, ease: Ease.easeOutBack });
-    TweenManager.to({ target: titleWrap, props: { alpha: 1 }, duration: 0.20 });
+    title.scale.set(0.55);
+    title.alpha = 0;
+    TweenManager.to({ target: title.scale, props: { x: 1, y: 1 }, duration: 0.34, ease: Ease.easeOutBack });
+    TweenManager.to({ target: title, props: { alpha: 1 }, duration: 0.20 });
   }
 
   onExit(): void {
@@ -444,10 +415,10 @@ export class RankScene implements Scene {
         this._switchMode(tab);
       });
 
-      const bgIdle = createPillSliceBox(`${UI_PREFIX}ui_pill_row_white.png`, modeW, tabH, 0xF3F7FF);
+      const bgIdle = workshopSurface('linen', modeW, tabH);
       c.addChild(bgIdle);
 
-      const bgActive = createPillSliceBox(`${UI_PREFIX}ui_pill_row_lime.png`, modeW, tabH, 0x45D91A);
+      const bgActive = workshopSurface('jade', modeW, tabH);
       c.addChild(bgActive);
 
       const label = new PIXI.Text(tab === 'level' ? '闯关榜' : '经典榜', new PIXI.TextStyle({
@@ -479,10 +450,10 @@ export class RankScene implements Scene {
         void this._switchScope(tab);
       });
 
-      const bgIdle = createPillSliceBox(`${UI_PREFIX}ui_pill_row_white.png`, scopeW, tabH, 0xF3F7FF);
+      const bgIdle = workshopSurface('linen', scopeW, tabH);
       c.addChild(bgIdle);
 
-      const bgActive = createPillSliceBox(`${UI_PREFIX}ui_pill_row_blue.png`, scopeW, tabH, 0x2F8AF5);
+      const bgActive = workshopSurface('blue', scopeW, tabH);
       c.addChild(bgActive);
 
       const label = new PIXI.Text(tab === 'world' ? '全服' : '好友', new PIXI.TextStyle({
@@ -513,7 +484,7 @@ export class RankScene implements Scene {
         item.label.style = createCandyTextStyle({
           fontSize: 21,
           fill: '#FFFFFF',
-          stroke: 0x165E09,
+          stroke: 0x0E6B20,
           strokeThickness: 4,
           shadowDistance: 1,
         });
@@ -522,7 +493,7 @@ export class RankScene implements Scene {
           fontFamily: getHeavyFont(),
           fontSize: 21,
           fontWeight: 'bold',
-          fill: 0x35507D,
+          fill: 0x1D406E,
         });
       }
     }
@@ -537,7 +508,7 @@ export class RankScene implements Scene {
         item.label.style = createCandyTextStyle({
           fontSize: 20,
           fill: '#FFFFFF',
-          stroke: 0x103F80,
+          stroke: 0x0F4B8F,
           strokeThickness: 4,
           shadowDistance: 1,
         });
@@ -546,7 +517,7 @@ export class RankScene implements Scene {
           fontFamily: getHeavyFont(),
           fontSize: 20,
           fontWeight: 'bold',
-          fill: 0x35507D,
+          fill: 0x1D406E,
         });
       }
     }
@@ -613,13 +584,15 @@ export class RankScene implements Scene {
     }
 
     if (data?.fetch && data.fetch.ok === false) {
-      const code = data.fetch.code || '';
-      const hint = code === 'NOT_FOUND'
-        ? '全服榜接口未部署或版本过旧\n请更新云函数 caizhu-api 后重新打开排行榜'
-        : code === 'DATABASE_COLLECTION_NOT_EXIST'
-          ? '全服榜数据库集合未创建\n请在云开发控制台创建 caizhu_leaderboard_classic / level'
-          : `全服榜加载失败\n${data.fetch.message || code || '请稍后重试'}`;
-      this._listArea.addChild(this._renderEmpty(hint, W, this._wellTopY + 110));
+      console.warn('[RankScene] world ranking unavailable', data.fetch.code);
+      const y = this._wellTopY + 110;
+      this._listArea.addChild(this._renderEmpty('暂时连不上排行榜', W, y));
+      const retry = createJellyButton({
+        label: '重新加载', variant: 'linen', width: 226, height: 74,
+        onTap: () => { if (!this._loading) void this._loadInitialData(true); },
+      });
+      retry.position.set(W / 2, y + 102);
+      this._listArea.addChild(retry);
       return;
     }
 
@@ -868,7 +841,7 @@ export class RankScene implements Scene {
         fontFamily: getHeavyFont(),
         fontSize: slot.scoreSize,
         fontWeight: 'bold',
-        fill: 0x35507D,
+        fill: 0x1D406E,
       }));
       scoreTxt.anchor.set(0, 0.5);
 
@@ -941,12 +914,12 @@ export class RankScene implements Scene {
     sh.endFill();
     row.addChild(sh);
 
-    // Pre-baked 3-slice glossy Snow-White & Electric-Lime 3D pill planes (toggle visibility = 0 redraws!)
+    // Pre-baked 3-slice glossy Snow-White & Indigo 3D pill planes (toggle visibility = 0 redraws!)
     const bgWhite = createPillSliceBox(`${UI_PREFIX}ui_pill_row_white.png`, w, h, 0xF4F8FF);
     row.addChild(bgWhite);
     row.__bgWhite = bgWhite;
 
-    const bgLime = createPillSliceBox(`${UI_PREFIX}ui_pill_row_lime.png`, w, h, 0x45D91A);
+    const bgLime = workshopSurface('jade', w, h);
     bgLime.visible = false;
     row.addChild(bgLime);
     row.__bgLime = bgLime;
@@ -1127,7 +1100,7 @@ export class RankScene implements Scene {
         row.__rankText.style = createCandyTextStyle({
           fontSize: 27,
           fill: '#FFFFFF',
-          stroke: 0x165E09,
+          stroke: 0x0E6B20,
           strokeThickness: 4.5,
           shadowDistance: 1,
         });
@@ -1144,7 +1117,7 @@ export class RankScene implements Scene {
         row.__nickText.style = createCandyTextStyle({
           fontSize: 23,
           fill: '#FFFFFF',
-          stroke: 0x165E09,
+          stroke: 0x0E6B20,
           strokeThickness: 4,
           shadowDistance: 1,
         });
@@ -1157,7 +1130,7 @@ export class RankScene implements Scene {
         row.__valueText.style = createCandyTextStyle({
           fontSize: 22,
           fill: '#FFFFFF',
-          stroke: 0x145308,
+          stroke: 0x0E6B20,
           strokeThickness: 3.5,
           shadowDistance: 1,
         });
@@ -1166,13 +1139,13 @@ export class RankScene implements Scene {
           fontFamily: getHeavyFont(),
           fontSize: 23,
           fontWeight: 'bold',
-          fill: 0x1E3A6E,
+          fill: 0x1A3D6B,
         });
         row.__subText.style = new PIXI.TextStyle({
           fontFamily: getHeavyFont(),
           fontSize: 16,
           fontWeight: 'bold',
-          fill: 0x6280B5,
+          fill: 0x4E7299,
         });
         row.__valueText.style = new PIXI.TextStyle({
           fontFamily: getHeavyFont(),
@@ -1237,7 +1210,7 @@ export class RankScene implements Scene {
     }
   }
 
-  // ─── Bottom Floating Electric-Lime "我的排名" Dock ──────────
+  // ─── Bottom Floating Indigo "我的排名" Dock ──────────
 
   private _createMeBar(W: number): PIXI.Container {
     const bar = new PIXI.Container();
@@ -1251,7 +1224,7 @@ export class RankScene implements Scene {
     sh.endFill();
     bar.addChild(sh);
 
-    const pill = createPillSliceBox(`${UI_PREFIX}ui_pill_row_lime.png`, barW, barH, 0x45D91A);
+    const pill = workshopSurface('jade', barW, barH);
     pill.x = padX;
     pill.y = 0;
     bar.addChild(pill);
@@ -1259,7 +1232,7 @@ export class RankScene implements Scene {
     this._meBarRankText = new PIXI.Text('', createCandyTextStyle({
       fontSize: 24,
       fill: '#FFFFFF',
-      stroke: 0x165E09,
+      stroke: 0x0E6B20,
       strokeThickness: 4.5,
       shadowDistance: 1.5,
     }));
@@ -1278,7 +1251,7 @@ export class RankScene implements Scene {
     this._meBarNameText = new PIXI.Text('', createCandyTextStyle({
       fontSize: 23,
       fill: '#FFFFFF',
-      stroke: 0x165E09,
+      stroke: 0x0E6B20,
       strokeThickness: 4,
       shadowDistance: 1,
     }));
@@ -1293,7 +1266,7 @@ export class RankScene implements Scene {
     const scoreX = padX + barW - scoreW - 22;
     const scoreY = Math.round((barH - scoreH) / 2) - 1;
     const scoreBg = new PIXI.Graphics();
-    scoreBg.beginFill(0x196907, 0.42);
+    scoreBg.beginFill(0x0D6320, 0.38);
     scoreBg.drawRoundedRect(scoreX, scoreY, scoreW, scoreH, scoreH / 2);
     scoreBg.endFill();
     bar.addChild(scoreBg);
@@ -1311,7 +1284,7 @@ export class RankScene implements Scene {
     this._meBarScoreText = new PIXI.Text('', createCandyTextStyle({
       fontSize: 23,
       fill: '#FFFFFF',
-      stroke: 0x145308,
+      stroke: 0x0E6B20,
       strokeThickness: 4,
       shadowDistance: 1,
     }));
@@ -1640,7 +1613,7 @@ export class RankScene implements Scene {
 
     const label = new PIXI.Text('授权微信头像与昵称，荣耀登榜!', new PIXI.TextStyle({
       fontSize: 22,
-      fill: 0x1E3A6E,
+      fill: 0x1A3D6B,
       fontFamily: getHeavyFont(),
       fontWeight: 'bold',
     }));
@@ -1651,7 +1624,7 @@ export class RankScene implements Scene {
     const btnW = 122;
     const btnH = 44;
     const btnCenterX = w / 2 - btnW / 2 - 14;
-    const btnBg = createPillSliceBox(`${UI_PREFIX}ui_btn_play_lime.png`, btnW, btnH, 0x45D91A);
+    const btnBg = workshopSurface('jade', btnW, btnH);
     btnBg.x = btnCenterX - btnW / 2;
     btnBg.y = -btnH / 2;
     root.addChild(btnBg);
@@ -1659,7 +1632,7 @@ export class RankScene implements Scene {
     const btnLabel = new PIXI.Text('授权', createCandyTextStyle({
       fontSize: 21,
       fill: '#FFFFFF',
-      stroke: 0x165E09,
+      stroke: 0x0E6B20,
       strokeThickness: 4,
       shadowDistance: 1,
     }));
@@ -2004,36 +1977,8 @@ export class RankScene implements Scene {
   }
 
   private _createBackButton(): PIXI.Container {
-    const btn = new PIXI.Container();
-    btn.eventMode = 'static';
-    btn.cursor = 'pointer';
-    btn.hitArea = new PIXI.RoundedRectangle(-40, -40, 80, 80, 20);
-
-    const sh = new PIXI.Graphics();
-    sh.beginFill(0x132E6E, 0.22);
-    sh.drawRoundedRect(-33, -29, 66, 66, 18);
-    sh.endFill();
-    btn.addChild(sh);
-
-    const iconHolder = new PIXI.Container();
-    btn.addChild(iconHolder);
-    addImageSprite(iconHolder, `${UI_PREFIX}btn_back_white_3d.png`, (sp) => {
-      sp.anchor.set(0.5, 0.5);
-      sp.width = 72;
-      sp.height = 75;
-    });
-
-    btn.on('pointerdown', () => {
-      AudioManager.play('button');
-      TweenManager.to({ target: btn.scale, props: { x: 0.90, y: 0.90 }, duration: 0.07, ease: Ease.easeOutQuad });
-    });
-    btn.on('pointerup', () => {
-      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutBack });
+    return counterNav('back', () => {
       SceneManager.switchTo('home');
     });
-    btn.on('pointerupoutside', () => {
-      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutQuad });
-    });
-    return btn;
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "caizhu",
-  "version": "1.4.0",
+  "version": "1.4.9",
   "type": "module",
   "scripts": {
     "build": "vite build && rimraf minigame/index.html",

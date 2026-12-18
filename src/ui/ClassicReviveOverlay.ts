@@ -1,14 +1,14 @@
 import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { TweenManager, Ease } from '@/core/TweenManager';
-import { AudioManager } from '@/core/AudioManager';
 import { loadImageTexture } from '@/utils/imageTexture';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import {
-  attachButtonGlossSheen,
-  createModernPlayButton,
+  createJellyButton,
   createTheaterBackdrop,
 } from '@/ui/NineSliceUi';
+import { ResultStage } from './ResultStage';
+import { stageRibbon } from './StageRibbon';
 
 export interface ClassicReviveShowOptions {
   score: number;
@@ -17,13 +17,7 @@ export interface ClassicReviveShowOptions {
   onDecline: () => void;
 }
 
-const UI = 'subpkg_assets/images/ui/';
 
-/**
- * Frameless Expressive Classic Revive Theater (v1.2.0 — ZERO brown wood box or flat beige card!):
- * Dizzy Pixar Shiba on 3D crimson-gold stage + curved coral ribbon + luminous floating score
- * + pulsing faceted Ruby Heart + electric-lime AD "看广告复活继续" CTA!
- */
 export class ClassicReviveOverlay extends PIXI.Container {
   private _backdropRoot = new PIXI.Container();
   private _spotLeft: PIXI.Graphics | null = null;
@@ -31,9 +25,7 @@ export class ClassicReviveOverlay extends PIXI.Container {
   private _stage = new PIXI.Container();
 
   private _headerWrap = new PIXI.Container();
-  private _heroWrap = new PIXI.Container();
-  private _shibaSprite: PIXI.Sprite | null = null;
-  private _orbitStars: PIXI.Sprite[] = [];
+  private readonly _heroWrap = new ResultStage('seated');
 
   private _infoWrap = new PIXI.Container();
   private _scoreText!: PIXI.Text;
@@ -42,8 +34,6 @@ export class ClassicReviveOverlay extends PIXI.Container {
   private _heartHalo: PIXI.Sprite | null = null;
 
   private _btnLayer = new PIXI.Container();
-  private _primaryBtn: PIXI.Container | null = null;
-  private _primarySheen: PIXI.Graphics | null = null;
 
   private _onRevive: (() => void) | null = null;
   private _onDecline: (() => void) | null = null;
@@ -70,87 +60,19 @@ export class ClassicReviveOverlay extends PIXI.Container {
     this._stage.eventMode = 'static';
     this.addChild(this._stage);
 
-    // 1. Sleek Curved Coral Ribbon ("棋盘满啦!")
     this._headerWrap.x = cx;
-    this._headerWrap.y = Math.max(Game.safeTop + 104, Math.round(H * 0.112));
     this._stage.addChild(this._headerWrap);
 
-    const ribbonHolder = new PIXI.Container();
-    this._headerWrap.addChild(ribbonHolder);
-    void loadImageTexture(`${UI}ribbon_coral_modern.png`).then((tex) => {
-      if (!tex || ribbonHolder.destroyed) return;
-      const sp = new PIXI.Sprite(tex);
-      sp.anchor.set(0.5);
-      const rw = Math.min(516, W - 110);
-      sp.width = rw;
-      sp.height = rw * (tex.height / Math.max(1, tex.width));
-      ribbonHolder.addChild(sp);
-    });
+    this._headerWrap.addChild(stageRibbon('棋盘满啦', false, 500));
 
-    const title = new PIXI.Text('棋盘满啦!', createCandyTextStyle({
-      fontSize: 48,
-      fill: '#FFFFFF',
-      stroke: 0x88132B,
-      strokeThickness: 7,
-      shadowColor: 0x450515,
-      shadowDistance: 2.5,
-    }));
-    title.anchor.set(0.5);
-    title.y = -8;
-    this._headerWrap.addChild(title);
-
-    // 2. Dizzy Pixar Shiba on 3D Spotlight Stage Pedestal
     this._heroWrap.x = cx;
-    this._heroWrap.y = Math.round(H * 0.345);
     this._stage.addChild(this._heroWrap);
 
     void Promise.all([
       loadImageTexture('subpkg_assets/images/vfx/vfx_soft_glow.png'),
-      loadImageTexture(`${UI}stage_pedestal_3d.png`),
-      loadImageTexture(`${UI}fail_hero_shiba.png`),
-      loadImageTexture('subpkg_assets/images/vfx/fx_star_gold.png'),
-      loadImageTexture(`${UI}icon_revive_heart.png`),
-    ]).then(([glow, ped, shiba, star, heart]) => {
+      loadImageTexture('subpkg_assets/images/ui/icon_revive_heart.png'),
+    ]).then(([glow, heart]) => {
       if (this.destroyed) return;
-      if (glow) {
-        const h = new PIXI.Sprite(glow);
-        h.anchor.set(0.5);
-        h.blendMode = PIXI.BLEND_MODES.ADD;
-        h.width = 430;
-        h.height = 430;
-        h.y = -34;
-        h.tint = 0xFF8C7A;
-        h.alpha = 0.5;
-        this._heroWrap.addChild(h);
-      }
-      if (ped) {
-        const p = new PIXI.Sprite(ped);
-        p.anchor.set(0.5);
-        p.width = 316;
-        p.height = Math.round(316 * (ped.height / Math.max(1, ped.width)));
-        p.y = 72;
-        this._heroWrap.addChild(p);
-      }
-      if (shiba) {
-        const s = new PIXI.Sprite(shiba);
-        s.anchor.set(0.5);
-        s.width = 250;
-        s.height = 250;
-        s.y = -38;
-        this._heroWrap.addChild(s);
-        this._shibaSprite = s;
-      }
-      if (star) {
-        for (let i = 0; i < 3; i++) {
-          const st = new PIXI.Sprite(star);
-          st.anchor.set(0.5);
-          const sz = i === 0 ? 30 : 22;
-          st.width = sz;
-          st.height = sz;
-          this._heroWrap.addChild(st);
-          this._orbitStars.push(st);
-        }
-      }
       if (heart && !this._heartSprite) {
         if (glow) {
           const hh = new PIXI.Sprite(glow);
@@ -160,7 +82,7 @@ export class ClassicReviveOverlay extends PIXI.Container {
           hh.y = 122;
           hh.width = 136;
           hh.height = 136;
-          hh.tint = 0xFF7B9C;
+          hh.tint = 0xFF7B98;
           hh.alpha = 0.68;
           this._infoWrap.addChild(hh);
           this._heartHalo = hh;
@@ -169,8 +91,7 @@ export class ClassicReviveOverlay extends PIXI.Container {
         hs.anchor.set(0.5);
         hs.x = -196;
         hs.y = 122;
-        hs.width = 96;
-        hs.height = 96;
+        hs.scale.set(82 / hs.texture.width);
         this._infoWrap.addChild(hs);
         this._heartSprite = hs;
       }
@@ -183,10 +104,10 @@ export class ClassicReviveOverlay extends PIXI.Container {
 
     this._scoreText = new PIXI.Text('0 分', createCandyTextStyle({
       fontSize: 64,
-      fill: ['#FFFDF0', '#FFD43B'],
-      stroke: 0x7A3904,
+      fill: ['#FFFFFF', '#FFE46B'],
+      stroke: 0x11367A,
       strokeThickness: 8,
-      shadowColor: 0x0A102E,
+      shadowColor: 0x091336,
       shadowDistance: 4,
     }));
     this._scoreText.anchor.set(0.5);
@@ -197,7 +118,7 @@ export class ClassicReviveOverlay extends PIXI.Container {
       fontFamily: getHeavyFont(),
       fontSize: 21,
       fontWeight: 'bold',
-      fill: 0xFFE58F,
+      fill: 0xD8EEFF,
       align: 'center',
       wordWrap: true,
       wordWrapWidth: 500,
@@ -207,15 +128,16 @@ export class ClassicReviveOverlay extends PIXI.Container {
     this._infoWrap.addChild(this._hintText);
 
     const dock = new PIXI.Graphics();
-    dock.beginFill(0x0A1230, 0.48);
+    dock.lineStyle(2.5, 0x9AD0FF, 0.50);
+    dock.beginFill(0x143375, 0.62);
     dock.drawRoundedRect(-268, 76, 536, 92, 46);
     dock.endFill();
     this._infoWrap.addChild(dock);
 
-    const t1 = new PIXI.Text('清空 1/3 棋盘 · 保留全部分数继续冲榜', createCandyTextStyle({
+    const t1 = new PIXI.Text('清除约四成棋子，保留全部分数', createCandyTextStyle({
       fontSize: 21,
       fill: '#FFFFFF',
-      stroke: 0x0F4C3A,
+      stroke: 0x10306B,
       strokeThickness: 4,
       shadowDistance: 1.5,
     }));
@@ -224,11 +146,11 @@ export class ClassicReviveOverlay extends PIXI.Container {
     t1.y = 108;
     this._infoWrap.addChild(t1);
 
-    const ruleNote = new PIXI.Text('公平规则 · 每局最多复活 1 次', new PIXI.TextStyle({
+    const ruleNote = new PIXI.Text('每局最多复活 1 次', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
-      fontSize: 17,
+      fontSize: 20,
       fontWeight: 'bold',
-      fill: 0xA7F3D0,
+      fill: 0xFFE580,
     }));
     ruleNote.anchor.set(0.5);
     ruleNote.x = 42;
@@ -240,12 +162,12 @@ export class ClassicReviveOverlay extends PIXI.Container {
     this._btnLayer.y = Math.round(H * 0.805);
     this._stage.addChild(this._btnLayer);
 
-    const reviveBtn = createModernPlayButton({
-      label: '看广告复活继续',
-      variant: 'play_lime',
+    const reviveBtn = createJellyButton({
+      label: '看视频复活',
+      variant: 'honey',
       width: 428,
-      height: 92,
-      fontSize: 31,
+      height: 98,
+      fontSize: 36,
       adTicket: true,
       onTap: () => {
         const cb = this._onRevive;
@@ -254,34 +176,17 @@ export class ClassicReviveOverlay extends PIXI.Container {
       },
     });
     reviveBtn.y = 0;
-    this._primaryBtn = reviveBtn;
-    this._primarySheen = attachButtonGlossSheen(reviveBtn, 428, 92);
     this._btnLayer.addChild(reviveBtn);
 
-    const declineBtn = new PIXI.Container();
-    declineBtn.y = 92;
-    declineBtn.eventMode = 'static';
-    declineBtn.cursor = 'pointer';
-    declineBtn.hitArea = new PIXI.RoundedRectangle(-110, -24, 220, 48, 24);
-    const dg = new PIXI.Graphics();
-    dg.beginFill(0xFFFFFF, 0.14);
-    dg.drawRoundedRect(-96, -21, 192, 42, 21);
-    dg.endFill();
-    declineBtn.addChild(dg);
-    const dt = new PIXI.Text('直接结算', new PIXI.TextStyle({
-      fontFamily: getHeavyFont(),
-      fontSize: 21,
-      fontWeight: 'bold',
-      fill: 0xD6E6FF,
-    }));
-    dt.anchor.set(0.5);
-    declineBtn.addChild(dt);
-    declineBtn.on('pointerdown', () => {
-      AudioManager.play('button');
-      const cb = this._onDecline;
-      this.hide();
-      cb?.();
+    const declineBtn = createJellyButton({
+      label: '直接结算', variant: 'linen', width: 244, height: 74, fontSize: 27,
+      onTap: () => {
+        const cb = this._onDecline;
+        this.hide();
+        cb?.();
+      },
     });
+    declineBtn.y = 108;
     this._btnLayer.addChild(declineBtn);
   }
 
@@ -305,6 +210,8 @@ export class ClassicReviveOverlay extends PIXI.Container {
     this._backdropRoot.alpha = 0;
     this._headerWrap.scale.set(1.25);
     this._headerWrap.alpha = 0;
+    this._headerWrap.y = Math.max(Game.safeTop + 120, Math.round(Game.logicHeight * 0.13));
+    this._heroWrap.y = this._heroWrap.fitBetween(this._headerWrap.y + 104, this._infoWrap.y - 80);
     this._heroWrap.scale.set(0.5);
     this._heroWrap.alpha = 0;
     this._infoWrap.alpha = 0;
@@ -327,32 +234,13 @@ export class ClassicReviveOverlay extends PIXI.Container {
     this._clock += dt;
     if (this._spotLeft) this._spotLeft.rotation = Math.sin(this._clock * 0.8) * 0.07;
     if (this._spotRight) this._spotRight.rotation = -Math.sin(this._clock * 0.75 + 1.0) * 0.07;
-    if (this._shibaSprite && !this._shibaSprite.destroyed) {
-      this._shibaSprite.rotation = Math.sin(this._clock * 3.2) * 0.05;
-      this._shibaSprite.y = -38 + Math.sin(this._clock * 2.4) * 4;
-    }
-    this._orbitStars.forEach((st, idx) => {
-      if (st.destroyed) return;
-      const a = this._clock * 2.8 + (idx * Math.PI * 2) / 3;
-      st.x = Math.cos(a) * 72;
-      st.y = -146 + Math.sin(a) * 15;
-      st.rotation = a;
-    });
+    this._heroWrap.animate(this._clock);
     if (this._heartSprite && !this._heartSprite.destroyed) {
       const beat = 1 + Math.pow(Math.max(0, Math.sin(this._clock * 4.4)), 4) * 0.13;
-      this._heartSprite.width = 96 * beat;
-      this._heartSprite.height = 96 * beat;
+      this._heartSprite.scale.set(82 * beat / this._heartSprite.texture.width);
     }
     if (this._heartHalo && !this._heartHalo.destroyed) {
-      this._heartHalo.alpha = 0.48 + Math.sin(this._clock * 4.4) * 0.22;
-    }
-    if (this._primaryBtn && !this._primaryBtn.destroyed && this._clock > 0.7) {
-      const pulse = 1 + Math.sin((this._clock - 0.7) * 3.8) * 0.025;
-      this._primaryBtn.scale.set(pulse);
-    }
-    if (this._primarySheen && !this._primarySheen.destroyed) {
-      const c = (this._clock % 2.3) / 2.3;
-      this._primarySheen.x = c < 0.36 ? -290 + (c / 0.36) * 600 : -290;
+      this._heartHalo.alpha = 0.32 + Math.sin(this._clock * 4.4) * 0.08;
     }
   }
 

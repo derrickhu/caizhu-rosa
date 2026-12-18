@@ -1,3 +1,5 @@
+declare const wx: any;
+declare const tt: any;
 import * as PIXI from 'pixi.js';
 
 const _textureCache = new Map<string, PIXI.Texture>();

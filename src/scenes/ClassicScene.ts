@@ -1,3 +1,4 @@
+import { counterNav } from '@/ui/WorkshopControls';
 import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { SceneManager, type Scene } from '@/core/SceneManager';
@@ -20,10 +21,9 @@ import { ClassicSaveManager } from '@/managers/ClassicSaveManager';
 import { DailyChallengeManager, DAILY_CHALLENGE_TARGET_SCORE } from '@/managers/DailyChallengeManager';
 import { SkinManager } from '@/managers/SkinManager';
 import { createBgSprite } from '@/utils/bgHelper';
-import { addImageSprite } from '@/utils/imageTexture';
+import { toyshopFrame } from '@/utils/boardPerspective';
 import { BallSprite } from '@/gameobjects/BallSprite';
 import { createJellyButton } from '@/ui/NineSliceUi';
-import { TweenManager, Ease } from '@/core/TweenManager';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import { AudioManager } from '@/core/AudioManager';
 import { AUDIO_ASSETS, AUDIO_VOLUME } from '@/config/AudioConfig';
@@ -145,11 +145,14 @@ export class ClassicScene implements Scene {
     });
     this.container.addChild(this._boardView);
 
-    // Tactile bottom assist bar strictly BELOW the board frame with >= 36px clean air & room for WeChat bottom ad!
+    // Tactile bottom assist bar strictly BELOW the board frame & grounded on the pearl porcelain rail!
     const boardBottom = this._boardView.isPerspective
       ? this._boardView.visualBottomY
       : this._boardView.y + this._boardView.boardPixelSize + boardPad;
-    const assistY = Math.min(H - 134, Math.max(boardBottom + 64, maxSafeAssistY));
+    const toyFrame = this._boardView.isPerspective ? toyshopFrame(W, H) : null;
+    const assistY = toyFrame
+      ? Math.min(H - 122, Math.round(toyFrame.y + toyFrame.height * 0.906))
+      : Math.min(H - 134, Math.max(boardBottom + 64, maxSafeAssistY));
     this._createAssistBar(assistY);
 
     // Overlays
@@ -309,7 +312,7 @@ export class ClassicScene implements Scene {
     const cleared = BoardManager.revive();
     await this._boardView.animateReviveClear(cleared);
     AudioManager.play('propSuccess');
-    Platform.showToast('复活成功！已清空 1/3 棋盘', 'success');
+    Platform.showToast(`复活成功！已清除 ${cleared.length} 颗棋子`, 'success');
     this._refreshUndoButton();
   }
 
@@ -334,7 +337,7 @@ export class ClassicScene implements Scene {
 
     this._destroyNativeTemplateAd();
     await this._maybeShowInterstitial('classic_game_over', true);
-    this._gameOverOverlay.show(score, BoardManager.bestScore);
+    this._gameOverOverlay.show(score, BoardManager.bestScore, isNewBest);
   }
 
   private async _finalizeDailyGameOver(score: number): Promise<void> {
@@ -358,7 +361,7 @@ export class ClassicScene implements Scene {
 
     this._destroyNativeTemplateAd();
     await this._maybeShowInterstitial('daily_game_over', true);
-    this._gameOverOverlay.show(score, DailyChallengeManager.bestScoreToday);
+    this._gameOverOverlay.show(score, DailyChallengeManager.bestScoreToday, isNewDailyBest);
   }
 
   private _onRestart = () => {
@@ -500,8 +503,8 @@ export class ClassicScene implements Scene {
     const pillW = 420;
     const pillH = 44;
     const g = new PIXI.Graphics();
-    g.lineStyle(2.5, 0xFDE047, 0.95);
-    g.beginFill(0x7C2D12, 0.86);
+    g.lineStyle(2.5, 0xFFE066, 0.96);
+    g.beginFill(0x1552B8, 0.92);
     g.drawRoundedRect(-pillW / 2, -pillH / 2, pillW, pillH, 22);
     g.endFill();
     holder.addChild(g);
@@ -550,7 +553,7 @@ export class ClassicScene implements Scene {
     // Left button: Fair Misclick Undo (1 free + 1 ad) — Warm 3D Jelly Pill
     const undoBtn = createJellyButton({
       label: '撤回一步',
-      variant: 'blue',
+      variant: 'jade',
       width: 244,
       height: 76,
       fontSize: 26,
@@ -562,8 +565,8 @@ export class ClassicScene implements Scene {
     undoBtn.y = 0;
 
     const undoBadgeBg = new PIXI.Graphics();
-    undoBadgeBg.lineStyle(2.5, 0xFFF7E4, 0.96);
-    undoBadgeBg.beginFill(0x16A34A, 1);
+    undoBadgeBg.lineStyle(2.5, 0xFFFFFF, 0.98);
+    undoBadgeBg.beginFill(0xFF4F6D, 1);
     undoBadgeBg.drawRoundedRect(46, -46, 74, 28, 14);
     undoBadgeBg.endFill();
     undoBtn.addChild(undoBadgeBg);
@@ -586,7 +589,7 @@ export class ClassicScene implements Scene {
     // Right button: Quick Theme & 3D Piece Switcher
     const skinBtn = createJellyButton({
       label: '主题与珠子',
-      variant: 'gold',
+      variant: 'linen',
       width: 244,
       height: 76,
       fontSize: 26,
@@ -646,7 +649,7 @@ export class ClassicScene implements Scene {
       this._undoBadge.style.fill = 0xCBD5E1;
     } else if (this._undosUsed === 0) {
       this._undoBadge.text = '免费×1';
-      this._undoBadge.style.fill = 0x86EFAC;
+      this._undoBadge.style.fill = 0xfffae6;
     } else {
       this._undoBadge.text = '▶广告';
       this._undoBadge.style.fill = 0xFEF08A;
@@ -668,41 +671,12 @@ export class ClassicScene implements Scene {
   }
 
   private _createBackButton(): PIXI.Container {
-    const btn = new PIXI.Container();
-    btn.eventMode = 'static';
-    btn.cursor = 'pointer';
-    btn.hitArea = new PIXI.RoundedRectangle(-38, -38, 76, 76, 18);
-
-    const sh = new PIXI.Graphics();
-    sh.beginFill(0x132E6E, 0.22);
-    sh.drawRoundedRect(-30, -26, 60, 60, 16);
-    sh.endFill();
-    btn.addChild(sh);
-
-    const holder = new PIXI.Container();
-    btn.addChild(holder);
-    addImageSprite(holder, 'subpkg_assets/images/ui/btn_back_white_3d.png', (sp) => {
-      sp.anchor.set(0.5, 0.5);
-      sp.width = 66;
-      sp.height = 68;
-    });
-
-    btn.on('pointerdown', () => {
-      AudioManager.play('button');
-      TweenManager.to({ target: btn.scale, props: { x: 0.90, y: 0.90 }, duration: 0.07, ease: Ease.easeOutQuad });
-    });
-    btn.on('pointerup', () => {
-      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutBack });
+    return counterNav('back', () => {
       this._exitOverlay.show({
         onRestart: () => this._onRestart(),
         onHome: () => this._goHome(),
       });
     });
-    btn.on('pointerupoutside', () => {
-      TweenManager.to({ target: btn.scale, props: { x: 1, y: 1 }, duration: 0.14, ease: Ease.easeOutQuad });
-    });
-
-    return btn;
   }
 
   private _goHome(): void {
