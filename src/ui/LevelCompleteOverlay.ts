@@ -6,6 +6,7 @@ import { AudioManager } from '@/core/AudioManager';
 import { Platform } from '@/core/PlatformService';
 import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
 import { WorkshopChest, ChestCeremony } from './ChestCeremony';
+import { getMilestoneChestProgress } from '@/config/LevelConfig';
 import type { PropType } from '@/config/PropConfig';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import {
@@ -226,9 +227,10 @@ export class LevelCompleteOverlay extends PIXI.Container {
     info.addChild(scoreTxt);
 
     // Royal-Match / Toon-Blast Style Frameless Milestone Progress Bar -> 3D Chest on Right End!
-    const stepNow = ((opts.levelId - 1) % 5) + 1;
-    const stepPrev = Math.max(0, stepNow - 1);
-    const remainToChest = Math.max(1, 5 - stepNow);
+    // Dynamic cycle: 5 levels for first chest (L1–L5), 10 levels thereafter (L6–L15, L16–L25, ...)
+    const chestProg = getMilestoneChestProgress(opts.levelId);
+    const { stepNow, stepPrev, cycleTotal } = chestProg;
+    const remainToChest = Math.max(1, chestProg.remaining);
 
     const trackWrap = new PIXI.Container();
     trackWrap.y = Math.round(H * 0.102);
@@ -281,9 +283,9 @@ export class LevelCompleteOverlay extends PIXI.Container {
         fillGfx.endFill();
       }
     };
-    drawChestBar(stepPrev / 5);
+    drawChestBar(stepPrev / cycleTotal);
 
-    const ratioTxt = new PIXI.Text(`${stepPrev} / 5`, createCandyTextStyle({
+    const ratioTxt = new PIXI.Text(`${stepPrev} / ${cycleTotal}`, createCandyTextStyle({
       fontSize: 22,
       fill: '#FFFFFF',
       stroke: 0x0B3278,
@@ -353,16 +355,16 @@ export class LevelCompleteOverlay extends PIXI.Container {
       },
     });
 
-    this._barRollState.ratio = stepPrev / 5;
+    this._barRollState.ratio = stepPrev / cycleTotal;
     TweenManager.to({
       target: this._barRollState,
-      props: { ratio: stepNow / 5 },
+      props: { ratio: stepNow / cycleTotal },
       duration: 0.40,
       delay: 0.65,
       ease: Ease.easeOutQuad,
       onUpdate: () => {
         drawChestBar(this._barRollState.ratio);
-        if (this._barRollState.ratio >= stepNow / 5) ratioTxt.text = `${stepNow} / 5`;
+        if (this._barRollState.ratio >= stepNow / cycleTotal) ratioTxt.text = `${stepNow} / ${cycleTotal}`;
       },
     });
     TweenManager.to({ target: chestHint, props: { alpha: 1 }, duration: 0.18, delay: 0.85 });

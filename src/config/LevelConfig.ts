@@ -38,8 +38,56 @@ export interface LevelDef {
   initialMysteries?: number;
   initialFrozen?: number;
   initialChains?: number;
-  /** Every 5th level grants a free Prop Gift Chest on clear! */
+  /** Milestone chest cadence (Plan A): L5 first chest, then every 10 levels (L15, L25, L35...)! */
   hasMilestoneChest: boolean;
+}
+
+export interface MilestoneChestProgress {
+  isMilestone: boolean;
+  /** 1-based chest sequence (1 = L5, 2 = L15, 3 = L25, ...) */
+  chestIndex: number;
+  /** Completed steps in the current cycle (1..cycleTotal) */
+  stepNow: number;
+  /** Steps before clearing this level (0..cycleTotal-1) */
+  stepPrev: number;
+  /** Cycle length: 5 for L1–L5 FTUE hook, 10 for L6+ to protect IAA prop monetization */
+  cycleTotal: number;
+  /** Levels remaining until the next chest (0 on milestone level) */
+  remaining: number;
+  /** Target level id of the current cycle's chest */
+  nextChestLevel: number;
+}
+
+export function isMilestoneChestLevel(levelId: number): boolean {
+  const id = Math.max(1, Math.floor(levelId || 1));
+  return id === 5 || (id >= 15 && (id - 5) % 10 === 0);
+}
+
+export function getMilestoneChestProgress(levelId: number): MilestoneChestProgress {
+  const id = Math.max(1, Math.floor(levelId || 1));
+  if (id <= 5) {
+    return {
+      isMilestone: id === 5,
+      chestIndex: 1,
+      stepNow: id,
+      stepPrev: id - 1,
+      cycleTotal: 5,
+      remaining: 5 - id,
+      nextChestLevel: 5,
+    };
+  }
+  const offset = id - 5;
+  const cycleIdx = Math.floor((offset - 1) / 10);
+  const stepNow = ((offset - 1) % 10) + 1;
+  return {
+    isMilestone: stepNow === 10,
+    chestIndex: cycleIdx + 2,
+    stepNow,
+    stepPrev: stepNow - 1,
+    cycleTotal: 10,
+    remaining: 10 - stepNow,
+    nextChestLevel: 15 + cycleIdx * 10,
+  };
 }
 
 export const CAMPAIGN_LEVEL_COUNT = 100;
@@ -241,7 +289,7 @@ function buildProceduralLevel(id: number): LevelDef {
     initialMysteries,
     initialFrozen,
     initialChains,
-    hasMilestoneChest: id % 5 === 0,
+    hasMilestoneChest: isMilestoneChestLevel(id),
   };
 }
 
@@ -250,7 +298,7 @@ export const LEVELS: readonly LevelDef[] = Array.from({ length: CAMPAIGN_LEVEL_C
   const hc = HANDCRAFTED_EARLY.find((h) => h.id === id);
   if (hc) {
     const { chapter, chapterName } = getChapterMeta(id);
-    return { ...hc, chapter, chapterName, hasMilestoneChest: id % 5 === 0 };
+    return { ...hc, chapter, chapterName, hasMilestoneChest: isMilestoneChestLevel(id) };
   }
   return buildProceduralLevel(id);
 });

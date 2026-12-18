@@ -15,7 +15,7 @@ import { LevelTutorialOverlay } from '@/ui/LevelTutorialOverlay';
 import { SettingsOverlay } from '@/ui/SettingsOverlay';
 import { PROP_BAR_VISUAL_HEIGHT, PropBar } from '@/ui/PropBar';
 import { PropInfoOverlay } from '@/ui/PropInfoOverlay';
-import { getLevelDef, type LevelDef } from '@/config/LevelConfig';
+import { getLevelDef, getMilestoneChestProgress, type LevelDef } from '@/config/LevelConfig';
 import { LEVEL1_TUTORIAL_LAYOUT } from '@/config/Level1TutorialLayout';
 import { buildLayoutForLevel } from '@/config/LevelLayouts';
 import {
@@ -917,5 +917,6 @@ export class LevelScene implements Scene {
 }
 
 function milestoneProp(level: number): PropType {
-  return MILESTONE_PROP_ROTATION[Math.max(0, Math.floor(level / 5) - 1) % MILESTONE_PROP_ROTATION.length];
+  const idx = Math.max(0, getMilestoneChestProgress(level).chestIndex - 1);
+  return MILESTONE_PROP_ROTATION[idx % MILESTONE_PROP_ROTATION.length];
 }

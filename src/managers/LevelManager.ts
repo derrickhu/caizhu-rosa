@@ -1,5 +1,5 @@
 import { LEVEL_PROGRESS_KEY } from '@/config/CloudConfig';
-import { CAMPAIGN_LEVEL_COUNT } from '@/config/LevelConfig';
+import { CAMPAIGN_LEVEL_COUNT, getMilestoneChestProgress } from '@/config/LevelConfig';
 import { PersistService } from '@/core/PersistService';
 import { LeaderboardManager } from './LeaderboardManager';
 
@@ -133,9 +133,9 @@ class LevelManagerClass {
         return `再过 ${m.level - clearedLevelId} 关 · ${m.text}`;
       }
     }
-    const toNextChest = 5 - (clearedLevelId % 5);
-    if (toNextChest < 5) {
-      return `再过 ${toNextChest} 关可领免费道具宝箱！`;
+    const chest = getMilestoneChestProgress(clearedLevelId);
+    if (chest.remaining > 0) {
+      return `再过 ${chest.remaining} 关可领免费道具礼箱！`;
     }
     return `下一关：第 ${nextId} 关，冲刺更高通关榜！`;
   }

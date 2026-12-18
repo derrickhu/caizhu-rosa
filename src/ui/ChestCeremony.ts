@@ -8,6 +8,7 @@ import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
 import { stageRibbon } from './StageRibbon';
 import { createCandyTextStyle } from '@/utils/fontLoader';
 import { createJellyButton, createTheaterBackdrop } from './NineSliceUi';
+import { getMilestoneChestProgress } from '@/config/LevelConfig';
 import type { MilestoneRewardInfo } from './LevelCompleteOverlay';
 
 const UI = 'subpkg_assets/images/ui/';
@@ -111,7 +112,8 @@ export class ChestCeremony extends PIXI.Container {
   private readonly _spotLeft: PIXI.Graphics;
   private readonly _spotRight: PIXI.Graphics;
   private readonly _shadow = new PIXI.Container();
-  private readonly _ratio = label('4 / 5', 28, 0xffffff, 0x0E468F);
+  private readonly _cycleTotal: number;
+  private readonly _ratio: PIXI.Text;
   private readonly _qty = label('× 1', 54, 0xFFE56E, 0x8F4908);
   private readonly _skip = new PIXI.Container();
   private readonly _claim: PIXI.Container;
@@ -133,6 +135,8 @@ export class ChestCeremony extends PIXI.Container {
     const W = Game.logicWidth;
     const H = Game.logicHeight;
     const cx = W / 2;
+    this._cycleTotal = getMilestoneChestProgress(level).cycleTotal;
+    this._ratio = label(`${this._cycleTotal - 1} / ${this._cycleTotal}`, 28, 0xffffff, 0x0E468F);
     this.eventMode = 'static';
     this.hitArea = new PIXI.Rectangle(0, 0, W, H);
 
@@ -316,8 +320,9 @@ export class ChestCeremony extends PIXI.Container {
     this._intro.alpha = 1 - part(t, 0.57, 0.8);
     if (this._intro.alpha > 0) {
       const fill = part(t, 0.22, 0.56);
-      this._progress.scale.x = 0.8 + fill * 0.2;
-      if (fill === 1) this._ratio.text = '5 / 5';
+      const base = (this._cycleTotal - 1) / this._cycleTotal;
+      this._progress.scale.x = base + fill * (1 - base);
+      if (fill === 1) this._ratio.text = `${this._cycleTotal} / ${this._cycleTotal}`;
     }
 
     if (prev < 0.68 && t >= 0.68) { AudioManager.play('gachaRoll'); this.burst(); }

@@ -145,16 +145,14 @@ class PropManagerClass {
     this._save();
   }
 
-  /** 新手赠送每种道具各 1 次免费体验（V3 一次性发放，让玩家先感知道具价值） */
+  /** 新手仅赠送 1 个「定点吸色」体验道具（其余两个道具直接露出广告入口，避免前期库存溢出压制激励转化） */
   grantStarterPack(): void {
     if (this._inventory['_starterGrantedV3']) return;
     this._inventory['_starterGranted'] = 1;
     this._inventory['_starterGrantedV2'] = 1;
     this._inventory['_starterGrantedV3'] = 1;
-    for (const type of Object.values(PropType)) {
-      this._inventory[type] = this.getStock(type) + 1;
-      EventBus.emit('prop:stockChanged', type, this.getStock(type));
-    }
+    this._inventory[PropType.ColorBlast] = this.getStock(PropType.ColorBlast) + 1;
+    EventBus.emit('prop:stockChanged', PropType.ColorBlast, this.getStock(PropType.ColorBlast));
     this._save();
   }
 
