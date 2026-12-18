@@ -1,4 +1,5 @@
 import * as PIXI from 'pixi.js';
+import { createBgSprite } from '@/utils/bgHelper';
 import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
 import { actionFace, control, type ActionOptions } from './WorkshopControls';
 
@@ -201,8 +202,8 @@ export function createModernFloatingCard(width: number, height: number): PIXI.Co
 }
 
 /**
- * Radiant Bright Toy Boutique Starry Cobalt-Azure Concert Spotlight Stage (Victory / Chest)
- * & Luminous Deep Twilight Indigo Stage (Fail) — ZERO dark dirty green or dead grey!
+ * Pre-rendered Commercial Sunburst Celebration Backdrop (Victory / Chest)
+ * & Serene Twilight Spotlight Backdrop (Fail) — 100% opaque, tall-safe aspect-cover!
  */
 export function createTheaterBackdrop(
   W: number,
@@ -211,34 +212,16 @@ export function createTheaterBackdrop(
 ): { root: PIXI.Container; spotLeft: PIXI.Graphics; spotRight: PIXI.Graphics } {
   const root = new PIXI.Container();
   const isFail = mood === 'fail';
-  const baseCol = isFail ? 0x1D3368 : 0x1244B5;
+  const fallback = isFail ? 0x152866 : 0x1047C4;
+  const imgPath = UI + (isFail ? 'fail_stage_bg.jpg' : 'victory_stage_bg.jpg');
 
-  // Silky 48-band 100% opaque vertical gradient (zero board bleed-through & zero 1px seams!)
-  const wash = new PIXI.Graphics();
-  const topCol = isFail ? [0x31, 0x59, 0xAD] : [0x2D, 0x8C, 0xFF];
-  const midCol = isFail ? [0x20, 0x3E, 0x80] : [0x1C, 0x62, 0xD6];
-  const botCol = isFail ? [0x13, 0x27, 0x57] : [0x11, 0x3B, 0x99];
-  const steps = 48;
-  for (let i = 0; i < steps; i++) {
-    const t = i / (steps - 1);
-    const [a, b, u] = t < 0.55
-      ? [topCol, midCol, t / 0.55]
-      : [midCol, botCol, (t - 0.55) / 0.45];
-    const r = Math.round(a[0] + (b[0] - a[0]) * u);
-    const g = Math.round(a[1] + (b[1] - a[1]) * u);
-    const bl = Math.round(a[2] + (b[2] - a[2]) * u);
-    const col = (r << 16) | (g << 8) | bl;
-    const y0 = Math.round((i * H) / steps);
-    const y1 = Math.round(((i + 1) * H) / steps);
-    wash.beginFill(col, 1);
-    wash.drawRect(0, y0, W, Math.max(1, y1 - y0));
-    wash.endFill();
-  }
-  wash.eventMode = 'static';
-  wash.on('pointerdown', (e) => e.stopPropagation());
-  root.addChild(wash);
+  const bg = createBgSprite(imgPath, W, H, fallback, 1);
+  bg.eventMode = 'static';
+  bg.hitArea = new PIXI.Rectangle(0, 0, W, H);
+  bg.on('pointerdown', (e) => e.stopPropagation());
+  root.addChild(bg);
 
-  // Soft serene concert top halo (clean airy atmosphere without distracting clutter)
+  // Subtle animated soft halo layers kept gentle so the painted sunburst rays stay razor-crisp
   const makeSpot = (x: number, y: number, size: number, tint: number, alpha: number) => {
     const node = new PIXI.Graphics();
     node.position.set(x, y);
@@ -246,38 +229,23 @@ export function createTheaterBackdrop(
       sp.anchor.set(0.5);
       sp.blendMode = PIXI.BLEND_MODES.ADD;
       sp.width = size;
-      sp.height = size * 1.15;
+      sp.height = size;
       sp.tint = tint;
       sp.alpha = alpha;
     });
     return node;
   };
   const spotLeft = makeSpot(
-    W * 0.50, H * 0.30, W * 1.45,
-    isFail ? 0x6AA8FF : 0xFFE99E,
-    isFail ? 0.30 : 0.40,
+    W * 0.50, H * 0.35, W * 0.96,
+    isFail ? 0x62A8FF : 0xFFF2B0,
+    isFail ? 0.16 : 0.24,
   );
   const spotRight = makeSpot(
-    W * 0.50, H * 0.52, W * 1.35,
-    isFail ? 0x4575DE : 0x5CC8FF,
-    isFail ? 0.22 : 0.30,
+    W * 0.50, H * 0.35, W * 0.72,
+    isFail ? 0x3D7AE0 : 0xFFFFFF,
+    isFail ? 0.10 : 0.16,
   );
   root.addChild(spotLeft, spotRight);
-
-  // Restraint: only 6 delicate subtle corner starlight glints (zero cluttered polka dots!)
-  const stars = new PIXI.Graphics();
-  stars.blendMode = PIXI.BLEND_MODES.ADD;
-  const pts: Array<[number, number, number, number]> = [
-    [0.11, 0.14, 3.5, 0.42], [0.89, 0.16, 4.0, 0.45],
-    [0.16, 0.32, 2.5, 0.30], [0.85, 0.34, 3.0, 0.32],
-    [0.10, 0.50, 2.5, 0.22], [0.90, 0.52, 2.5, 0.22],
-  ];
-  for (const [nx, ny, r, a] of pts) {
-    stars.beginFill(isFail ? 0xD8E8FF : 0xFFF7CC, a);
-    stars.drawCircle(W * nx, H * ny, r);
-    stars.endFill();
-  }
-  root.addChild(stars);
 
   return { root, spotLeft, spotRight };
 }

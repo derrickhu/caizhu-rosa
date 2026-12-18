@@ -36,6 +36,8 @@ export const IMAGE_ASSETS: readonly string[] = [
   'subpkg_assets/images/ui/ui_medallion_cyan_3d.png',
   'subpkg_assets/images/ui/ui_medallion_violet_3d.png',
   'subpkg_assets/images/ui/ui_medallion_coral_3d.png',
+  'subpkg_assets/images/ui/victory_stage_bg.jpg',
+  'subpkg_assets/images/ui/fail_stage_bg.jpg',
   'subpkg_assets/images/ui/icon_ad_ticket_3d.png',
   'subpkg_assets/images/ui/icon_gift_box_3d.png',
   'subpkg_assets/images/ui/icon_crown_3d.png',

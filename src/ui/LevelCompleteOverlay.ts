@@ -4,13 +4,12 @@ import { TweenManager, Ease } from '@/core/TweenManager';
 import { EventBus } from '@/core/EventBus';
 import { AudioManager } from '@/core/AudioManager';
 import { Platform } from '@/core/PlatformService';
-import { loadImageTexture } from '@/utils/imageTexture';
+import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
 import { WorkshopChest, ChestCeremony } from './ChestCeremony';
 import type { PropType } from '@/config/PropConfig';
-import { getHeavyFont } from '@/utils/fontLoader';
+import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import {
   createJellyButton,
-  createModernFloatingCard,
   createTheaterBackdrop,
 } from '@/ui/NineSliceUi';
 import { ResultStage } from './ResultStage';
@@ -49,10 +48,12 @@ interface ConfettiParticle {
 const CONFETTI_COLORS = [0xFFE052, 0xFF6B8A, 0x5CE1FF, 0x4AE66E, 0xFFFFFF];
 
 /**
- * Clean 3-Zone Bright Toy Boutique Victory Theater:
- *  Zone 1 (Hero):  Starless 3D Crown Ribbon ("通关成功") + "第 N 关" + Large Joyful Hero Shiba on sunburst halo
- *  Zone 2 (Card):  ONE clean Pearl-White Porcelain Summary Card (Score + Streak/Pass Badge + Blindbox Chest Bar)
- *  Zone 3 (Dock):  Prominent Emerald "下一关" primary CTA + Low-weight subtle "返回首页" link
+ * Mature Commercial Game Victory Stage (Royal Match / Find Guys / Toon Blast standard):
+ * ZERO white web-app card boxes! Pure sunburst stage carrying ONLY 4 game-native focal elements:
+ *  1. Top: Starless 3D Gold Crown Ribbon ("通关成功") + single crisp subtitle ("第 N 关 · N连胜")
+ *  2. Center: Joyful 3D Shiba Hero bathed in warm golden sunburst rays
+ *  3. Mid: Bold 3D Sculpted Gold Score + Frameless Gold-Rimmed Milestone Bar feeding straight into the 3D Blindbox Chest
+ *  4. Bottom: Chunky Glossy Emerald "下一关" CTA + Unobtrusive text-only "返回首页"
  */
 export class LevelCompleteOverlay extends PIXI.Container {
   private _backdropRoot = new PIXI.Container();
@@ -69,10 +70,10 @@ export class LevelCompleteOverlay extends PIXI.Container {
 
   private readonly _victory = new ResultStage('jump');
   private _ceremony: ChestCeremony | null = null;
+  private _chestGlow: PIXI.Container | null = null;
 
   private _textures: {
     star?: PIXI.Texture | null;
-    fxRibbon?: PIXI.Texture | null;
   } = {};
 
   private _particles: ConfettiParticle[] = [];
@@ -91,11 +92,8 @@ export class LevelCompleteOverlay extends PIXI.Container {
   }
 
   private _preloadTextures(): void {
-    void Promise.all([
-      loadImageTexture('subpkg_assets/images/vfx/fx_star_gold.png'),
-      loadImageTexture('subpkg_assets/images/vfx/fx_ribbon_coral.png'),
-    ]).then(([star, fxRibbon]) => {
-      if (!this.destroyed) this._textures = { star, fxRibbon };
+    void loadImageTexture('subpkg_assets/images/vfx/fx_star_gold.png').then((star) => {
+      if (!this.destroyed) this._textures = { star };
     });
   }
 
@@ -126,6 +124,7 @@ export class LevelCompleteOverlay extends PIXI.Container {
     TweenManager.cancelTarget(this._scoreRollState);
     TweenManager.cancelTarget(this._barRollState);
     this._particles = [];
+    this._chestGlow = null;
     this._fxBackLayer.removeChildren();
     this._fxFrontLayer.removeChildren();
     this._headerLayer.removeChildren();
@@ -167,40 +166,39 @@ export class LevelCompleteOverlay extends PIXI.Container {
     const H = Game.logicHeight;
     const cx = W / 2;
 
-    // ── Zone 1: Starless 3D Crown Ribbon + Clean Level Label + Big Joyful Shiba ──
+    // ── 1. Top: Starless 3D Gold Crown Ribbon + Crisp Single Subtitle ──
     const header = new PIXI.Container();
     header.x = cx;
-    header.y = Math.max(Game.safeTop + 100, Math.round(H * 0.118));
-    header.scale.set(0.52);
+    header.y = Math.max(Game.safeTop + 102, Math.round(H * 0.122));
+    header.scale.set(0.55);
     header.alpha = 0;
     this._headerLayer.addChild(header);
 
-    header.addChild(stageRibbon('通关成功', true, 496));
-    const sub = new PIXI.Text(`第 ${opts.levelId} 关`, new PIXI.TextStyle({
-      fontFamily: getHeavyFont(),
-      fontSize: 24,
-      fontWeight: 'bold',
-      fill: 0xE6F4FF,
-      dropShadow: true,
-      dropShadowColor: 0x092466,
-      dropShadowDistance: 2,
-      dropShadowBlur: 4,
+    header.addChild(stageRibbon('通关成功', true, 504));
+
+    const subText = opts.clearStreak >= 2
+      ? `第 ${opts.levelId} 关 · ${opts.clearStreak} 连胜`
+      : `第 ${opts.levelId} 关`;
+    const sub = new PIXI.Text(subText, createCandyTextStyle({
+      fontSize: 25,
+      fill: opts.clearStreak >= 2 ? ['#FFFFFF', '#FFE680'] : '#E8F5FF',
+      stroke: 0x0C3482,
+      strokeThickness: 4.5,
+      shadowColor: 0x071D52,
+      shadowDistance: 2,
     }));
     sub.anchor.set(0.5);
-    sub.y = 68;
+    sub.y = 72;
     header.addChild(sub);
 
     TweenManager.to({ target: header.scale, props: { x: 1, y: 1 }, duration: 0.34, delay: 0.04, ease: Ease.easeOutBack });
     TweenManager.to({ target: header, props: { alpha: 1 }, duration: 0.20, delay: 0.04 });
 
-    const cardW = Math.min(564, W - 76);
-    const cardH = 244;
-    const cardY = Math.round(H * 0.618);
-    const cardTop = cardY - cardH / 2;
-
+    // ── 2. Center Hero: Big Joyful 3D Shiba Dead-Center on the Golden Sunburst Rays ──
+    const scoreY = Math.round(H * 0.562);
     const heroStage = this._victory;
     heroStage.x = cx;
-    heroStage.y = heroStage.fitBetween(header.y + 84, cardTop - 10);
+    heroStage.y = heroStage.fitBetween(header.y + 88, scoreY - 42);
     heroStage.scale.set(0.55);
     heroStage.alpha = 0;
     this._heroLayer.addChild(heroStage);
@@ -208,142 +206,140 @@ export class LevelCompleteOverlay extends PIXI.Container {
     TweenManager.to({ target: heroStage.scale, props: { x: 1, y: 1 }, duration: 0.40, delay: 0.08, ease: Ease.easeOutBack });
     TweenManager.to({ target: heroStage, props: { alpha: 1 }, duration: 0.22, delay: 0.08 });
 
-    // ── Zone 2: ONE Clean Pearl-White Porcelain Summary Card (Zero Floating Clutter!) ──
-    const card = new PIXI.Container();
-    card.x = cx;
-    card.y = cardY + 26;
-    card.alpha = 0;
-    this._infoLayer.addChild(card);
+    // ── 3. Frameless Game-Native Score + Gold-Rimmed Chest Milestone Track (ZERO WHITE BOX!) ──
+    const info = new PIXI.Container();
+    info.x = cx;
+    info.y = scoreY;
+    info.alpha = 0;
+    this._infoLayer.addChild(info);
 
-    card.addChild(createModernFloatingCard(cardW, cardH));
-
-    // Row 1 (Upper half): Score Odometer on Left + Clean Status / Streak Badge on Right
-    const scoreCap = new PIXI.Text('本关得分', new PIXI.TextStyle({
-      fontFamily: getHeavyFont(),
-      fontSize: 20,
-      fontWeight: 'bold',
-      fill: 0x5E7FA6,
+    const scoreTxt = new PIXI.Text('0 分', createCandyTextStyle({
+      fontSize: 66,
+      fill: ['#FFFFFF', '#FFE46B'],
+      stroke: 0x0D3688,
+      strokeThickness: 8,
+      shadowColor: 0x071C4F,
+      shadowDistance: 4,
     }));
-    scoreCap.anchor.set(0, 0.5);
-    scoreCap.position.set(-cardW / 2 + 36, -82);
-    card.addChild(scoreCap);
+    scoreTxt.anchor.set(0.5);
+    scoreTxt.y = 0;
+    info.addChild(scoreTxt);
 
-    const scoreTxt = new PIXI.Text('0 分', new PIXI.TextStyle({
-      fontFamily: getHeavyFont(),
-      fontSize: 48,
-      fontWeight: 'bold',
-      fill: 0x1A3E6E,
-    }));
-    scoreTxt.anchor.set(0, 0.5);
-    scoreTxt.position.set(-cardW / 2 + 34, -40);
-    card.addChild(scoreTxt);
-
-    const hasStreak = opts.clearStreak >= 2;
-    const badgeW = hasStreak ? 156 : 138;
-    const badgeH = 44;
-    const badgeX = cardW / 2 - 34 - badgeW / 2;
-    const badgeY = -56;
-
-    const badgeBg = new PIXI.Graphics();
-    badgeBg.lineStyle(2, hasStreak ? 0xF5C249 : 0x59D180, 0.92);
-    badgeBg.beginFill(hasStreak ? 0xFFF4D4 : 0xE5FAED, 1);
-    badgeBg.drawRoundedRect(badgeX - badgeW / 2, badgeY - badgeH / 2, badgeW, badgeH, badgeH / 2);
-    badgeBg.endFill();
-    card.addChild(badgeBg);
-
-    const badgeTxt = new PIXI.Text(
-      hasStreak ? `连胜 ${opts.clearStreak} 关` : '已达标 ✓',
-      new PIXI.TextStyle({
-        fontFamily: getHeavyFont(),
-        fontSize: 21,
-        fontWeight: 'bold',
-        fill: hasStreak ? 0xB85B06 : 0x13823A,
-      }),
-    );
-    badgeTxt.anchor.set(0.5);
-    badgeTxt.position.set(badgeX, badgeY);
-    card.addChild(badgeTxt);
-
-    // Row 2 (Lower half): Recessed Pale-Ice Blindbox Chest Progress Strip (unified inside card!)
-    const stripW = cardW - 52;
-    const stripH = 102;
-    const stripY = 48;
-    const stripBg = new PIXI.Graphics();
-    stripBg.beginFill(0xEDF5FF, 1);
-    stripBg.drawRoundedRect(-stripW / 2, stripY - stripH / 2, stripW, stripH, 24);
-    stripBg.endFill();
-    card.addChild(stripBg);
-
+    // Royal-Match / Toon-Blast Style Frameless Milestone Progress Bar -> 3D Chest on Right End!
     const stepNow = ((opts.levelId - 1) % 5) + 1;
     const stepPrev = Math.max(0, stepNow - 1);
     const remainToChest = Math.max(1, 5 - stepNow);
 
-    const chest = new WorkshopChest();
-    chest.scale.set(0.084);
-    chest.position.set(-stripW / 2 + 56, stripY - 2);
-    card.addChild(chest);
+    const trackWrap = new PIXI.Container();
+    trackWrap.y = Math.round(H * 0.102);
+    info.addChild(trackWrap);
 
-    const barX = -stripW / 2 + 122;
-    const barW = stripW - 148;
-    const barH = 24;
-    const barY = stripY - 24;
+    const barW = 368;
+    const barH = 38;
+    const barX = -barW / 2 - 22;
+    const barY = -barH / 2;
 
-    const track = new PIXI.Graphics();
-    track.beginFill(0xD5E6F7, 1);
-    track.drawRoundedRect(barX, barY, barW, barH, barH / 2);
-    track.endFill();
-    card.addChild(track);
+    // Soft cast shadow under sculpted gold bar
+    const barShadow = new PIXI.Graphics();
+    barShadow.beginFill(0x06194D, 0.42);
+    barShadow.drawRoundedRect(barX, barY + 6, barW, barH, barH / 2);
+    barShadow.endFill();
+    trackWrap.addChild(barShadow);
+
+    // Sculpted 3D metallic champagne-gold outer rim + deep cobalt crystal glass trough
+    const barFrame = new PIXI.Graphics();
+    barFrame.lineStyle(4, 0xFFE696, 0.98);
+    barFrame.beginFill(0x0B2B73, 0.96);
+    barFrame.drawRoundedRect(barX, barY, barW, barH, barH / 2);
+    barFrame.endFill();
+    barFrame.lineStyle(0);
+    barFrame.beginFill(0x061A4A, 0.48);
+    barFrame.drawRoundedRect(barX + 5, barY + 4, barW - 10, 10, 5);
+    barFrame.endFill();
+    trackWrap.addChild(barFrame);
 
     const fillGfx = new PIXI.Graphics();
-    card.addChild(fillGfx);
-
-    const ratioTxt = new PIXI.Text(`${stepPrev} / 5`, new PIXI.TextStyle({
-      fontFamily: getHeavyFont(),
-      fontSize: 21,
-      fontWeight: 'bold',
-      fill: remainToChest === 1 ? 0xC2620A : 0x355C8A,
-    }));
-    ratioTxt.anchor.set(1, 0.5);
-    ratioTxt.position.set(barX + barW - 2, stripY + 22);
-    card.addChild(ratioTxt);
+    trackWrap.addChild(fillGfx);
 
     const drawChestBar = (r: number) => {
-      const fw = Math.max(barH - 2, Math.round(barW * Math.min(1, Math.max(0.08, r))));
+      const inset = 5;
+      const fh = barH - inset * 2;
+      const fw = Math.max(fh, Math.round((barW - inset * 2) * Math.min(1, Math.max(0.08, r))));
       fillGfx.clear();
-      fillGfx.beginFill(remainToChest === 1 ? 0xFFB020 : 0x2ED658, 1);
-      fillGfx.drawRoundedRect(barX, barY, fw, barH, barH / 2);
+      // Lower bevel
+      fillGfx.beginFill(remainToChest === 1 ? 0xE68A00 : 0x16B84E, 1);
+      fillGfx.drawRoundedRect(barX + inset, barY + inset, fw, fh, fh / 2);
       fillGfx.endFill();
-      if (fw > 16) {
-        fillGfx.beginFill(0xFFFFFF, 0.42);
-        fillGfx.drawRoundedRect(barX + 6, barY + 3, fw - 12, 6, 3);
+      // Main bright liquid
+      fillGfx.beginFill(remainToChest === 1 ? 0xFFC53D : 0x42EB62, 1);
+      fillGfx.drawRoundedRect(barX + inset, barY + inset, fw, Math.max(10, fh - 4), fh / 2);
+      fillGfx.endFill();
+      // Glossy glass highlight band
+      if (fw > 18) {
+        fillGfx.beginFill(0xFFFDF0, 0.65);
+        fillGfx.drawRoundedRect(barX + inset + 8, barY + inset + 3, fw - 16, 7, 3.5);
         fillGfx.endFill();
       }
     };
     drawChestBar(stepPrev / 5);
 
+    const ratioTxt = new PIXI.Text(`${stepPrev} / 5`, createCandyTextStyle({
+      fontSize: 22,
+      fill: '#FFFFFF',
+      stroke: 0x0B3278,
+      strokeThickness: 4.5,
+      shadowDistance: 1.5,
+    }));
+    ratioTxt.anchor.set(0.5);
+    ratioTxt.position.set(barX + barW / 2 - 8, -1);
+    trackWrap.addChild(ratioTxt);
+
+    // 3D Tiffany-Mint Blindbox Chest anchored RIGHT ON THE RIGHT DESTINATION END of the progress bar!
+    const chestX = barX + barW + 14;
+    if (remainToChest === 1) {
+      const cg = new PIXI.Container();
+      cg.position.set(chestX, -4);
+      addImageSprite(cg, 'subpkg_assets/images/vfx/vfx_soft_glow.png', sp => {
+        sp.anchor.set(0.5);
+        sp.blendMode = PIXI.BLEND_MODES.ADD;
+        sp.width = 166;
+        sp.height = 166;
+        sp.tint = 0xFFE57A;
+        sp.alpha = 0.62;
+      });
+      trackWrap.addChild(cg);
+      this._chestGlow = cg;
+    }
+
+    const chest = new WorkshopChest();
+    chest.scale.set(0.118);
+    chest.position.set(chestX, -2);
+    trackWrap.addChild(chest);
+
     const chestHint = new PIXI.Text(
-      `再过 ${remainToChest} 关开启盲盒`,
-      new PIXI.TextStyle({
-        fontFamily: getHeavyFont(),
-        fontSize: 21,
-        fontWeight: 'bold',
-        fill: remainToChest === 1 ? 0xC2620A : 0x355C8A,
+      `再过 ${remainToChest} 关开启礼箱`,
+      createCandyTextStyle({
+        fontSize: 22,
+        fill: remainToChest === 1 ? '#FFE985' : '#D8EEFF',
+        stroke: 0x0B2E78,
+        strokeThickness: 4,
+        shadowDistance: 1.5,
       }),
     );
-    chestHint.anchor.set(0, 0.5);
-    chestHint.position.set(barX + 4, stripY + 22);
+    chestHint.anchor.set(0.5);
+    chestHint.position.set(0, 44);
     chestHint.alpha = 0;
-    card.addChild(chestHint);
+    trackWrap.addChild(chestHint);
 
-    TweenManager.to({ target: card, props: { y: cardY, alpha: 1 }, duration: 0.32, delay: 0.14, ease: Ease.easeOutBack });
+    TweenManager.to({ target: info, props: { alpha: 1 }, duration: 0.26, delay: 0.14 });
 
-    // Animate score roll-up & milestone bar fill
+    // Score roll-up + live bar advance
     this._scoreRollState.val = 0;
     TweenManager.to({
       target: this._scoreRollState,
       props: { val: opts.score },
       duration: 0.52,
-      delay: 0.20,
+      delay: 0.18,
       ease: Ease.easeOutQuad,
       onUpdate: () => {
         if (!scoreTxt.destroyed) scoreTxt.text = `${Math.round(this._scoreRollState.val)} 分`;
@@ -351,7 +347,7 @@ export class LevelCompleteOverlay extends PIXI.Container {
       onComplete: () => {
         if (!scoreTxt.destroyed) {
           scoreTxt.text = `${opts.score} 分`;
-          scoreTxt.scale.set(1.12);
+          scoreTxt.scale.set(1.14);
           TweenManager.to({ target: scoreTxt.scale, props: { x: 1, y: 1 }, duration: 0.22, ease: Ease.easeOutBack });
         }
       },
@@ -361,7 +357,7 @@ export class LevelCompleteOverlay extends PIXI.Container {
     TweenManager.to({
       target: this._barRollState,
       props: { ratio: stepNow / 5 },
-      duration: 0.38,
+      duration: 0.40,
       delay: 0.65,
       ease: Ease.easeOutQuad,
       onUpdate: () => {
@@ -371,10 +367,9 @@ export class LevelCompleteOverlay extends PIXI.Container {
     });
     TweenManager.to({ target: chestHint, props: { alpha: 1 }, duration: 0.18, delay: 0.85 });
 
-    // ── Zone 3: Clean Action Dock (Bold Emerald CTA + Low-Weight Subtle Home Link) ──
-    this._mountStandardButtons(Math.round(H * 0.816), 0.26);
+    // ── 4. Bottom Action Dock: Chunky Emerald CTA + Pure Text-Only Return Link ──
+    this._mountStandardButtons(Math.round(H * 0.816), 0.24);
 
-    // Restrained celebratory confetti burst strictly flanking the hero
     this._timers.push(setTimeout(() => {
       if (!this.visible || this.destroyed) return;
       this._fireConfettiFan(W * 0.22, H * 0.28, 12, false);
@@ -394,9 +389,9 @@ export class LevelCompleteOverlay extends PIXI.Container {
     const nextBtn = createJellyButton({
       label: '下一关',
       variant: 'jade',
-      width: 424,
-      height: 94,
-      fontSize: 36,
+      width: 428,
+      height: 96,
+      fontSize: 38,
       onTap: () => {
         this.hide();
         EventBus.emit('level:next');
@@ -405,49 +400,39 @@ export class LevelCompleteOverlay extends PIXI.Container {
     nextBtn.y = 0;
     this._btnLayer.addChild(nextBtn);
 
-    const homeLink = this._createSubtleHomeLink(() => {
+    // Clean, unobtrusive text-only secondary link (ZERO competing button box!)
+    const homeLink = new PIXI.Container();
+    homeLink.y = 84;
+    homeLink.eventMode = 'static';
+    homeLink.cursor = 'pointer';
+    homeLink.hitArea = new PIXI.Rectangle(-110, -28, 220, 56);
+
+    const hTxt = new PIXI.Text('返回首页', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 24,
+      fontWeight: 'bold',
+      fill: 0xD4EBFF,
+      dropShadow: true,
+      dropShadowColor: 0x071C4F,
+      dropShadowDistance: 2,
+      dropShadowBlur: 3,
+    }));
+    hTxt.anchor.set(0.5);
+    hTxt.alpha = 0.88;
+    homeLink.addChild(hTxt);
+
+    homeLink.on('pointerdown', () => homeLink.scale.set(0.94));
+    homeLink.on('pointerup', () => homeLink.scale.set(1));
+    homeLink.on('pointerupoutside', () => homeLink.scale.set(1));
+    homeLink.on('pointertap', () => {
+      AudioManager.play('button');
       this.hide();
       EventBus.emit('level:home');
     });
-    homeLink.y = 88;
     this._btnLayer.addChild(homeLink);
 
     TweenManager.to({ target: this._btnLayer, props: { alpha: 1 }, duration: 0.22, delay });
     TweenManager.to({ target: this._btnLayer.scale, props: { x: 1, y: 1 }, duration: 0.32, delay, ease: Ease.easeOutBack });
-  }
-
-  private _createSubtleHomeLink(onTap: () => void): PIXI.Container {
-    const c = new PIXI.Container();
-    const w = 204;
-    const h = 52;
-    c.eventMode = 'static';
-    c.cursor = 'pointer';
-    c.hitArea = new PIXI.RoundedRectangle(-w / 2, -h / 2, w, h, h / 2);
-
-    const bg = new PIXI.Graphics();
-    bg.lineStyle(1.5, 0xFFFFFF, 0.28);
-    bg.beginFill(0xFFFFFF, 0.12);
-    bg.drawRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-    bg.endFill();
-    c.addChild(bg);
-
-    const txt = new PIXI.Text('返回首页', new PIXI.TextStyle({
-      fontFamily: getHeavyFont(),
-      fontSize: 23,
-      fontWeight: 'bold',
-      fill: 0xE8F4FF,
-    }));
-    txt.anchor.set(0.5);
-    c.addChild(txt);
-
-    c.on('pointerdown', () => c.scale.set(0.94));
-    c.on('pointerup', () => c.scale.set(1));
-    c.on('pointerupoutside', () => c.scale.set(1));
-    c.on('pointertap', () => {
-      AudioManager.play('button');
-      onTap();
-    });
-    return c;
   }
 
   private _fireConfettiFan(cx: number, cy: number, count: number, front: boolean): void {
@@ -477,7 +462,7 @@ export class LevelCompleteOverlay extends PIXI.Container {
       node.y = cy;
       targetLayer.addChild(node);
       const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
-      const spd = 240 + Math.random() * 340;
+      const spd = 230 + Math.random() * 320;
       this._particles.push({
         node,
         vx: Math.cos(a) * spd * (this._ceremony ? 0.32 : 0.85),
@@ -497,25 +482,25 @@ export class LevelCompleteOverlay extends PIXI.Container {
   private _spawnRainConfetti(): void {
     const W = Game.logicWidth;
     const g = new PIXI.Graphics();
-    g.beginFill(CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)], 0.82);
+    g.beginFill(CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)], 0.80);
     g.drawRoundedRect(-5, -3, 10, 6, 2);
     g.endFill();
-    const side = 22 + Math.random() * 68;
+    const side = 20 + Math.random() * 62;
     g.x = Math.random() > 0.5 ? side : W - side;
     g.y = -20;
     this._fxBackLayer.addChild(g);
     this._particles.push({
       node: g,
-      vx: (Math.random() - 0.5) * 18,
-      vy: 120 + Math.random() * 85,
-      gravity: 65,
+      vx: (Math.random() - 0.5) * 16,
+      vy: 115 + Math.random() * 80,
+      gravity: 60,
       drag: 0.995,
       rotSpeed: (Math.random() - 0.5) * 6,
       flutterPhase: Math.random() * 6,
       flutterSpeed: 5 + Math.random() * 4,
-      baseScale: 0.8 + Math.random() * 0.35,
+      baseScale: 0.78 + Math.random() * 0.35,
       life: 0,
-      maxLife: 3.0,
+      maxLife: 2.9,
     });
   }
 
@@ -524,10 +509,14 @@ export class LevelCompleteOverlay extends PIXI.Container {
     this._clock += dt;
 
     if (this._spotLeft && !this._spotLeft.destroyed) {
-      this._spotLeft.rotation = Math.sin(this._clock * 0.8) * 0.06;
+      this._spotLeft.alpha = 0.85 + Math.sin(this._clock * 2.1) * 0.15;
     }
     if (this._spotRight && !this._spotRight.destroyed) {
-      this._spotRight.rotation = -Math.sin(this._clock * 0.75 + 0.8) * 0.06;
+      this._spotRight.alpha = 0.82 + Math.cos(this._clock * 1.8) * 0.15;
+    }
+    if (this._chestGlow && !this._chestGlow.destroyed) {
+      const p = 1 + Math.sin(this._clock * 3.6) * 0.08;
+      this._chestGlow.scale.set(p);
     }
 
     if (this._victory.parent) this._victory.animate(this._clock);
@@ -535,7 +524,7 @@ export class LevelCompleteOverlay extends PIXI.Container {
     this._ceremony?.update(dt);
 
     this._rainTimer += dt;
-    if (this._rainTimer >= 0.42 && this._particles.length < 18) {
+    if (this._rainTimer >= 0.48 && this._particles.length < 14) {
       this._rainTimer = 0;
       this._spawnRainConfetti();
     }
@@ -556,7 +545,7 @@ export class LevelCompleteOverlay extends PIXI.Container {
       const flutter = Math.cos(p.flutterPhase + p.life * p.flutterSpeed);
       p.node.scale.set(p.baseScale, p.baseScale * (0.35 + 0.65 * Math.abs(flutter)));
       const remain = 1 - p.life / p.maxLife;
-      p.node.alpha = remain < 0.25 ? remain / 0.25 * 0.65 : 0.65;
+      p.node.alpha = remain < 0.25 ? remain / 0.25 * 0.62 : 0.62;
     }
   }
 

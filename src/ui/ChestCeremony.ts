@@ -209,25 +209,21 @@ export class ChestCeremony extends PIXI.Container {
     });
     this._next.y = 108;
     const home = new PIXI.Container();
-    home.y = 194;
-    const hw = 204;
-    const hh = 50;
+    home.y = 192;
     home.eventMode = 'static';
     home.cursor = 'pointer';
-    home.hitArea = new PIXI.RoundedRectangle(-hw / 2, -hh / 2, hw, hh, hh / 2);
-    const hbg = new PIXI.Graphics();
-    hbg.lineStyle(1.5, 0xFFFFFF, 0.28);
-    hbg.beginFill(0xFFFFFF, 0.12);
-    hbg.drawRoundedRect(-hw / 2, -hh / 2, hw, hh, hh / 2);
-    hbg.endFill();
-    home.addChild(hbg);
+    home.hitArea = new PIXI.Rectangle(-100, -28, 200, 56);
     const htxt = new PIXI.Text('返回首页', new PIXI.TextStyle({
       fontFamily: 'CaizhuRoundedHeavy, PingFang SC, Microsoft YaHei, sans-serif',
-      fontSize: 22,
+      fontSize: 24,
       fontWeight: 'bold',
-      fill: 0xE8F4FF,
+      fill: 0xD4EBFF,
+      dropShadow: true,
+      dropShadowColor: 0x071C4F,
+      dropShadowDistance: 2,
     }));
     htxt.anchor.set(0.5);
+    htxt.alpha = 0.88;
     home.addChild(htxt);
     home.on('pointerdown', () => home.scale.set(0.94));
     home.on('pointerup', () => home.scale.set(1));
