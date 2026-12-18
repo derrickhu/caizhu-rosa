@@ -4,9 +4,10 @@ import { TweenManager, Ease } from '@/core/TweenManager';
 import { EventBus } from '@/core/EventBus';
 import { shareClassicRecord } from '@/core/ShareService';
 import { loadImageTexture } from '@/utils/imageTexture';
-import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
+import { getHeavyFont } from '@/utils/fontLoader';
 import {
   createJellyButton,
+  createModernFloatingCard,
   createTheaterBackdrop,
 } from '@/ui/NineSliceUi';
 import { ResultStage } from './ResultStage';
@@ -22,8 +23,9 @@ interface ConfettiPiece {
   maxLife: number;
 }
 
-const CONFETTI_COLS = [0xFFE052, 0xFF5C87, 0x45E3FF, 0x4AE66E, 0xB37DFF, 0xFFFFFF];
+const CONFETTI_COLS = [0xFFE052, 0xFF6B8A, 0x5CE1FF, 0x4AE66E, 0xFFFFFF];
 
+/** Clean 3-Zone Bright Toy Boutique Classic GameOver Theater. */
 export class GameOverOverlay extends PIXI.Container {
   private _backdropRoot = new PIXI.Container();
   private _spotLeft: PIXI.Graphics | null = null;
@@ -76,63 +78,71 @@ export class GameOverOverlay extends PIXI.Container {
     this._heroLayer.removeChildren();
     this._scoreLayer.removeChildren();
     this._btnLayer.removeChildren();
+
     const W = Game.logicWidth;
     const H = Game.logicHeight;
     const cx = W / 2;
 
+    // ── Zone 1: Starless Crown / Gem Ribbon + Large Gleaming Trophy ──
     const header = new PIXI.Container();
     header.x = cx;
-    header.y = Math.max(Game.safeTop + 124, Math.round(H * 0.14));
-    header.scale.set(0.45);
+    header.y = Math.max(Game.safeTop + 106, Math.round(H * 0.125));
+    header.scale.set(0.55);
     header.alpha = 0;
     this._headerLayer.addChild(header);
 
-    header.addChild(stageRibbon(isNewRecord ? '刷新纪录' : '本局结算', isNewRecord, 522));
+    header.addChild(stageRibbon(isNewRecord ? '刷新纪录' : '本局结算', isNewRecord, 504));
+
+    const cardW = Math.min(540, W - 96);
+    const cardH = 196;
+    const cardY = Math.round(H * 0.628);
+    const cardTop = cardY - cardH / 2;
 
     const hero = this._podium;
-    const scoreY = Math.round(H * 0.630);
     hero.setRecord(isNewRecord);
     hero.x = cx;
-    hero.y = hero.fitBetween(header.y + 104, scoreY - 94);
-    hero.scale.set(0.45);
+    hero.y = hero.fitBetween(header.y + 72, cardTop - 8);
+    hero.scale.set(0.55);
     hero.alpha = 0;
     this._heroLayer.addChild(hero);
 
-    // 3. Frameless Open-Space Score Odometer + Record Callout Pill
-    const scoreWrap = new PIXI.Container();
-    scoreWrap.x = cx;
-    scoreWrap.y = scoreY;
-    scoreWrap.alpha = 0;
-    this._scoreLayer.addChild(scoreWrap);
+    // ── Zone 2: ONE Clean Pearl-White Porcelain Summary Card ──
+    const card = new PIXI.Container();
+    card.x = cx;
+    card.y = cardY + 26;
+    card.alpha = 0;
+    this._scoreLayer.addChild(card);
+
+    card.addChild(createModernFloatingCard(cardW, cardH));
 
     const caption = new PIXI.Text('最终得分', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
-      fontSize: 22,
+      fontSize: 21,
       fontWeight: 'bold',
-      fill: 0xD8F0FF,
+      fill: 0x5E7FA6,
     }));
     caption.anchor.set(0.5);
-    caption.y = -52;
-    scoreWrap.addChild(caption);
+    caption.y = -62;
+    card.addChild(caption);
 
-    const scoreTxt = new PIXI.Text('0', createCandyTextStyle({
-      fontSize: 76,
-      fill: ['#FFFFFF', '#FFE46B'],
-      stroke: 0x0E3A85,
-      strokeThickness: 8.5,
-      shadowColor: 0x081C4D,
-      shadowDistance: 4,
+    const scoreTxt = new PIXI.Text('0', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 64,
+      fontWeight: 'bold',
+      fill: 0x1A3E6E,
     }));
     scoreTxt.anchor.set(0.5);
-    scoreTxt.y = 2;
-    scoreWrap.addChild(scoreTxt);
+    scoreTxt.y = -6;
+    card.addChild(scoreTxt);
 
+    const pillW = 340;
+    const pillH = 42;
     const bestPill = new PIXI.Graphics();
-    bestPill.lineStyle(2, isNewRecord ? 0xFFE680 : 0xA2D6FF, 0.55);
-    bestPill.beginFill(isNewRecord ? 0xFF5A78 : 0x164DB8, isNewRecord ? 0.94 : 0.58);
-    bestPill.drawRoundedRect(-186, 52, 372, 42, 21);
+    bestPill.lineStyle(2, isNewRecord ? 0xF5C249 : 0xD2E4F7, 0.92);
+    bestPill.beginFill(isNewRecord ? 0xFFF4D4 : 0xEDF5FF, 1);
+    bestPill.drawRoundedRect(-pillW / 2, 36, pillW, pillH, pillH / 2);
     bestPill.endFill();
-    scoreWrap.addChild(bestPill);
+    card.addChild(bestPill);
 
     const bestTxt = new PIXI.Text(
       isNewRecord ? '创造了新的个人纪录' : score === bestScore ? '追平个人纪录'
@@ -141,37 +151,36 @@ export class GameOverOverlay extends PIXI.Container {
         fontFamily: getHeavyFont(),
         fontSize: 20,
         fontWeight: 'bold',
-        fill: 0xFFFFFF,
+        fill: isNewRecord ? 0xB85B06 : 0x355C8A,
       }),
     );
     bestTxt.anchor.set(0.5);
-    bestTxt.scale.set(Math.min(1, 342 / bestTxt.width));
-    bestTxt.y = 73;
-    scoreWrap.addChild(bestTxt);
+    bestTxt.scale.set(Math.min(1, (pillW - 28) / Math.max(1, bestTxt.width)));
+    bestTxt.y = 57;
+    card.addChild(bestTxt);
 
-    // 4. Modern Glossy 3D CTAs
+    // ── Zone 3: Clean Action Dock ──
     this._btnLayer.x = cx;
-    this._btnLayer.y = Math.round(H * 0.802);
-    this._btnLayer.scale.set(0.6);
+    this._btnLayer.y = Math.round(H * 0.818);
+    this._btnLayer.scale.set(0.72);
     this._btnLayer.alpha = 0;
 
     if (isNewRecord) {
       const shareBtn = createJellyButton({
         label: '炫耀战绩',
         variant: 'honey',
-        width: 248,
+        width: 244,
         height: 84,
         fontSize: 28,
         onTap: () => shareClassicRecord(this._recordShareScore),
       });
-      shareBtn.x = -136;
-      shareBtn.y = 0;
+      shareBtn.position.set(-134, 0);
       this._btnLayer.addChild(shareBtn);
 
       const restartBtn = createJellyButton({
         label: '再来一局',
         variant: 'jade',
-        width: 248,
+        width: 244,
         height: 84,
         fontSize: 28,
         onTap: () => {
@@ -179,16 +188,15 @@ export class GameOverOverlay extends PIXI.Container {
           EventBus.emit('game:restart');
         },
       });
-      restartBtn.x = 136;
-      restartBtn.y = 0;
+      restartBtn.position.set(134, 0);
       this._btnLayer.addChild(restartBtn);
     } else {
       const restartBtn = createJellyButton({
         label: '再来一局',
         variant: 'jade',
-        width: 448,
-        height: 102,
-        fontSize: 38,
+        width: 424,
+        height: 94,
+        fontSize: 36,
         onTap: () => {
           this.hide();
           EventBus.emit('game:restart');
@@ -202,21 +210,21 @@ export class GameOverOverlay extends PIXI.Container {
     this.visible = true;
 
     TweenManager.to({ target: this._backdropRoot, props: { alpha: 1 }, duration: 0.22 });
-    TweenManager.to({ target: header.scale, props: { x: 1, y: 1 }, duration: 0.36, delay: 0.04, ease: Ease.easeOutBack });
+    TweenManager.to({ target: header.scale, props: { x: 1, y: 1 }, duration: 0.34, delay: 0.04, ease: Ease.easeOutBack });
     TweenManager.to({ target: header, props: { alpha: 1 }, duration: 0.20, delay: 0.04 });
-    TweenManager.to({ target: hero.scale, props: { x: 1, y: 1 }, duration: 0.42, delay: 0.08, ease: Ease.easeOutBack });
-    TweenManager.to({ target: hero, props: { alpha: 1 }, duration: 0.24, delay: 0.08 });
-    TweenManager.to({ target: scoreWrap, props: { alpha: 1 }, duration: 0.28, delay: 0.16 });
-    TweenManager.to({ target: this._btnLayer, props: { alpha: 1 }, duration: 0.22, delay: 0.28 });
-    TweenManager.to({ target: this._btnLayer.scale, props: { x: 1, y: 1 }, duration: 0.34, delay: 0.28, ease: Ease.easeOutBack });
+    TweenManager.to({ target: hero.scale, props: { x: 1, y: 1 }, duration: 0.38, delay: 0.08, ease: Ease.easeOutBack });
+    TweenManager.to({ target: hero, props: { alpha: 1 }, duration: 0.22, delay: 0.08 });
+    TweenManager.to({ target: card, props: { y: cardY, alpha: 1 }, duration: 0.30, delay: 0.14, ease: Ease.easeOutBack });
+    TweenManager.to({ target: this._btnLayer, props: { alpha: 1 }, duration: 0.22, delay: 0.24 });
+    TweenManager.to({ target: this._btnLayer.scale, props: { x: 1, y: 1 }, duration: 0.32, delay: 0.24, ease: Ease.easeOutBack });
 
     TweenManager.cancelTarget(this._scoreRoll);
     this._scoreRoll.val = 0;
     TweenManager.to({
       target: this._scoreRoll,
       props: { val: score },
-      duration: 0.65,
-      delay: 0.20,
+      duration: 0.60,
+      delay: 0.18,
       ease: Ease.easeOutQuad,
       onUpdate: () => {
         if (!scoreTxt.destroyed) scoreTxt.text = String(Math.round(this._scoreRoll.val));
@@ -227,7 +235,7 @@ export class GameOverOverlay extends PIXI.Container {
     });
 
     if (isNewRecord) {
-      this._fireConfetti(cx, Math.round(H * 0.36), 36);
+      this._fireConfetti(cx, Math.round(H * 0.32), 26);
     }
   }
 
@@ -237,13 +245,13 @@ export class GameOverOverlay extends PIXI.Container {
       if (i % 3 === 0 && this._star) {
         const sp = new PIXI.Sprite(this._star);
         sp.anchor.set(0.5);
-        sp.width = 22 + Math.random() * 18;
+        sp.width = 20 + Math.random() * 16;
         sp.height = sp.width;
         node = sp;
       } else {
         const g = new PIXI.Graphics();
-        g.beginFill(CONFETTI_COLS[i % CONFETTI_COLS.length], 1);
-        g.drawRoundedRect(-7, -4, 14, 8, 2.5);
+        g.beginFill(CONFETTI_COLS[i % CONFETTI_COLS.length], 0.92);
+        g.drawRoundedRect(-6, -3.5, 12, 7, 2);
         g.endFill();
         node = g;
       }
@@ -251,15 +259,15 @@ export class GameOverOverlay extends PIXI.Container {
       node.y = cy;
       this._fxLayer.addChild(node);
       const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
-      const spd = 250 + Math.random() * 380;
+      const spd = 220 + Math.random() * 340;
       this._particles.push({
         node,
         vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd - 180,
-        gravity: 560,
-        rotSpeed: (Math.random() - 0.5) * 10,
+        vy: Math.sin(a) * spd - 160,
+        gravity: 540,
+        rotSpeed: (Math.random() - 0.5) * 9,
         life: 0,
-        maxLife: 2.2 + Math.random() * 1.0,
+        maxLife: 2.0 + Math.random() * 0.8,
       });
     }
   }
@@ -267,8 +275,8 @@ export class GameOverOverlay extends PIXI.Container {
   update(dt: number): void {
     if (!this.visible || this.destroyed) return;
     this._clock += dt;
-    if (this._spotLeft) this._spotLeft.rotation = Math.sin(this._clock * 0.9) * 0.08;
-    if (this._spotRight) this._spotRight.rotation = -Math.sin(this._clock * 0.85 + 0.9) * 0.08;
+    if (this._spotLeft) this._spotLeft.rotation = Math.sin(this._clock * 0.8) * 0.06;
+    if (this._spotRight) this._spotRight.rotation = -Math.sin(this._clock * 0.75 + 0.9) * 0.06;
     this._podium.animate(this._clock);
     for (let i = this._particles.length - 1; i >= 0; i--) {
       const p = this._particles[i];
@@ -283,7 +291,7 @@ export class GameOverOverlay extends PIXI.Container {
       p.node.y += p.vy * dt;
       p.node.rotation += p.rotSpeed * dt;
       const rem = 1 - p.life / p.maxLife;
-      p.node.alpha = rem < 0.25 ? rem / 0.25 * 0.70 : 0.70;
+      p.node.alpha = rem < 0.25 ? rem / 0.25 * 0.65 : 0.65;
     }
   }
 

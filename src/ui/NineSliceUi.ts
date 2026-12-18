@@ -213,12 +213,11 @@ export function createTheaterBackdrop(
   const isFail = mood === 'fail';
   const baseCol = isFail ? 0x1D3368 : 0x1244B5;
 
-  // Silky 48-band contiguous vertical gradient with unified wash.alpha (zero 1px overlap seams!)
+  // Silky 48-band 100% opaque vertical gradient (zero board bleed-through & zero 1px seams!)
   const wash = new PIXI.Graphics();
-  wash.alpha = 0.97;
-  const topCol = isFail ? [0x2B, 0x4E, 0x99] : [0x28, 0x82, 0xF5];
-  const midCol = isFail ? [0x1D, 0x37, 0x73] : [0x18, 0x56, 0xCC];
-  const botCol = isFail ? [0x11, 0x20, 0x4A] : [0x0C, 0x2E, 0x88];
+  const topCol = isFail ? [0x31, 0x59, 0xAD] : [0x2D, 0x8C, 0xFF];
+  const midCol = isFail ? [0x20, 0x3E, 0x80] : [0x1C, 0x62, 0xD6];
+  const botCol = isFail ? [0x13, 0x27, 0x57] : [0x11, 0x3B, 0x99];
   const steps = 48;
   for (let i = 0; i < steps; i++) {
     const t = i / (steps - 1);
@@ -239,7 +238,7 @@ export function createTheaterBackdrop(
   wash.on('pointerdown', (e) => e.stopPropagation());
   root.addChild(wash);
 
-  // Soft feathered radial concert spotlights (warm golden upper glow + electric-sky aura)
+  // Soft serene concert top halo (clean airy atmosphere without distracting clutter)
   const makeSpot = (x: number, y: number, size: number, tint: number, alpha: number) => {
     const node = new PIXI.Graphics();
     node.position.set(x, y);
@@ -247,32 +246,31 @@ export function createTheaterBackdrop(
       sp.anchor.set(0.5);
       sp.blendMode = PIXI.BLEND_MODES.ADD;
       sp.width = size;
-      sp.height = size * 1.25;
+      sp.height = size * 1.15;
       sp.tint = tint;
       sp.alpha = alpha;
     });
     return node;
   };
   const spotLeft = makeSpot(
-    W * 0.50, H * 0.34, W * 1.65,
-    isFail ? 0x5B8CFF : 0xFFE38A,
-    isFail ? 0.36 : 0.48,
+    W * 0.50, H * 0.30, W * 1.45,
+    isFail ? 0x6AA8FF : 0xFFE99E,
+    isFail ? 0.30 : 0.40,
   );
   const spotRight = makeSpot(
-    W * 0.50, H * 0.62, W * 1.55,
-    isFail ? 0x3E6BD4 : 0x38B6FF,
-    isFail ? 0.30 : 0.42,
+    W * 0.50, H * 0.52, W * 1.35,
+    isFail ? 0x4575DE : 0x5CC8FF,
+    isFail ? 0.22 : 0.30,
   );
   root.addChild(spotLeft, spotRight);
 
-  // Subtle decorative starry bokeh dots across upper concert sky
+  // Restraint: only 6 delicate subtle corner starlight glints (zero cluttered polka dots!)
   const stars = new PIXI.Graphics();
   stars.blendMode = PIXI.BLEND_MODES.ADD;
   const pts: Array<[number, number, number, number]> = [
-    [0.12, 0.14, 4, 0.45], [0.88, 0.16, 5, 0.50], [0.22, 0.28, 3, 0.38],
-    [0.82, 0.30, 3.5, 0.42], [0.09, 0.44, 3, 0.32], [0.91, 0.48, 4, 0.36],
-    [0.16, 0.64, 3, 0.28], [0.85, 0.68, 3.5, 0.30], [0.34, 0.11, 2.5, 0.40],
-    [0.68, 0.10, 3, 0.42],
+    [0.11, 0.14, 3.5, 0.42], [0.89, 0.16, 4.0, 0.45],
+    [0.16, 0.32, 2.5, 0.30], [0.85, 0.34, 3.0, 0.32],
+    [0.10, 0.50, 2.5, 0.22], [0.90, 0.52, 2.5, 0.22],
   ];
   for (const [nx, ny, r, a] of pts) {
     stars.beginFill(isFail ? 0xD8E8FF : 0xFFF7CC, a);

@@ -207,16 +207,35 @@ export class ChestCeremony extends PIXI.Container {
       height: 104,
       onTap: () => this._leave(true),
     });
-    this._next.y = 115;
-    const home = createJellyButton({
-      label: '返回首页',
-      variant: 'linen',
-      width: 242,
-      height: 68,
-      fontSize: 26,
-      onTap: () => this._leave(false),
+    this._next.y = 108;
+    const home = new PIXI.Container();
+    home.y = 194;
+    const hw = 204;
+    const hh = 50;
+    home.eventMode = 'static';
+    home.cursor = 'pointer';
+    home.hitArea = new PIXI.RoundedRectangle(-hw / 2, -hh / 2, hw, hh, hh / 2);
+    const hbg = new PIXI.Graphics();
+    hbg.lineStyle(1.5, 0xFFFFFF, 0.28);
+    hbg.beginFill(0xFFFFFF, 0.12);
+    hbg.drawRoundedRect(-hw / 2, -hh / 2, hw, hh, hh / 2);
+    hbg.endFill();
+    home.addChild(hbg);
+    const htxt = new PIXI.Text('返回首页', new PIXI.TextStyle({
+      fontFamily: 'CaizhuRoundedHeavy, PingFang SC, Microsoft YaHei, sans-serif',
+      fontSize: 22,
+      fontWeight: 'bold',
+      fill: 0xE8F4FF,
+    }));
+    htxt.anchor.set(0.5);
+    home.addChild(htxt);
+    home.on('pointerdown', () => home.scale.set(0.94));
+    home.on('pointerup', () => home.scale.set(1));
+    home.on('pointerupoutside', () => home.scale.set(1));
+    home.on('pointertap', () => {
+      AudioManager.play('button');
+      this._leave(false);
     });
-    home.y = 215;
     this._actions.addChild(this._claim, this._next, home);
 
     this._skip.eventMode = 'static';

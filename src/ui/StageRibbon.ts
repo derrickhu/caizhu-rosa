@@ -5,9 +5,9 @@ import { getHeavyFont } from '@/utils/fontLoader';
 const UI = 'subpkg_assets/images/ui/';
 
 /**
- * Bright Toy Boutique 3D Satin Celebration & Cool Sky-Blue Ribbons:
- *  - celebration=true  -> Coral-Gold 3-Star Ribbon (ribbon_celebration_boutique.png, 620x330)
- *  - celebration=false -> Crystal Sky-Blue Winged-Star Ribbon (ribbon_cool_boutique.png, 620x319)
+ * Bright Toy Boutique Starless 3D Satin Title Ribbons:
+ *  - celebration=true  -> Coral-Rose Satin + Champagne Gold + Single 3D Gold Crown (620x244, ZERO rating stars!)
+ *  - celebration=false -> Crystal Sky-Blue Satin + Pearl Silver + Single 3D Sky Diamond Gem (620x229, ZERO rating stars!)
  */
 export function stageRibbon(title: string, celebration: boolean, width: number): PIXI.Container {
   const root = new PIXI.Container();
@@ -23,7 +23,7 @@ export function stageRibbon(title: string, celebration: boolean, width: number):
   });
 
   const chars = Array.from(title);
-  const size = Math.round(width * Math.min(0.098, 0.49 / Math.max(1, chars.length)));
+  const size = Math.round(width * Math.min(0.088, 0.44 / Math.max(1, chars.length)));
   const ink = celebration ? 0xA62040 : 0x124794;
   const style = new PIXI.TextStyle({
     fontFamily: getHeavyFont(),
@@ -35,7 +35,7 @@ export function stageRibbon(title: string, celebration: boolean, width: number):
     lineJoin: 'round',
     dropShadow: true,
     dropShadowAngle: Math.PI / 2,
-    dropShadowDistance: Math.max(2, size * 0.052),
+    dropShadowDistance: Math.max(2, size * 0.050),
     dropShadowColor: ink,
     dropShadowBlur: 0,
     padding: 4,
@@ -43,11 +43,11 @@ export function stageRibbon(title: string, celebration: boolean, width: number):
 
   chars.forEach((char, i) => {
     const glyph = new PIXI.Text(char, style);
-    const x = (i - (chars.length - 1) / 2) * size * 1.10;
+    const x = (i - (chars.length - 1) / 2) * size * 1.12;
     glyph.anchor.set(0.5);
-    // Gentle arch matched cleanly to the satin belly of both boutique ribbons
-    glyph.position.set(x, width * (celebration ? 0.010 : 0.014) + 0.30 * x * x / width);
-    glyph.rotation = 0.56 * x / width;
+    // Centered cleanly in the smooth satin band directly below the gold crown / blue diamond crest
+    glyph.position.set(x, width * (celebration ? -0.008 : -0.010) + 0.24 * x * x / width);
+    glyph.rotation = 0.46 * x / width;
     root.addChild(glyph);
   });
   return root;
