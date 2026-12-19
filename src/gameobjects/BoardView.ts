@@ -5,7 +5,8 @@ import { BoardManager, type ChangedPiece, type NewBall, type PropClearResult, ty
 import { EventBus } from '@/core/EventBus';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { Game } from '@/core/Game';
-import type { Point } from '@/systems/PathFinder';
+import { findBlockagePreview, type Point } from '@/systems/PathFinder';
+import { BoardRoutePreview } from './BoardRoutePreview';
 import { loadImageTexture } from '@/utils/imageTexture';
 import { getPieceColor, getPieceDisplayColor, isMovablePiece, isRocketPiece, type Piece } from '@/config/PieceConfig';
 import { AudioManager } from '@/core/AudioManager';
@@ -49,12 +50,20 @@ export class BoardView extends PIXI.Container {
   private _hintActive = false;
   private _hintFrom: Point | null = null;
   private _hintTo: Point | null = null;
+  private _routePreview: BoardRoutePreview;
   private _ballContainer: PIXI.Container;
   private _overlayContainer: PIXI.Container;
   private _balls: (BallSprite | null)[][] = [];
   private _selectedPos: Point | null = null;
   private _isAnimating = false;
   private _lastSelectVibrateAt = 0;
+  private _activePointerId: number | null = null;
+  private _pointerDownCell: Point | null = null;
+  private _wasAlreadySelectedOnDown = false;
+  private _hasDraggedOutOfDownCell = false;
+  private _hoverCell: Point | null = null;
+  private _lastHoverFeedbackAt = 0;
+  private _lastBlockerShakeKey = '';
 
   private _interactionMode: BoardInteractionMode = 'normal';
   private _previewMarkers: PIXI.Container[] = [];
@@ -89,9 +98,19 @@ export class BoardView extends PIXI.Container {
     this._dangerFrame.visible = false;
     this.addChild(this._dangerFrame);
 
+    this._routePreview = new BoardRoutePreview({
+      cellCenter: (r, c) => this._cellCenter(r, c),
+      cellScale: (r, c) => this._cellDepthScale(r, c),
+      cellSize: () => this._cellSize,
+      isPerspective: () => this._perspective !== null,
+    });
+    this.addChild(this._routePreview.floorLayer);
+
     this._ballContainer = new PIXI.Container();
     this._ballContainer.sortableChildren = true;
     this.addChild(this._ballContainer);
+
+    this.addChild(this._routePreview.topLayer);
 
     this._overlayContainer = new PIXI.Container();
     this.addChild(this._overlayContainer);
@@ -427,25 +446,33 @@ export class BoardView extends PIXI.Container {
     this.on('pointerdown', (e: PIXI.FederatedPointerEvent) => {
       this._clearIdleHint();
       if (this._isAnimating) return;
+      if (this._activePointerId !== null && this._activePointerId !== e.pointerId) return;
 
       const local = this.toLocal(e.global);
       const cell = this._posToCell(local.x, local.y);
       if (!cell) return;
 
-      if (this._tutorialGate && !this._tutorialGate(cell)) {
-        EventBus.emit('tutorial:rejected', cell);
-        return;
-      }
-
       if (this._interactionMode === 'crossClear') {
+        if (this._tutorialGate && !this._tutorialGate(cell)) {
+          EventBus.emit('tutorial:rejected', cell);
+          return;
+        }
         void this._handleCrossClear(cell);
         return;
       }
       if (this._interactionMode === 'colorBlast') {
+        if (this._tutorialGate && !this._tutorialGate(cell)) {
+          EventBus.emit('tutorial:rejected', cell);
+          return;
+        }
         void this._handleColorBlast(cell);
         return;
       }
       if (this._interactionMode === 'wildPick') {
+        if (this._tutorialGate && !this._tutorialGate(cell)) {
+          EventBus.emit('tutorial:rejected', cell);
+          return;
+        }
         void this._handleWildPick(cell);
         return;
       }
@@ -453,29 +480,244 @@ export class BoardView extends PIXI.Container {
       const grid = BoardManager.grid;
       const cellValue = grid[cell.row][cell.col];
 
-      if (this._selectedPos === null) {
-        if (isMovablePiece(cellValue)) {
+      // 1. Pressing on a movable piece -> select immediately & arm continuous drag-to-move!
+      if (isMovablePiece(cellValue)) {
+        const sameAsSelected = this._selectedPos !== null
+          && this._selectedPos.row === cell.row
+          && this._selectedPos.col === cell.col;
+
+        if (!sameAsSelected) {
+          if (this._tutorialGate && !this._tutorialGate(cell)) {
+            EventBus.emit('tutorial:rejected', cell);
+            return;
+          }
+          if (this._selectedPos !== null) {
+            this._deselectBall();
+          }
           this._selectBall(cell);
         }
-      } else {
-        // Double-tap on an already-selected Candy Rocket launches its full row/col laser beam immediately!
-        if (
-          this._selectedPos.row === cell.row
-          && this._selectedPos.col === cell.col
-          && isRocketPiece(cellValue)
-        ) {
-          void this._tryActivateRocket(cell);
-        } else if (isMovablePiece(cellValue)) {
-          this._deselectBall();
-          this._selectBall(cell);
-        } else if (cellValue !== null) {
-          this._deselectBall();
-          this._flashCell(cell);
-        } else {
-          this._tryMove(this._selectedPos, cell);
+
+        this._activePointerId = e.pointerId;
+        this._pointerDownCell = { row: cell.row, col: cell.col };
+        this._wasAlreadySelectedOnDown = sameAsSelected;
+        this._hasDraggedOutOfDownCell = false;
+        this._hoverCell = { row: cell.row, col: cell.col };
+        this._lastBlockerShakeKey = '';
+        this._routePreview.clear();
+        return;
+      }
+
+      // 2. Pressing on an immovable obstacle (frozen / chain / crate / mystery / pillar)
+      if (cellValue !== null) {
+        if (this._tutorialGate && !this._tutorialGate(cell)) {
+          EventBus.emit('tutorial:rejected', cell);
+          return;
         }
+        if (this._selectedPos === null) {
+          this._balls[cell.row]?.[cell.col]?.animateRejectShake();
+          AudioManager.play('woodTap', { volumeMul: 0.62 });
+          this._vibrateSelect();
+          this._routePreview.showBlockedRoute([], [cell], cell, cellValue);
+          this._routePreview.lingerAndFade(0.45);
+          return;
+        }
+        // A piece is already selected -> allow live blocked preview & sliding off onto an empty neighbor!
+        this._activePointerId = e.pointerId;
+        this._pointerDownCell = { row: cell.row, col: cell.col };
+        this._wasAlreadySelectedOnDown = false;
+        this._hasDraggedOutOfDownCell = false;
+        this._hoverCell = { row: cell.row, col: cell.col };
+        this._lastBlockerShakeKey = '';
+        this._updateLiveRoutePreview(this._selectedPos, cell);
+        return;
+      }
+
+      // 3. Pressing on an EMPTY cell when a piece is already selected (2-tap OR press-and-slide aim!)
+      if (this._selectedPos !== null) {
+        this._activePointerId = e.pointerId;
+        this._pointerDownCell = { row: cell.row, col: cell.col };
+        this._wasAlreadySelectedOnDown = false;
+        this._hasDraggedOutOfDownCell = false;
+        this._hoverCell = { row: cell.row, col: cell.col };
+        this._lastBlockerShakeKey = '';
+        this._updateLiveRoutePreview(this._selectedPos, cell);
+      } else if (this._tutorialGate && !this._tutorialGate(cell)) {
+        EventBus.emit('tutorial:rejected', cell);
       }
     });
+
+    // Global pointer tracking keeps drag alive smoothly even if thumb grazes the wooden tray rim!
+    this.on('globalpointermove', (e: PIXI.FederatedPointerEvent) => {
+      if (this._activePointerId === null || e.pointerId !== this._activePointerId) return;
+      if (this._isAnimating || this._interactionMode !== 'normal' || !this._selectedPos) {
+        this._cancelActiveDrag();
+        return;
+      }
+
+      const local = this.toLocal(e.global);
+      const cell = this._posToCell(local.x, local.y);
+
+      if (
+        cell
+        && this._pointerDownCell
+        && (cell.row !== this._pointerDownCell.row || cell.col !== this._pointerDownCell.col)
+      ) {
+        this._hasDraggedOutOfDownCell = true;
+      }
+
+      const prev = this._hoverCell;
+      if (prev?.row === cell?.row && prev?.col === cell?.col) return;
+      this._hoverCell = cell ? { row: cell.row, col: cell.col } : null;
+
+      // Dragged off board or dragged back onto the selected origin ball -> safe cancel preview!
+      if (!cell || (cell.row === this._selectedPos.row && cell.col === this._selectedPos.col)) {
+        this._routePreview.clear();
+        const originBall = this._balls[this._selectedPos.row]?.[this._selectedPos.col];
+        originBall?.setTiltPose('front');
+        if (originBall && isRocketPiece(originBall.piece)) {
+          this._drawRocketAimPreview(this._selectedPos, originBall.piece.axis);
+        }
+        return;
+      }
+
+      this._updateLiveRoutePreview(this._selectedPos, cell);
+    });
+
+    this.on('pointerup', (e: PIXI.FederatedPointerEvent) => {
+      if (this._activePointerId === null || e.pointerId !== this._activePointerId) return;
+      const downCell = this._pointerDownCell;
+      const wasSelectedOnDown = this._wasAlreadySelectedOnDown;
+      const draggedOut = this._hasDraggedOutOfDownCell;
+      this._resetPointerTracking();
+
+      if (this._isAnimating || this._interactionMode !== 'normal' || !this._selectedPos) {
+        this._routePreview.clear();
+        return;
+      }
+
+      const local = this.toLocal(e.global);
+      const releaseCell = this._posToCell(local.x, local.y);
+      const origin = this._selectedPos;
+      const originBall = this._balls[origin.row]?.[origin.col];
+
+      // Released outside the 9x9 grid -> safe cancel!
+      if (!releaseCell) {
+        this._routePreview.clear();
+        originBall?.setTiltPose('front');
+        if (originBall && isRocketPiece(originBall.piece)) {
+          this._drawRocketAimPreview(origin, originBall.piece.axis);
+        }
+        return;
+      }
+
+      // Released right back on the selected origin ball
+      if (releaseCell.row === origin.row && releaseCell.col === origin.col) {
+        this._routePreview.clear();
+        originBall?.setTiltPose('front');
+        if (originBall && isRocketPiece(originBall.piece)) {
+          this._drawRocketAimPreview(origin, originBall.piece.axis);
+        }
+        // Pure tap on an ALREADY-selected ball: double-tap Rocket detonates; normal ball toggles deselect!
+        if (!draggedOut && wasSelectedOnDown && downCell && downCell.row === origin.row && downCell.col === origin.col) {
+          const piece = BoardManager.grid[origin.row]?.[origin.col];
+          if (isRocketPiece(piece)) {
+            void this._tryActivateRocket(origin);
+          } else {
+            this._deselectBall();
+          }
+        }
+        return;
+      }
+
+      // Tutorial gate validation on commit destination
+      if (this._tutorialGate && !this._tutorialGate(releaseCell)) {
+        this._routePreview.clear();
+        originBall?.setTiltPose('front');
+        EventBus.emit('tutorial:rejected', releaseCell);
+        return;
+      }
+
+      // Commit move (works identically for drag-release AND 2nd-tap!)
+      void this._tryMove(origin, releaseCell);
+    });
+
+    const onCancelPointer = (e: PIXI.FederatedPointerEvent) => {
+      if (this._activePointerId === null || e.pointerId !== this._activePointerId) return;
+      this._cancelActiveDrag();
+    };
+    this.on('pointerupoutside', onCancelPointer);
+    this.on('pointercancel', onCancelPointer);
+  }
+
+  private _resetPointerTracking(): void {
+    this._activePointerId = null;
+    this._pointerDownCell = null;
+    this._wasAlreadySelectedOnDown = false;
+    this._hasDraggedOutOfDownCell = false;
+    this._hoverCell = null;
+  }
+
+  private _cancelActiveDrag(): void {
+    this._resetPointerTracking();
+    this._routePreview.clear();
+    if (this._selectedPos) {
+      const originBall = this._balls[this._selectedPos.row]?.[this._selectedPos.col];
+      originBall?.setTiltPose('front');
+      if (originBall && isRocketPiece(originBall.piece)) {
+        this._drawRocketAimPreview(this._selectedPos, originBall.piece.axis);
+      }
+    }
+  }
+
+  /** Live 0ms route / blockage preview while dragging or pressing a destination cell. */
+  private _updateLiveRoutePreview(from: Point, target: Point): void {
+    const grid = BoardManager.grid;
+    const movingPiece = grid[from.row]?.[from.col] ?? null;
+    if (!movingPiece) return;
+
+    const originBall = this._balls[from.row]?.[from.col];
+    if (originBall) {
+      originBall.setTiltPose(target.col < from.col ? 'tilt_l' : target.col > from.col ? 'tilt_r' : 'front');
+    }
+
+    const path = grid[target.row]?.[target.col] === null
+      ? BoardManager.findPath(from, target)
+      : null;
+
+    if (path && path.length >= 2) {
+      const willMatch = BoardManager.wouldMoveTriggerMatch(from, target);
+      this._routePreview.showValidRoute(path, movingPiece, willMatch);
+      this._lastBlockerShakeKey = '';
+
+      if (originBall && isRocketPiece(originBall.piece)) {
+        this._drawRocketAimPreview(target, originBall.piece.axis);
+      }
+
+      const now = Date.now();
+      if (now - this._lastHoverFeedbackAt >= 70) {
+        this._lastHoverFeedbackAt = now;
+        Platform.vibrateShort('light');
+      }
+      return;
+    }
+
+    // Unreachable cell or occupied cell -> show truncated route + culprit blocker rings + 3D coral-red 'X'!
+    if (originBall && isRocketPiece(originBall.piece)) {
+      this._drawRocketAimPreview(from, originBall.piece.axis);
+    }
+    const blk = findBlockagePreview(grid, from, target);
+    this._routePreview.showBlockedRoute(blk.partialPath, blk.blockers, target, movingPiece);
+
+    const shakeKey = blk.blockers.map((b) => `${b.row},${b.col}`).join('|');
+    const now = Date.now();
+    if (shakeKey && shakeKey !== this._lastBlockerShakeKey && now - this._lastHoverFeedbackAt >= 180) {
+      this._lastHoverFeedbackAt = now;
+      this._lastBlockerShakeKey = shakeKey;
+      for (const b of blk.blockers) {
+        this._balls[b.row]?.[b.col]?.animateRejectShake();
+      }
+      Platform.vibrateShort('light');
+    }
   }
 
   private async _handleCrossClear(pos: Point): Promise<void> {
@@ -791,6 +1033,8 @@ export class BoardView extends PIXI.Container {
   }
 
   update(dt: number): void {
+    this._routePreview.update(dt);
+
     if (this._dangerActive && this._dangerFrame.visible) {
       this._dangerClock += dt;
       this._dangerFrame.alpha = 0.35 + (Math.sin(this._dangerClock * 5.2) * 0.5 + 0.5) * 0.55;
@@ -886,13 +1130,18 @@ export class BoardView extends PIXI.Container {
     Platform.vibrateShort('light');
   }
 
-  private _deselectBall(): void {
+  private _deselectBall(keepWalkingRoute = false): void {
+    this._resetPointerTracking();
     this._clearRocketAimPreview();
+    if (!keepWalkingRoute) {
+      this._routePreview.clear();
+    }
     if (this._selectedPos) {
       const { row, col } = this._selectedPos;
       const ball = this._balls[row][col];
       if (ball) {
         ball.setSelected(false);
+        ball.setTiltPose('front');
         ball.zIndex = row * 20 + col;
       }
       this._selectedPos = null;
@@ -943,24 +1192,44 @@ export class BoardView extends PIXI.Container {
     this._clearIdleHint();
     this.clearPositionPreview();
 
+    const grid = BoardManager.grid;
+    const movingPiece = grid[from.row]?.[from.col] ?? null;
+    const willMatch = BoardManager.wouldMoveTriggerMatch(from, to);
     const result = BoardManager.moveBall(from, to);
 
     if (!result.moved) {
       this._isAnimating = false;
-      // Keep the current ball selected so player immediately picks an unobstructed target!
+      // Keep the current ball selected and display exact truncated path + blocker warning + 3D red cross!
       const ball = this._balls[from.row]?.[from.col];
+      ball?.setTiltPose('front');
       ball?.animateRejectShake();
+      if (ball && isRocketPiece(ball.piece)) {
+        this._drawRocketAimPreview(from, ball.piece.axis);
+      }
+      const blk = findBlockagePreview(BoardManager.grid, from, to);
+      this._routePreview.showBlockedRoute(blk.partialPath, blk.blockers, to, movingPiece);
+      this._routePreview.lingerAndFade(0.56);
+      for (const b of blk.blockers) {
+        if (b.row !== from.row || b.col !== from.col) {
+          this._balls[b.row]?.[b.col]?.animateRejectShake();
+        }
+      }
       AudioManager.play('woodTap', { volumeMul: 0.72 });
       Platform.vibrateShort('light');
-      this._flashCell(to);
       return;
     }
 
-    this._deselectBall();
+    if (result.path && result.path.length >= 2) {
+      this._routePreview.beginWalkConsumption(result.path, movingPiece, willMatch);
+    } else {
+      this._routePreview.clear();
+    }
+    this._deselectBall(true);
 
     if (result.path) {
       await this._animateMove(from, to, result.path);
     }
+    this._routePreview.clear();
 
     if (result.eliminated.length > 0) {
       await this._animateElimination(
@@ -1083,6 +1352,7 @@ export class BoardView extends PIXI.Container {
           onComplete: () => {
             ball.setLiftHeight(0);
             ball.zIndex = nextPos.row * 20 + nextPos.col;
+            this._routePreview.consumeUpToStep(stepIndex);
             stepIndex++;
             moveNext();
           },
@@ -2380,6 +2650,7 @@ export class BoardView extends PIXI.Container {
       }
     }
 
+    this._deselectBall();
     this.clearPositionPreview();
     this._clearIdleHint();
     this._interactionMode = 'normal';

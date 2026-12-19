@@ -318,6 +318,26 @@ class BoardManagerClass {
     return findPath(this._grid, from, to);
   }
 
+  /**
+   * Pure zero-side-effect lookahead: returns true if moving the piece at `from` to empty cell `to`
+   * would immediately form a 5+ match elimination!
+   */
+  wouldMoveTriggerMatch(from: Point, to: Point): boolean {
+    const piece = this._grid[from.row]?.[from.col] ?? null;
+    if (!piece || !isMovablePiece(piece)) return false;
+    if ((from.row === to.row && from.col === to.col) || this._grid[to.row]?.[to.col] !== null) {
+      return false;
+    }
+    this._grid[from.row][from.col] = null;
+    this._grid[to.row][to.col] = piece;
+    try {
+      return detectLineDetails(this._grid, [to]).cells.length > 0;
+    } finally {
+      this._grid[to.row][to.col] = null;
+      this._grid[from.row][from.col] = piece;
+    }
+  }
+
   // ─── Core Move ───────────────────────────────────────────
 
   moveBall(from: Point, to: Point): MoveResult {

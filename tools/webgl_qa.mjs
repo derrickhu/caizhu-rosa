@@ -74,9 +74,38 @@ class CDP {
     return r.result?.value;
   }
   async tapCss(x, y) {
-    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
     await sleep(40);
-    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+  }
+  async pressCss(x, y) {
+    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+  }
+  async moveCss(x, y, buttons = 1) {
+    await this.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x,
+      y,
+      button: buttons ? 'left' : 'none',
+      buttons,
+    });
+  }
+  async releaseCss(x, y) {
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+  }
+  async dragHoldCss(x0, y0, x1, y1, steps = 8, stepMs = 22) {
+    await this.pressCss(x0, y0);
+    await sleep(stepMs);
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      await this.moveCss(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 1);
+      await sleep(stepMs);
+    }
+  }
+  async dragCss(x0, y0, x1, y1, steps = 8, stepMs = 22) {
+    await this.dragHoldCss(x0, y0, x1, y1, steps, stepMs);
+    await sleep(30);
+    await this.releaseCss(x1, y1);
   }
   async shot(name) {
     fs.mkdirSync(this.outDir, { recursive: true });
