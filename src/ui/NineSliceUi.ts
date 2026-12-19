@@ -362,6 +362,212 @@ export function createRewardIconCluster(
   return wrap;
 }
 
+export interface MilestoneTrackNode {
+  threshold: number;
+  label: string;
+  rewards: readonly RewardIconItem[];
+  claimed: boolean;
+  claimable: boolean;
+  onClaim?: () => void;
+}
+
+export interface MilestoneTrackFloatTarget {
+  node: PIXI.DisplayObject;
+  baseY: number;
+  phase: number;
+}
+
+/**
+ * Royal Match / Monopoly GO Unified Horizontal Milestone Progress Track (v2.3.0):
+ *  - ZERO white rectangular card grids!
+ *  - Renders a continuous sculpted champagne-gold gauge rail with jewel checkpoint medallions,
+ *    icon-first 3D rewards floating cleanly above each node, backlit sunlit gold spotlight halos
+ *    on claimable nodes (tappable directly), and 3D emerald checkmark stamps on claimed nodes.
+ */
+export function createMilestoneTrack(opts: {
+  width: number;
+  currentValue: number;
+  nodes: readonly MilestoneTrackNode[];
+  floatNodes?: MilestoneTrackFloatTarget[];
+  iconSizeSingle?: number;
+  iconSizeMulti?: number;
+  iconGap?: number;
+}): PIXI.Container {
+  const root = new PIXI.Container();
+  const { width, currentValue, nodes } = opts;
+  const count = nodes.length;
+  if (count === 0) return root;
+
+  const railH = 20;
+  const edgePad = count >= 4 ? 66 : 84;
+  const spanW = Math.max(80, width - edgePad * 2);
+  const nodeXs = nodes.map((_, i) => (
+    count === 1 ? 0 : -spanW / 2 + (spanW * i) / (count - 1)
+  ));
+
+  // Continuous rail extends slightly past outer nodes so end caps look sculpted & generous
+  const railLeft = -width / 2 + 12;
+  const railRight = width / 2 - 12;
+  const railW = railRight - railLeft;
+
+  const shell = createBoutiqueGaugeShell(railW, railH);
+  root.addChild(shell);
+
+  // Piecewise-linear progress mapping so fill aligns cleanly with milestone checkpoints
+  let fillEndX = railLeft + 4;
+  if (currentValue > 0) {
+    const firstT = Math.max(1, nodes[0].threshold);
+    if (currentValue <= firstT) {
+      const frac = Math.min(1, currentValue / firstT);
+      fillEndX = railLeft + 6 + (nodeXs[0] - (railLeft + 6)) * frac;
+    } else if (currentValue >= nodes[count - 1].threshold) {
+      fillEndX = railRight - 6;
+    } else {
+      for (let i = 0; i < count - 1; i++) {
+        const t0 = nodes[i].threshold;
+        const t1 = nodes[i + 1].threshold;
+        if (currentValue >= t0 && currentValue <= t1) {
+          const frac = (currentValue - t0) / Math.max(1, t1 - t0);
+          fillEndX = nodeXs[i] + (nodeXs[i + 1] - nodeXs[i]) * frac;
+          break;
+        }
+      }
+    }
+  }
+
+  const fillStartX = railLeft + 6;
+  const fillW = Math.max(0, Math.round(fillEndX - fillStartX));
+  if (fillW > 5) {
+    const fillH = railH - 8;
+    const fill = new PIXI.Graphics();
+    fill.beginFill(0xFFA61A, 1);
+    fill.drawRoundedRect(fillStartX, -fillH / 2, fillW, fillH, fillH / 2);
+    fill.endFill();
+    // Upper champagne-gold specular ribbon
+    fill.beginFill(0xFFF3B0, 0.72);
+    fill.drawRoundedRect(fillStartX + 3, -fillH / 2 + 1.5, Math.max(0, fillW - 6), fillH * 0.42, fillH / 4);
+    fill.endFill();
+    root.addChild(fill);
+  }
+
+  const iconSingle = opts.iconSizeSingle ?? (count >= 4 ? 50 : 56);
+  const iconMulti = opts.iconSizeMulti ?? (count >= 4 ? 40 : 46);
+  const iconGap = opts.iconGap ?? (count >= 4 ? 4 : 8);
+  const hitHalfW = Math.floor(width / count / 2);
+
+  nodes.forEach((n, idx) => {
+    const nx = nodeXs[idx];
+    const col = new PIXI.Container();
+    col.x = nx;
+    root.addChild(col);
+
+    // 1. Backlit Sunlit Spotlight Aura for Claimable Nodes (circle for 1 icon, soft ellipse for 2+ icons — NEVER slices icons!)
+    if (n.claimable && !n.claimed) {
+      const multi = n.rewards.length > 1;
+      const aura = new PIXI.Container();
+      aura.y = -62;
+      addImageSprite(aura, 'subpkg_assets/images/vfx/vfx_soft_glow.png', (sp) => {
+        sp.anchor.set(0.5);
+        sp.width = multi ? 178 : 148;
+        sp.height = 148;
+        sp.tint = 0xFFD23F;
+        sp.alpha = 0.68;
+      });
+      const disc = new PIXI.Graphics();
+      disc.lineStyle(2.2, 0xF3B12B, 0.80);
+      disc.beginFill(0xFFF6CC, 0.72);
+      if (multi) {
+        disc.drawEllipse(0, 2, 68, 46);
+      } else {
+        disc.drawCircle(0, 0, 44);
+      }
+      disc.endFill();
+      aura.addChild(disc);
+      col.addChild(aura);
+    }
+
+    // 2. Real 3D Icon Reward Cluster floating cleanly above the rail
+    const clusterWrap = new PIXI.Container();
+    clusterWrap.y = -64;
+    const cluster = createRewardIconCluster(n.rewards, {
+      iconSize: n.rewards.length === 1 ? iconSingle : iconMulti,
+      gap: iconGap,
+      fontSize: n.rewards.length === 1 ? 19 : 17,
+    });
+    if (n.claimed) cluster.alpha = 0.44;
+    clusterWrap.addChild(cluster);
+    col.addChild(clusterWrap);
+
+    if (n.claimable && !n.claimed && opts.floatNodes) {
+      opts.floatNodes.push({ node: clusterWrap, baseY: -64, phase: idx * 0.9 });
+    }
+
+    // 3. 3D Emerald Checkmark Stamp on claimed nodes
+    if (n.claimed) {
+      const stamp = createClaimedStamp(44);
+      stamp.position.set(0, -64);
+      col.addChild(stamp);
+    }
+
+    // 4. Sculpted Circular Jewel Medallion directly ON the rail (y = 0)
+    const jewel = new PIXI.Graphics();
+    if (n.claimed) {
+      jewel.beginFill(0x168A3E, 0.25).drawCircle(0, 2, 15).endFill();
+      jewel.lineStyle(2.8, 0xFFFFFF, 1);
+      jewel.beginFill(0x28CA5B, 1).drawCircle(0, 0, 12.5).endFill();
+      jewel.lineStyle(0);
+      jewel.beginFill(0xB9FACB, 0.72).drawEllipse(-3, -4, 4.5, 2.5).endFill();
+    } else if (n.claimable) {
+      jewel.beginFill(0xFFB72B, 0.34).drawCircle(0, 0, 19).endFill();
+      jewel.lineStyle(2.8, 0xFFFFFF, 1);
+      jewel.beginFill(0xFF9F1C, 1).drawCircle(0, 0, 13.5).endFill();
+      jewel.lineStyle(0);
+      jewel.beginFill(0xFFF8C6, 0.85).drawEllipse(-3.5, -4.5, 5, 2.8).endFill();
+    } else {
+      jewel.lineStyle(2.4, 0x9BC0E6, 1);
+      jewel.beginFill(0xEFF7FF, 1).drawCircle(0, 0, 11.5).endFill();
+      jewel.lineStyle(0);
+      jewel.beginFill(0xFFFFFF, 0.9).drawCircle(-3, -3.5, 3).endFill();
+    }
+    col.addChild(jewel);
+
+    // 5. Crisp Bare Checkpoint Label below rail
+    const lbl = new PIXI.Text(n.label, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 19,
+      fontWeight: 'bold',
+      fill: n.claimed ? 0x168A3E : n.claimable ? 0xC46204 : 0x4A709A,
+    }));
+    lbl.anchor.set(0.5);
+    lbl.y = 30;
+    col.addChild(lbl);
+
+    // Direct tap-to-claim on claimable nodes!
+    if (n.claimable && !n.claimed && n.onClaim) {
+      col.eventMode = 'static';
+      col.cursor = 'pointer';
+      col.hitArea = new PIXI.Rectangle(-hitHalfW, -116, hitHalfW * 2, 164);
+      col.on('pointertap', () => n.onClaim?.());
+    }
+  });
+
+  return root;
+}
+
+/**
+ * Bespoke Sunlit Royal-Blue & Champagne-Gold Hero Stage Banner (native 600x256 ratio, centered at 0,0).
+ */
+export function createStageBanner(width: number, height?: number): PIXI.Container {
+  const wrap = new PIXI.Container();
+  const h = height ?? Math.round((width * 256) / 600);
+  addImageSprite(wrap, `${UI}ui_banner_collection_stage.png`, (sp) => {
+    sp.anchor.set(0.5);
+    sp.width = width;
+    sp.height = h;
+  });
+  return wrap;
+}
+
 /** Crisp Pearl-White 9-Slice Floating Card inside Boutique Modals (ZERO drawn boxes!). */
 export function createModernFloatingCard(width: number, height: number): PIXI.Container {
   return createBoutiqueCard('porcelain', width, height);

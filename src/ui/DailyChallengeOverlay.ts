@@ -3,6 +3,7 @@ import { Game } from '@/core/Game';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { AudioManager } from '@/core/AudioManager';
 import { Platform } from '@/core/PlatformService';
+import { EventBus } from '@/core/EventBus';
 import {
   DAILY_CHALLENGE_CLEAR_COINS,
   DAILY_CHALLENGE_TARGET_SCORE,
@@ -12,30 +13,35 @@ import {
 import { addImageSprite } from '@/utils/imageTexture';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import {
-  createBoutiqueCard,
   createBoutiqueGaugeShell,
-  createClaimedStamp,
   createCreamModalPanel,
   createDividerLine,
   createJellyButton,
-  createRewardIconCluster,
+  createMilestoneTrack,
+  createStageBanner,
+  type MilestoneTrackFloatTarget,
+  type MilestoneTrackNode,
   type RewardIconItem,
 } from '@/ui/NineSliceUi';
 
 const UI = 'subpkg_assets/images/ui/';
-const PANEL_W = 588;
-const PANEL_H = 668;
+const PANEL_W = 612;
+const PANEL_H = 748;
 
 /**
- * Bright Toy Boutique Daily Same-Seed Challenge Modal (v2.2.0 — Integrated Art-First Standard):
- *  - ZERO procedural drawRoundedRect boxes or text reward strings
- *  - Frameless goal progress bar with 3D coin payoff + 3 sculpted 9-slice streak cards + real 3D icon clusters
+ * Bright Toy Boutique Daily Same-Seed Challenge Modal (v2.3.0 — Structural Redesign):
+ *  - ZERO white-on-white card grids or squished micro-buttons!
+ *  - Top Royal-Blue & Champagne-Gold Hero Stage Banner (3D Coin payoff + Target Score + Sculpted Gauge)
+ *  - Middle Unified Horizontal 7-Day Streak Progress Rail (matching ToyCollection visual grammar)
+ *  - Bottom Single Focal Primary Action CTA (领取连签礼 -> 开始挑战 / 再战一次)
  */
 export class DailyChallengeOverlay extends PIXI.Container {
   private _panel = new PIXI.Container();
   private _bodyLayer = new PIXI.Container();
   private _onStart: (() => void) | null = null;
   private _busy = false;
+  private _clock = 0;
+  private _floatNodes: MilestoneTrackFloatTarget[] = [];
 
   constructor() {
     super();
@@ -67,6 +73,7 @@ export class DailyChallengeOverlay extends PIXI.Container {
   show(onStart: () => void): void {
     this._onStart = onStart;
     this._busy = false;
+    this._clock = 0;
     this._renderBody();
 
     this._panel.x = Game.logicWidth / 2;
@@ -84,39 +91,96 @@ export class DailyChallengeOverlay extends PIXI.Container {
     this._onStart = null;
   }
 
+  update(dt: number): void {
+    if (!this.visible || this.destroyed) return;
+    this._clock += dt;
+    for (const f of this._floatNodes) {
+      if (!f.node.destroyed) {
+        f.node.y = f.baseY + Math.sin(this._clock * 2.8 + f.phase) * 3.0;
+      }
+    }
+  }
+
   private _renderBody(): void {
     this._bodyLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    const innerW = PANEL_W - 92;
+    this._floatNodes = [];
+    const innerW = PANEL_W - 88; // 524
 
-    // 1. Frameless Concise Header (裸排即高级 — ZERO inner card box!)
-    const sub = new PIXI.Text(`全服同盘 · 目标 ${DAILY_CHALLENGE_TARGET_SCORE} 分`, new PIXI.TextStyle({
-      fontFamily: getHeavyFont(), fontSize: 22, fontWeight: 'bold', fill: 0x2467A8,
-    }));
-    sub.anchor.set(0.5);
-    sub.y = -236;
-    this._bodyLayer.addChild(sub);
+    // ── 1. Top Royal-Blue & Champagne-Gold Hero Challenge Stage Banner ──
+    const bannerW = 524;
+    const bannerH = Math.round((bannerW * 256) / 600); // 224px native aspect
+    const bannerY = -196;
 
-    // 2. Frameless Goal Progress Row: 3D Coin Payoff + Sculpted 9-Slice Gauge Bar
-    const goalY = -168;
-    const coinWrap = new PIXI.Container();
-    coinWrap.position.set(-innerW / 2 + 58, goalY);
-    addImageSprite(coinWrap, `${UI}icon_gacha_coin_3d.png`, (sp) => {
-      sp.anchor.set(0.5); sp.width = 58; sp.height = 58; sp.y = -6;
+    const bannerWrap = new PIXI.Container();
+    bannerWrap.position.set(0, bannerY);
+    bannerWrap.addChild(createStageBanner(bannerW, bannerH));
+
+    // Left hero reward: glowing sunlit aura + floating 3D Gacha Coin + '+40'
+    const coinGlow = new PIXI.Container();
+    coinGlow.position.set(-164, -12);
+    addImageSprite(coinGlow, 'subpkg_assets/images/vfx/vfx_soft_glow.png', (sp) => {
+      sp.anchor.set(0.5);
+      sp.blendMode = PIXI.BLEND_MODES.ADD;
+      sp.width = 166;
+      sp.height = 166;
+      sp.tint = 0xFFE680;
+      sp.alpha = 0.56;
     });
-    const coinPlus = new PIXI.Text(`+${DAILY_CHALLENGE_CLEAR_COINS}`, new PIXI.TextStyle({
-      fontFamily: getHeavyFont(), fontSize: 22, fontWeight: 'bold', fill: 0xB86204,
+    bannerWrap.addChild(coinGlow);
+
+    const coinHero = new PIXI.Container();
+    coinHero.position.set(-164, -14);
+    addImageSprite(coinHero, `${UI}icon_gacha_coin_3d.png`, (sp) => {
+      sp.anchor.set(0.5); sp.width = 76; sp.height = 76;
+    });
+    bannerWrap.addChild(coinHero);
+    this._floatNodes.push({ node: coinHero, baseY: -14, phase: 0.3 });
+
+    const coinPlus = new PIXI.Text(`+${DAILY_CHALLENGE_CLEAR_COINS}`, createCandyTextStyle({
+      fontSize: 28,
+      fill: ['#FFFFFF', '#FFE66D'],
+      stroke: 0x0B3278,
+      strokeThickness: 5,
+      shadowDistance: 2,
     }));
     coinPlus.anchor.set(0.5);
-    coinPlus.y = 32;
-    coinWrap.addChild(coinPlus);
-    this._bodyLayer.addChild(coinWrap);
+    coinPlus.position.set(-164, 44);
+    bannerWrap.addChild(coinPlus);
 
-    const barW = 342;
-    const barH = 38;
-    const barX = 48;
+    // Right goal summary + sculpted champagne-gold gauge bar
+    const rightCenterX = 64;
+    const subTxt = new PIXI.Text('全服同盘 · 今日目标', createCandyTextStyle({
+      fontSize: 19,
+      fill: '#DDF3FF',
+      stroke: 0x0C3A85,
+      strokeThickness: 3.5,
+      shadowDistance: 1,
+    }));
+    subTxt.anchor.set(0.5);
+    subTxt.position.set(rightCenterX, -52);
+    bannerWrap.addChild(subTxt);
+
+    const goalHeadline = new PIXI.Text(
+      DailyChallengeManager.completedToday ? '今日已达标' : `${DAILY_CHALLENGE_TARGET_SCORE} 分`,
+      createCandyTextStyle({
+        fontSize: 34,
+        fill: DailyChallengeManager.completedToday ? ['#FFFFFF', '#9BF6B5'] : ['#FFFFFF', '#FFE87A'],
+        stroke: 0x0B3278,
+        strokeThickness: 6,
+        shadowColor: 0x072052,
+        shadowDistance: 2.5,
+      }),
+    );
+    goalHeadline.anchor.set(0.5);
+    goalHeadline.position.set(rightCenterX, -10);
+    bannerWrap.addChild(goalHeadline);
+
+    const barW = 286;
+    const barH = 34;
+    const barY = 44;
     const barShell = createBoutiqueGaugeShell(barW, barH);
-    barShell.position.set(barX, goalY + 6);
-    this._bodyLayer.addChild(barShell);
+    barShell.position.set(rightCenterX, barY);
+    bannerWrap.addChild(barShell);
 
     const best = DailyChallengeManager.bestScoreToday;
     const ratio = Math.min(1, best / Math.max(1, DAILY_CHALLENGE_TARGET_SCORE));
@@ -124,148 +188,138 @@ export class DailyChallengeOverlay extends PIXI.Container {
     if (fillW > 6) {
       const fill = new PIXI.Graphics();
       const fillH = barH - 12;
-      fill.beginFill(DailyChallengeManager.completedToday ? 0x2ED658 : 0xFFAE1F, 1);
-      fill.drawRoundedRect(barX - barW / 2 + 7, goalY + 6 - fillH / 2, fillW, fillH, fillH / 2);
+      fill.beginFill(DailyChallengeManager.completedToday ? 0x2ED658 : 0xFFA61A, 1);
+      fill.drawRoundedRect(rightCenterX - barW / 2 + 7, barY - fillH / 2, fillW, fillH, fillH / 2);
       fill.endFill();
-      fill.beginFill(0xFFF9D6, 0.48);
-      fill.drawRoundedRect(barX - barW / 2 + 11, goalY + 6 - fillH / 2 + 2, Math.max(0, fillW - 8), fillH * 0.34, 4);
+      fill.beginFill(0xFFF9D6, 0.54);
+      fill.drawRoundedRect(rightCenterX - barW / 2 + 11, barY - fillH / 2 + 2, Math.max(0, fillW - 8), fillH * 0.36, 4);
       fill.endFill();
-      this._bodyLayer.addChild(fill);
+      bannerWrap.addChild(fill);
     }
-
-    const barTopLabel = new PIXI.Text(
-      DailyChallengeManager.completedToday ? '今日已达标' : '今日最高分',
-      new PIXI.TextStyle({
-        fontFamily: getHeavyFont(),
-        fontSize: 18,
-        fontWeight: 'bold',
-        fill: DailyChallengeManager.completedToday ? 0x168A3E : 0x4E7299,
-      }),
-    );
-    barTopLabel.anchor.set(0, 0.5);
-    barTopLabel.position.set(barX - barW / 2 + 6, goalY - 26);
-    this._bodyLayer.addChild(barTopLabel);
 
     const barNum = new PIXI.Text(`${best} / ${DAILY_CHALLENGE_TARGET_SCORE}`, createCandyTextStyle({
       fontSize: 19, fill: '#FFFFFF', stroke: 0x0B265C, strokeThickness: 3.5, shadowDistance: 1,
     }));
     barNum.anchor.set(0.5);
-    barNum.position.set(barX, goalY + 5);
-    this._bodyLayer.addChild(barNum);
+    barNum.position.set(rightCenterX, barY - 1);
+    bannerWrap.addChild(barNum);
 
-    const div = createDividerLine(innerW);
-    div.y = -104;
-    this._bodyLayer.addChild(div);
+    this._bodyLayer.addChild(bannerWrap);
 
-    // 3. Streak Rewards Header (裸排: left title + right flame streak)
-    const sHeadY = -72;
+    // ── 2. Middle Unified Horizontal 7-Day Streak Progress Rail (ZERO white boxes!) ──
+    const sHeadY = -48;
     const sHead = new PIXI.Text('连签宝箱', new PIXI.TextStyle({
-      fontFamily: getHeavyFont(), fontSize: 23, fontWeight: 'bold', fill: 0x1A3D6B,
+      fontFamily: getHeavyFont(), fontSize: 22, fontWeight: 'bold', fill: 0x1A3D6B,
     }));
     sHead.anchor.set(0, 0.5);
-    sHead.position.set(-innerW / 2 + 4, sHeadY);
+    sHead.position.set(-innerW / 2 + 8, sHeadY);
     this._bodyLayer.addChild(sHead);
 
     const streakVal = new PIXI.Text(`已连签 ${DailyChallengeManager.streakDays} 天`, new PIXI.TextStyle({
       fontFamily: getHeavyFont(), fontSize: 20, fontWeight: 'bold', fill: 0xD9581A,
     }));
     streakVal.anchor.set(1, 0.5);
-    streakVal.position.set(innerW / 2 - 4, sHeadY);
+    streakVal.position.set(innerW / 2 - 8, sHeadY);
     this._bodyLayer.addChild(streakVal);
 
     const flame = new PIXI.Container();
-    flame.position.set(innerW / 2 - streakVal.width - 20, sHeadY - 1);
+    flame.position.set(innerW / 2 - streakVal.width - 28, sHeadY - 1);
     addImageSprite(flame, `${UI}icon_streak_flame_3d.png`, (sp) => {
       sp.anchor.set(0.5); sp.width = 28; sp.height = 28;
     });
     this._bodyLayer.addChild(flame);
 
-    // 4. 3 Sculpted 9-Slice Streak Cards + Real 3D Icon Reward Clusters (ZERO prose reward strings!)
-    const gap = 14;
-    const cardW = Math.floor((innerW - gap * 2) / 3);
-    const cardH = 204;
-    const cardCenterY = 58;
     const cycleDay = DailyChallengeManager.streakCycleDay;
+    const streakNodes: MilestoneTrackNode[] = DAILY_STREAK_REWARDS.map((tier) => {
+      const rewards: RewardIconItem[] = [];
+      if (tier.prop) rewards.push({ kind: tier.prop.type, count: tier.prop.count });
+      if (tier.coins > 0) rewards.push({ kind: 'coin', count: tier.coins });
+      return {
+        threshold: tier.day,
+        label: `第 ${tier.day} 天`,
+        rewards,
+        claimed: DailyChallengeManager.isStreakTierClaimed(tier.day),
+        claimable: DailyChallengeManager.canClaimStreakTier(tier.day),
+        onClaim: () => {
+          const got = DailyChallengeManager.claimStreakTier(tier.day);
+          if (got) {
+            AudioManager.play('propSuccess');
+            Platform.showToast('连签宝箱已领取', 'success');
+            EventBus.emit('collection:changed');
+            this._renderBody();
+          }
+        },
+      };
+    });
 
-    DAILY_STREAK_REWARDS.forEach((tier, idx) => {
-      const claimed = DailyChallengeManager.isStreakTierClaimed(tier.day);
-      const canClaim = DailyChallengeManager.canClaimStreakTier(tier.day);
-      const cx = -innerW / 2 + cardW / 2 + idx * (cardW + gap);
+    const track = createMilestoneTrack({
+      width: innerW - 12,
+      currentValue: cycleDay,
+      nodes: streakNodes,
+      floatNodes: this._floatNodes,
+      iconSizeSingle: 54,
+      iconSizeMulti: 44,
+      iconGap: 8,
+    });
+    track.y = 92;
+    this._bodyLayer.addChild(track);
 
-      const box = new PIXI.Container();
-      box.position.set(cx, cardCenterY);
-      box.addChild(createBoutiqueCard(canClaim ? 'gold' : 'porcelain', cardW, cardH));
+    const div = createDividerLine(innerW - 16);
+    div.y = 162;
+    this._bodyLayer.addChild(div);
 
-      const dayTxt = new PIXI.Text(`第 ${tier.day} 天`, new PIXI.TextStyle({
-        fontFamily: getHeavyFont(),
-        fontSize: 20,
-        fontWeight: 'bold',
-        fill: canClaim ? 0x9A4B04 : 0x1A3D6B,
+    // ── 3. Bottom Single Focal Primary Action CTA ──
+    const claimableTiers = DAILY_STREAK_REWARDS.filter((t) => DailyChallengeManager.canClaimStreakTier(t.day));
+    const ctaY = PANEL_H / 2 - 96;
+
+    if (claimableTiers.length > 0) {
+      const hint = new PIXI.Text(`第 ${claimableTiers[0].day} 天连签好礼待领取`, new PIXI.TextStyle({
+        fontFamily: getHeavyFont(), fontSize: 19, fontWeight: 'bold', fill: 0x168A3E,
       }));
-      dayTxt.anchor.set(0.5);
-      dayTxt.y = -cardH / 2 + 26;
-      box.addChild(dayTxt);
+      hint.anchor.set(0.5);
+      hint.y = ctaY - 62;
+      this._bodyLayer.addChild(hint);
 
-      const rewardItems: RewardIconItem[] = [];
-      if (tier.prop) rewardItems.push({ kind: tier.prop.type, count: tier.prop.count });
-      if (tier.coins > 0) rewardItems.push({ kind: 'coin', count: tier.coins });
-
-      const cluster = createRewardIconCluster(rewardItems, {
-        iconSize: rewardItems.length === 1 ? 56 : 44,
-        gap: 8,
-        fontSize: 18,
+      const claimBtn = createJellyButton({
+        label: '领取连签礼',
+        variant: 'jade',
+        width: 400,
+        height: 84,
+        fontSize: 32,
+        onTap: () => this._claimAllPendingStreakRewards(),
       });
-      cluster.position.set(0, -6);
-      if (claimed) cluster.alpha = 0.55;
-      box.addChild(cluster);
+      claimBtn.y = ctaY;
+      this._bodyLayer.addChild(claimBtn);
+    } else {
+      const isFree = DailyChallengeManager.isFreeAttemptAvailable;
+      const startBtn = createJellyButton({
+        label: isFree ? '开始挑战' : '再战一次',
+        variant: isFree ? 'jade' : 'honey',
+        width: 400,
+        height: 84,
+        fontSize: 32,
+        adTicket: !isFree,
+        onTap: () => { void this._handleStartTap(); },
+      });
+      startBtn.y = ctaY;
+      this._bodyLayer.addChild(startBtn);
+    }
+  }
 
-      if (claimed) {
-        const stamp = createClaimedStamp(48);
-        stamp.position.set(0, cardH / 2 - 36);
-        box.addChild(stamp);
-      } else if (canClaim) {
-        const claimBtn = createJellyButton({
-          label: '领取',
-          variant: 'jade',
-          width: 108,
-          height: 42,
-          fontSize: 21,
-          onTap: () => {
-            const got = DailyChallengeManager.claimStreakTier(tier.day);
-            if (got) {
-              AudioManager.play('propSuccess');
-              Platform.showToast('连签宝箱已领取', 'success');
-              this._renderBody();
-            }
-          },
-        });
-        claimBtn.position.set(0, cardH / 2 - 36);
-        box.addChild(claimBtn);
-      } else {
-        const prog = new PIXI.Text(`${Math.min(tier.day, cycleDay)} / ${tier.day}`, new PIXI.TextStyle({
-          fontFamily: getHeavyFont(), fontSize: 18, fontWeight: 'bold', fill: 0x6A8DB3,
-        }));
-        prog.anchor.set(0.5);
-        prog.position.set(0, cardH / 2 - 30);
-        box.addChild(prog);
+  private _claimAllPendingStreakRewards(): void {
+    let claimed = 0;
+    for (const tier of DAILY_STREAK_REWARDS) {
+      if (DailyChallengeManager.canClaimStreakTier(tier.day)) {
+        if (DailyChallengeManager.claimStreakTier(tier.day)) claimed++;
       }
-
-      this._bodyLayer.addChild(box);
-    });
-
-    // 5. Primary Clean-Verb Action CTA
-    const isFree = DailyChallengeManager.isFreeAttemptAvailable;
-    const startBtn = createJellyButton({
-      label: isFree ? '开始挑战' : '再战一次',
-      variant: isFree ? 'jade' : 'honey',
-      width: 392,
-      height: 86,
-      fontSize: 32,
-      adTicket: !isFree,
-      onTap: () => { void this._handleStartTap(); },
-    });
-    startBtn.y = PANEL_H / 2 - 84;
-    this._bodyLayer.addChild(startBtn);
+    }
+    if (claimed > 0) {
+      AudioManager.play('victory');
+      Platform.vibrateShort('medium');
+      Platform.showToast('连签宝箱已领取', 'success');
+      EventBus.emit('collection:changed');
+      this._renderBody();
+    }
   }
 
   private async _handleStartTap(): Promise<void> {

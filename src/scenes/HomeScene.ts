@@ -879,6 +879,7 @@ export class HomeScene implements Scene {
       this._gachaTagWrap.scale.set(s, s);
     }
     this._collectionOverlay?.update(safeDt);
+    this._dailyOverlay?.update(safeDt);
   }
 
   onExit(): void {
