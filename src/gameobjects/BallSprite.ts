@@ -134,6 +134,32 @@ export class BallSprite extends PIXI.Container {
     this._shadowLayer.alpha = 1 - t * 0.48;
   }
 
+  /** Tactile damped head-shake refusal when a path is blocked (replaces harsh red board flashes!). */
+  animateRejectShake(): void {
+    TweenManager.cancelTarget(this._inner);
+    const seq = { p: 0 };
+    this._inner.x = 0;
+    TweenManager.to({
+      target: seq,
+      props: { p: 1 },
+      duration: 0.28,
+      ease: Ease.linear,
+      onUpdate: () => {
+        if (this.destroyed) return;
+        const damp = 1 - seq.p;
+        this._inner.x = Math.sin(seq.p * Math.PI * 5) * 9 * damp;
+        const sq = Math.sin(seq.p * Math.PI * 2) * 0.08 * damp;
+        this._inner.scale.set(1 + sq, 1 - sq);
+      },
+      onComplete: () => {
+        if (!this.destroyed) {
+          this._inner.x = 0;
+          this._inner.scale.set(1, 1);
+        }
+      },
+    });
+  }
+
   /** Tactile 3D squash & stretch landing feedback */
   animateLandSquash(): void {
     this.setTiltPose('front');

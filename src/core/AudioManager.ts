@@ -21,7 +21,10 @@ class AudioManagerClass {
     this._sounds.set(name, { src, volume });
   }
 
-  play(name: string, opts?: { volumeMul?: number; throttleMs?: number }): void {
+  private _bgmTargetVolume = 0.5;
+  private _duckTimer: ReturnType<typeof setTimeout> | null = null;
+
+  play(name: string, opts?: { volumeMul?: number; throttleMs?: number; pitch?: number }): void {
     if (this._sfxMuted || !_api) return;
     const entry = this._sounds.get(name);
     if (!entry) return;
@@ -39,6 +42,9 @@ class AudioManagerClass {
       const cleanup = () => { if (done) return; done = true; try { audio.destroy(); } catch {} };
       const mul = opts?.volumeMul ?? 1;
       audio.volume = Math.max(0.05, Math.min(1, entry.volume * mul));
+      if (opts?.pitch !== undefined) {
+        try { audio.playbackRate = Math.max(0.8, Math.min(1.6, opts.pitch)); } catch {}
+      }
       audio.onError(() => cleanup());
       audio.onEnded(() => cleanup());
       audio.src = entry.src;
@@ -46,7 +52,23 @@ class AudioManagerClass {
     } catch {}
   }
 
+  /** Smoothly duck BGM momentarily so high-climax VFX / Fever / Victory SFX pop clearly! */
+  duckBGM(ratio = 0.28, durationMs = 1100): void {
+    if (!this._bgm || this._musicMuted) return;
+    try { this._bgm.volume = Math.max(0.04, this._bgmTargetVolume * ratio); } catch {}
+    if (this._duckTimer !== null) {
+      clearTimeout(this._duckTimer);
+    }
+    this._duckTimer = setTimeout(() => {
+      this._duckTimer = null;
+      if (this._bgm && !this._musicMuted && !this._bgmPausedForAd) {
+        try { this._bgm.volume = this._bgmTargetVolume; } catch {}
+      }
+    }, Math.max(200, durationMs));
+  }
+
   playBGM(src: string, volume = 0.5): void {
+    this._bgmTargetVolume = volume;
     if (!_api) return;
     if (this._bgm && this._bgmSrc === src) {
       try { this._bgm.volume = volume; } catch {}

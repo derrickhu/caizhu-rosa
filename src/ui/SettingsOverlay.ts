@@ -121,6 +121,7 @@ export class SettingsOverlay extends PIXI.Container {
 
     // Crisp pale-ice ceramic card inside Bright Toy Boutique modal
     const bg = new PIXI.Graphics();
+    bg.lineStyle(2, 0xCFE6FA, 0.96);
     bg.beginFill(0xEAF4FF, 1);
     bg.drawRoundedRect(-CARD_W / 2, -48, CARD_W, 96, 26);
     bg.endFill();
@@ -204,6 +205,7 @@ export class SettingsOverlay extends PIXI.Container {
     this._panel.addChild(block);
 
     const bg = new PIXI.Graphics();
+    bg.lineStyle(2, 0xCFE6FA, 0.96);
     bg.beginFill(0xEAF4FF, 1);
     bg.drawRoundedRect(-CARD_W / 2, -92, CARD_W, 184, 26);
     bg.endFill();
@@ -293,6 +295,16 @@ export class SettingsOverlay extends PIXI.Container {
 
   private _refreshUserId(): void {
     const uid = this._getUserId();
-    this._userIdText.text = uid || '获取中...';
+    if (!uid) {
+      this._userIdText.text = '获取中...';
+      return;
+    }
+    if (uid.startsWith('anon:anon_')) {
+      this._userIdText.text = `访客 · ${uid.slice('anon:anon_'.length)}`;
+    } else if (uid.startsWith('anon:')) {
+      this._userIdText.text = `访客 · ${uid.slice('anon:'.length)}`;
+    } else {
+      this._userIdText.text = uid;
+    }
   }
 }

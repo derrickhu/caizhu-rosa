@@ -18,8 +18,10 @@ export interface LevelFailShowOptions {
   levelId: number;
   score: number;
   targetScore: number;
+  clearStreak?: number;
   canRevive: boolean;
   onRevive?: () => void;
+  onGiveUp?: () => void;
 }
 
 /**
@@ -55,6 +57,7 @@ export class LevelFailOverlay extends PIXI.Container {
   } = {};
 
   private _onRevive: (() => void) | null = null;
+  private _onGiveUp: (() => void) | null = null;
   private _lastOpts: LevelFailShowOptions | null = null;
   private _clock = 0;
   private _barAnim = { ratio: 0 };
@@ -231,20 +234,24 @@ export class LevelFailOverlay extends PIXI.Container {
     }
 
     const textX = heartX + 56;
-    const t1 = new PIXI.Text('保留分数，继续挑战', createCandyTextStyle({
-      fontSize: 27,
-      fill: '#FFFFFF',
-      stroke: 0x0D2963,
-      strokeThickness: 4.5,
-      shadowDistance: 1.5,
-    }));
+    const streak = opts.clearStreak ?? 0;
+    const t1 = new PIXI.Text(
+      streak >= 1 ? `保住 ${streak} 连胜开局大礼！` : '保留分数，继续挑战',
+      createCandyTextStyle({
+        fontSize: 26,
+        fill: streak >= 1 ? ['#FFFFFF', '#FFE680'] : '#FFFFFF',
+        stroke: streak >= 1 ? 0x8F2D04 : 0x0D2963,
+        strokeThickness: 4.5,
+        shadowDistance: 1.5,
+      }),
+    );
     t1.anchor.set(0, 0.5);
     t1.position.set(textX, -15);
     this._reviveWrap.addChild(t1);
 
-    const t2 = new PIXI.Text('看视频清除约四成棋子', new PIXI.TextStyle({
+    const t2 = new PIXI.Text('清除约四成棋子 + 赠送1颗万能球', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
-      fontSize: 21,
+      fontSize: 20,
       fontWeight: 'bold',
       fill: 0xFFE680,
       dropShadow: true,
@@ -311,7 +318,9 @@ export class LevelFailOverlay extends PIXI.Container {
         height: 70,
         fontSize: 26,
         onTap: () => {
+          const giveUp = this._onGiveUp;
           this.hide();
+          giveUp?.();
           EventBus.emit('level:retry');
         },
       });
@@ -319,7 +328,9 @@ export class LevelFailOverlay extends PIXI.Container {
       this._btnLayer.addChild(retryBtn);
 
       const homeBtn = this._createTextLink('返回首页', () => {
+        const giveUp = this._onGiveUp;
         this.hide();
+        giveUp?.();
         EventBus.emit('level:home');
       });
       homeBtn.position.set(116, 96);
@@ -350,6 +361,7 @@ export class LevelFailOverlay extends PIXI.Container {
 
   show(opts: LevelFailShowOptions): void {
     this._onRevive = opts.onRevive ?? null;
+    this._onGiveUp = opts.onGiveUp ?? null;
     this._lastOpts = opts;
     this._clock = 0;
 
@@ -430,5 +442,6 @@ export class LevelFailOverlay extends PIXI.Container {
   hide(): void {
     this.visible = false;
     this._onRevive = null;
+    this._onGiveUp = null;
   }
 }

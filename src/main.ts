@@ -12,6 +12,7 @@ import { RankManager } from '@/managers/RankManager';
 import { SkinManager } from '@/managers/SkinManager';
 import { PropManager } from '@/managers/PropManager';
 import { DailyChallengeManager } from '@/managers/DailyChallengeManager';
+import { ToyCollectionManager } from '@/managers/ToyCollectionManager';
 import { CloudSyncManager } from '@/managers/CloudSyncManager';
 import { LeaderboardManager } from '@/managers/LeaderboardManager';
 import { UserProfileManager } from '@/managers/UserProfileManager';
@@ -136,6 +137,7 @@ async function main(): Promise<void> {
     PropManager.init();
     PropManager.grantStarterPack();
     DailyChallengeManager.init();
+    ToyCollectionManager.init();
     UserProfileManager.init(BackendService.userId);
     LeaderboardManager.init();
 
@@ -173,6 +175,7 @@ async function main(): Promise<void> {
         PropManager,
         BoardManager,
         DailyChallengeManager,
+        ToyCollectionManager,
         loadingScene,
         homeScene,
         classicScene,

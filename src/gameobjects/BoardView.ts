@@ -7,7 +7,7 @@ import { TweenManager, Ease } from '@/core/TweenManager';
 import { Game } from '@/core/Game';
 import type { Point } from '@/systems/PathFinder';
 import { loadImageTexture } from '@/utils/imageTexture';
-import { getPieceDisplayColor, isMovablePiece, isRocketPiece, type Piece } from '@/config/PieceConfig';
+import { getPieceColor, getPieceDisplayColor, isMovablePiece, isRocketPiece, type Piece } from '@/config/PieceConfig';
 import { AudioManager } from '@/core/AudioManager';
 import { Platform } from '@/core/PlatformService';
 import { SkinManager } from '@/managers/SkinManager';
@@ -40,9 +40,15 @@ export class BoardView extends PIXI.Container {
   private _levelBoardArt: PIXI.Container;
   private _goldTileLayer: PIXI.Container;
   private _rocketAimLayer: PIXI.Graphics;
+  private _hintLayer: PIXI.Graphics;
   private _dangerFrame: PIXI.Graphics;
   private _dangerActive = false;
   private _dangerClock = 0;
+  private _idleClock = 0;
+  private _hintClock = 0;
+  private _hintActive = false;
+  private _hintFrom: Point | null = null;
+  private _hintTo: Point | null = null;
   private _ballContainer: PIXI.Container;
   private _overlayContainer: PIXI.Container;
   private _balls: (BallSprite | null)[][] = [];
@@ -74,6 +80,10 @@ export class BoardView extends PIXI.Container {
 
     this._rocketAimLayer = new PIXI.Graphics();
     this.addChild(this._rocketAimLayer);
+
+    this._hintLayer = new PIXI.Graphics();
+    this._hintLayer.visible = false;
+    this.addChild(this._hintLayer);
 
     this._dangerFrame = new PIXI.Graphics();
     this._dangerFrame.visible = false;
@@ -308,22 +318,40 @@ export class BoardView extends PIXI.Container {
 
   setInteractionMode(mode: BoardInteractionMode): void {
     this._interactionMode = mode;
+    this._clearIdleHint();
     if (mode !== 'normal') {
       this._deselectBall();
-      this._highlightAllBalls(true);
+      this._highlightAllBalls(true, mode);
     } else {
-      this._highlightAllBalls(false);
+      this._highlightAllBalls(false, 'normal');
     }
   }
 
   get interactionMode(): BoardInteractionMode { return this._interactionMode; }
 
-  private _highlightAllBalls(highlight: boolean): void {
+  private _highlightAllBalls(highlight: boolean, mode: BoardInteractionMode = this._interactionMode): void {
+    const grid = BoardManager.grid;
     for (let r = 0; r < BOARD_SIZE; r++) {
       for (let c = 0; c < BOARD_SIZE; c++) {
         const ball = this._balls[r][c];
-        if (ball) {
-          ball.alpha = highlight ? 0.8 : 1;
+        if (!ball) continue;
+        if (!highlight || mode === 'crossClear') {
+          ball.alpha = highlight ? 0.96 : 1;
+          continue;
+        }
+        const piece = grid[r][c];
+        if (mode === 'colorBlast') {
+          const valid = piece !== null && getPieceColor(piece) !== null;
+          ball.alpha = valid ? 1 : 0.40;
+        } else if (mode === 'wildPick') {
+          const valid = piece !== null
+            && piece.kind !== 'wild'
+            && piece.kind !== 'block'
+            && piece.kind !== 'mystery'
+            && piece.kind !== 'pillar';
+          ball.alpha = valid ? 1 : 0.40;
+        } else {
+          ball.alpha = 1;
         }
       }
     }
@@ -397,6 +425,7 @@ export class BoardView extends PIXI.Container {
     this.cursor = 'pointer';
 
     this.on('pointerdown', (e: PIXI.FederatedPointerEvent) => {
+      this._clearIdleHint();
       if (this._isAnimating) return;
 
       const local = this.toLocal(e.global);
@@ -520,14 +549,172 @@ export class BoardView extends PIXI.Container {
     EventBus.emit('prop:wildPickDone', result);
   }
 
-  async animateReviveClear(positions: Point[]): Promise<void> {
-    if (positions.length === 0) {
+  async animateReviveClear(positions: Point[], bonusWildPos?: Point | null): Promise<void> {
+    if (positions.length === 0 && !bonusWildPos) {
       this.syncWithBoard();
       return;
     }
     this._isAnimating = true;
-    await this._animateElimination(positions, 0);
+    this._clearIdleHint();
+    if (positions.length > 0) {
+      await this._animateElimination(positions, 0);
+    }
+    if (bonusWildPos) {
+      const { row, col } = bonusWildPos;
+      const old = this._balls[row]?.[col];
+      if (old) {
+        this._ballContainer.removeChild(old);
+        old.destroy();
+      }
+      const grounded = this._perspective !== null;
+      const sprite = new BallSprite({ kind: 'wild' }, this._ballRadius, grounded);
+      this._applyBallTransform(sprite, row, col);
+      this._ballContainer.addChild(sprite);
+      this._balls[row][col] = sprite;
+      sprite.animateAppear();
+      const center = this._cellCenter(row, col);
+      this._spawnShockwave(center, 0xFDE047, 2.8);
+      this._spawnSparkle(center);
+      this._spawnFloatingCallout(center, '赠送万能球!', ['#FFFDF4', '#FDE047'], 0x8A4C1A, 32, -24);
+    }
     this._isAnimating = false;
+  }
+
+  /** Golden comet drop from the gacha tube onto the board when Fever Meter hits 100! */
+  async animateFeverDrop(drop: ChangedPiece): Promise<void> {
+    if (this.destroyed) return;
+    AudioManager.duckBGM(0.28, 1100);
+    const { row, col } = drop.position;
+    const target = this._cellCenter(row, col);
+    const originGlobal = this._feedbackHooks.getSpawnOriginGlobal?.();
+    const start = originGlobal
+      ? this._overlayContainer.toLocal(originGlobal)
+      : { x: Game.logicWidth * 0.56 - this.x, y: (this._perspective ? this._visualTopY : 40) - 60 };
+
+    await new Promise<void>((resolve) => {
+      const comet = new PIXI.Graphics();
+      comet.blendMode = PIXI.BLEND_MODES.ADD;
+      comet.beginFill(0xFFE066, 0.9);
+      comet.drawCircle(0, 0, 18);
+      comet.endFill();
+      comet.beginFill(0xFFFFFF, 1);
+      comet.drawCircle(0, 0, 9);
+      comet.endFill();
+      comet.position.set(start.x, start.y);
+      this._overlayContainer.addChild(comet);
+
+      const ctrlX = (start.x + target.x) * 0.5 + (target.x >= start.x ? 45 : -45);
+      const ctrlY = Math.min(start.y, target.y) - 90;
+      const flight = { t: 0 };
+      TweenManager.to({
+        target: flight,
+        props: { t: 1 },
+        duration: 0.36,
+        ease: Ease.easeInOutQuad,
+        onUpdate: () => {
+          if (comet.destroyed) return;
+          const t = flight.t;
+          const omt = 1 - t;
+          comet.x = omt * omt * start.x + 2 * omt * t * ctrlX + t * t * target.x;
+          comet.y = omt * omt * start.y + 2 * omt * t * ctrlY + t * t * target.y;
+        },
+        onComplete: () => {
+          if (!comet.destroyed) {
+            this._overlayContainer.removeChild(comet);
+            comet.destroy();
+          }
+          resolve();
+        },
+      });
+    });
+
+    if (this.destroyed) return;
+    this._refreshChangedPieces([drop]);
+    this._spawnShockwave(target, 0xFDE047, 3.2);
+    this._spawnSparkle(target);
+    AudioManager.play('eliminateBig', { pitch: 1.18, volumeMul: 0.8 });
+    Platform.vibrateShort('medium');
+    EventBus.emit('mascot:react', 'cheer');
+    this._spawnFloatingCallout(target, '扭蛋狂热! 空投支援!', ['#FFFDF4', '#FDE047'], 0x9A3412, 34, -18);
+  }
+
+  /** Pre-level Win-Streak airdrop boosters arcing down from the top stage! */
+  animateStreakAirdrop(drops: ChangedPiece[], streak: number): void {
+    if (this.destroyed || drops.length === 0) return;
+    this._clearIdleHint();
+    const grounded = this._perspective !== null;
+    const originGlobal = this._feedbackHooks.getSpawnOriginGlobal?.();
+    const start = originGlobal
+      ? this._ballContainer.toLocal(originGlobal)
+      : { x: Game.logicWidth * 0.5 - this.x, y: (this._perspective ? this._visualTopY : 40) - 90 };
+
+    EventBus.emit('mascot:react', 'cheer');
+    AudioManager.play('gachaRoll', { volumeMul: 0.82 });
+
+    drops.forEach((drop, idx) => {
+      const { row, col } = drop.position;
+      const target = this._cellCenter(row, col);
+      const targetScale = this._cellDepthScale(row, col);
+      const old = this._balls[row]?.[col];
+      if (old) {
+        this._ballContainer.removeChild(old);
+        old.destroy();
+      }
+      const sprite = new BallSprite(drop.piece, this._ballRadius, grounded);
+      sprite.x = start.x;
+      sprite.y = start.y;
+      sprite.scale.set(targetScale * 0.45);
+      sprite.zIndex = 280 + idx * 10;
+      this._ballContainer.addChild(sprite);
+      this._balls[row][col] = sprite;
+
+      const ctrlX = (start.x + target.x) * 0.5 + (idx % 2 === 0 ? -50 : 50);
+      const ctrlY = Math.min(start.y, target.y) - 105;
+      const flight = { t: 0 };
+      const delay = idx * 0.11;
+
+      TweenManager.to({
+        target: sprite.scale,
+        props: { x: targetScale, y: targetScale },
+        duration: 0.36,
+        delay,
+        ease: Ease.easeOutQuad,
+      });
+      TweenManager.to({
+        target: flight,
+        props: { t: 1 },
+        duration: 0.38,
+        delay,
+        ease: Ease.easeOutQuad,
+        onUpdate: () => {
+          if (sprite.destroyed) return;
+          const t = flight.t;
+          const omt = 1 - t;
+          sprite.x = omt * omt * start.x + 2 * omt * t * ctrlX + t * t * target.x;
+          sprite.y = omt * omt * start.y + 2 * omt * t * ctrlY + t * t * target.y;
+          sprite.setLiftHeight(Math.sin(t * Math.PI) * 24);
+        },
+        onComplete: () => {
+          if (sprite.destroyed) return;
+          this._applyBallTransform(sprite, row, col);
+          sprite.setLiftHeight(0);
+          sprite.animateNewArrivalAlert();
+          this._spawnShockwave(target, 0xFFE066, 2.5);
+          this._spawnSparkle(target);
+          AudioManager.play('propSuccess', { pitch: 1.0 + idx * 0.12, volumeMul: 0.72 });
+        },
+      });
+    });
+
+    const bannerCenter = this._averageCenter(drops.map((d) => d.position));
+    this._spawnFloatingCallout(
+      bannerCenter,
+      `${streak}连胜开局加成!`,
+      ['#FFFDF4', '#FDE047'],
+      0x9A3412,
+      36,
+      -26,
+    );
   }
 
   async animatePropClear(result: PropClearResult): Promise<void> {
@@ -607,6 +794,53 @@ export class BoardView extends PIXI.Container {
     if (this._dangerActive && this._dangerFrame.visible) {
       this._dangerClock += dt;
       this._dangerFrame.alpha = 0.35 + (Math.sin(this._dangerClock * 5.2) * 0.5 + 0.5) * 0.55;
+    }
+
+    // 5.5s Idle Smart Hint: softly highlights one guaranteed 5-match move without mutating board!
+    if (!this._isAnimating && this._interactionMode === 'normal' && !this._tutorialGate && !BoardManager.gameOver) {
+      if (!this._hintActive) {
+        this._idleClock += dt;
+        if (this._idleClock >= 5.5) {
+          const hint = BoardManager.findOneMoveHint();
+          if (hint) {
+            this._hintFrom = hint.from;
+            this._hintTo = hint.to;
+            this._hintActive = true;
+            this._hintClock = 0;
+            this._hintLayer.visible = true;
+          } else {
+            this._idleClock = 2.0; // retry calmly later
+          }
+        }
+      } else if (this._hintFrom && this._hintTo) {
+        this._hintClock += dt;
+        this._drawIdleHint(this._hintFrom, this._hintTo, this._hintClock);
+      }
+    }
+  }
+
+  private _drawIdleHint(from: Point, to: Point, t: number): void {
+    const g = this._hintLayer;
+    g.clear();
+    const pulse = 0.5 + 0.5 * Math.sin(t * 5.2);
+    const alpha = 0.42 + pulse * 0.48;
+    g.lineStyle(4.5 + pulse * 2.0, 0xFFE066, alpha);
+    this._drawCellPolygon(g, from.row, from.col, 1.5);
+    g.lineStyle(4.0 + pulse * 2.0, 0xFFF3B0, alpha * 0.85);
+    g.beginFill(0xFFE066, 0.14 + pulse * 0.12);
+    this._drawCellPolygon(g, to.row, to.col, 3);
+    g.endFill();
+  }
+
+  private _clearIdleHint(): void {
+    this._idleClock = 0;
+    this._hintClock = 0;
+    this._hintActive = false;
+    this._hintFrom = null;
+    this._hintTo = null;
+    if (this._hintLayer) {
+      this._hintLayer.clear();
+      this._hintLayer.visible = false;
     }
   }
 
@@ -694,22 +928,35 @@ export class BoardView extends PIXI.Container {
     if (result.score > 0) {
       EventBus.emit('ui:scoreChanged', BoardManager.score, result.score);
     }
+    if (result.feverDrop) {
+      await this.animateFeverDrop(result.feverDrop);
+    }
+    if (result.newBalls && result.newBalls.length > 0) {
+      this._spawnBallSprites(result.newBalls);
+    }
     EventBus.emit('ui:moveComplete', BoardManager.stepsUsed);
     this._isAnimating = false;
   }
 
   private async _tryMove(from: Point, to: Point): Promise<void> {
     this._isAnimating = true;
-    this._deselectBall();
+    this._clearIdleHint();
     this.clearPositionPreview();
 
     const result = BoardManager.moveBall(from, to);
 
     if (!result.moved) {
       this._isAnimating = false;
+      // Keep the current ball selected so player immediately picks an unobstructed target!
+      const ball = this._balls[from.row]?.[from.col];
+      ball?.animateRejectShake();
+      AudioManager.play('woodTap', { volumeMul: 0.72 });
+      Platform.vibrateShort('light');
       this._flashCell(to);
       return;
     }
+
+    this._deselectBall();
 
     if (result.path) {
       await this._animateMove(from, to, result.path);
@@ -757,6 +1004,10 @@ export class BoardView extends PIXI.Container {
       EventBus.emit('ui:scoreChanged', BoardManager.score, result.score);
     }
 
+    if (result.feverDrop) {
+      await this.animateFeverDrop(result.feverDrop);
+    }
+
     EventBus.emit('ui:moveComplete', result.stepsUsed);
 
     if (result.gameOver) {
@@ -768,7 +1019,8 @@ export class BoardView extends PIXI.Container {
 
   private _flashCell(pos: Point): void {
     const flash = new PIXI.Graphics();
-    flash.beginFill(0xFF0000, 0.30);
+    flash.lineStyle(3.5, 0xFFB830, 0.90);
+    flash.beginFill(0xFFB830, 0.24);
     this._drawCellPolygon(flash, pos.row, pos.col, 2);
     flash.endFill();
     this.addChild(flash);
@@ -776,7 +1028,8 @@ export class BoardView extends PIXI.Container {
     TweenManager.to({
       target: flash,
       props: { alpha: 0 },
-      duration: 0.4,
+      duration: 0.34,
+      ease: Ease.easeOutQuad,
       onComplete: () => {
         this.removeChild(flash);
         flash.destroy();
@@ -905,7 +1158,11 @@ export class BoardView extends PIXI.Container {
 
       // ── ACT 2: Staggered Pop Wave + Rocket Laser Beams + Banners + Flying Score Stars ──
       const startPop = () => {
-        AudioManager.play(isBig ? 'eliminateBig' : 'eliminate');
+        if (isBig || rocketBeams.length > 0) {
+          AudioManager.duckBGM(0.28, 1100);
+        }
+        const pitchScale = 1 + Math.min(0.32, Math.max(0, (extra.comboStreak ?? 1) - 1) * 0.12);
+        AudioManager.play(isBig ? 'eliminateBig' : 'eliminate', { pitch: pitchScale });
         Platform.vibrateShort(isBig ? 'heavy' : 'medium');
         if (bombCells.length > 0) {
           this._spawnBombBlast(sorted, bombCells);
@@ -1939,7 +2196,12 @@ export class BoardView extends PIXI.Container {
             const partial = isFinal
               ? finalTotal
               : Math.round(startTotal + totalDelta * ((idx + 1) / chosen.length));
-            AudioManager.play('pvcPop', { volumeMul: 0.42, throttleMs: 65 });
+            const pitchLadder = [1.0, 1.12, 1.25, 1.35, 1.50];
+            AudioManager.play('pvcPop', {
+              volumeMul: 0.44,
+              throttleMs: 50,
+              pitch: pitchLadder[Math.min(pitchLadder.length - 1, idx)],
+            });
             Platform.vibrateShort('light');
             if (isFinal) EventBus.emit('mascot:react', 'cheer');
             this._feedbackHooks.onScoreStarArrived?.(partial, isFinal, totalDelta);
@@ -2119,6 +2381,7 @@ export class BoardView extends PIXI.Container {
     }
 
     this.clearPositionPreview();
+    this._clearIdleHint();
     this._interactionMode = 'normal';
   }
 

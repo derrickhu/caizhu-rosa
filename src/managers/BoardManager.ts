@@ -36,8 +36,12 @@ export interface LevelModeConfig extends SpecialPieceChances {
   guaranteedNextPieces?: readonly PieceSpawnKind[];
   /** Gold ×2 double-score ceramic tile coordinates */
   goldTiles?: readonly Point[];
-  /** Whether 6-in-a-row synthesizes a Rocket and 7+/cross synthesizes a Wild ball (true from Level 11+) */
+  /** Whether 6-in-a-row synthesizes a Rocket and 7+/cross synthesizes a Wild ball (true from Level 4+) */
   enableSynthesis?: boolean;
+  /** Whether Gacha Fever Meter charges during level eliminations (true from Level 3+) */
+  enableFever?: boolean;
+  /** Level-only anti-frustration color assist probability (0..0.55). Classic/Daily stay 0. */
+  mercyBias?: number;
   /** Deterministic RNG seed for reproducible handcrafted/generated level boards */
   rngSeed?: number;
 }
@@ -100,11 +104,15 @@ class BoardManagerClass {
   private _rng: () => number = Math.random;
   private _noSpawnThreshold = 8;
   private _enableSynthesis = false;
+  private _enableFever = false;
+  private _mercyBias = 0;
+  private _feverGauge = 0;
   private _goldTiles = new Set<string>();
   private _goldTileList: Point[] = [];
   private _specialChances: SpecialPieceChances = {};
   private _guaranteedInitialPieces: readonly PieceSpawnKind[] = [];
   private _guaranteedNextPieces: readonly PieceSpawnKind[] = [];
+  private _lastReviveWildPos: Point | null = null;
 
   /** Pre-computed next ball positions for position preview & anti-SL undo */
   private _nextPositions: Point[] | null = null;
@@ -119,6 +127,9 @@ class BoardManagerClass {
   get comboStreak(): number { return this._comboStreak; }
   get isLevelMode(): boolean { return this._isLevelMode; }
   get isDailyMode(): boolean { return this._isDailyMode; }
+  get enableFever(): boolean { return this._enableFever; }
+  get feverGauge(): number { return this._feverGauge; }
+  get lastReviveWildPos(): Point | null { return this._lastReviveWildPos; }
   get goldTiles(): readonly Point[] { return this._goldTileList; }
   get canUndo(): boolean { return this._undoSnapshot !== null && !this._gameOver; }
 
@@ -137,6 +148,8 @@ class BoardManagerClass {
     this._ballsPerTurn = BALLS_PER_TURN;
     this._noSpawnThreshold = 99;
     this._enableSynthesis = false;
+    this._enableFever = false;
+    this._mercyBias = 0;
     this._setGoldTiles([]);
     this._specialChances = {};
     this._guaranteedInitialPieces = [];
@@ -155,6 +168,8 @@ class BoardManagerClass {
     this._ballsPerTurn = BALLS_PER_TURN;
     this._noSpawnThreshold = 99;
     this._enableSynthesis = false;
+    this._enableFever = false;
+    this._mercyBias = 0;
     this._setGoldTiles([]);
     this._specialChances = {};
     this._guaranteedInitialPieces = [];
@@ -173,6 +188,8 @@ class BoardManagerClass {
     this._ballsPerTurn = config.ballsPerTurn;
     this._noSpawnThreshold = config.noSpawnThreshold;
     this._enableSynthesis = Boolean(config.enableSynthesis);
+    this._enableFever = Boolean(config.enableFever);
+    this._mercyBias = Math.max(0, Math.min(0.6, config.mercyBias ?? 0));
     this._setGoldTiles(config.goldTiles ?? []);
     this._specialChances = {
       wildBallChance: config.wildBallChance ?? 0,
@@ -199,6 +216,8 @@ class BoardManagerClass {
     this._ballsPerTurn = config.ballsPerTurn;
     this._noSpawnThreshold = config.noSpawnThreshold;
     this._enableSynthesis = Boolean(config.enableSynthesis);
+    this._enableFever = Boolean(config.enableFever);
+    this._mercyBias = Math.max(0, Math.min(0.6, config.mercyBias ?? 0));
     this._setGoldTiles(config.goldTiles ?? []);
     this._specialChances = {
       wildBallChance: config.wildBallChance ?? 0,
@@ -235,6 +254,8 @@ class BoardManagerClass {
     this._score = 0;
     this._stepsUsed = 0;
     this._comboStreak = 0;
+    this._feverGauge = 0;
+    this._lastReviveWildPos = null;
     this._gameOver = false;
     this._nextPositions = null;
     this._undoSnapshot = null;
@@ -341,13 +362,20 @@ class BoardManagerClass {
         lineDetails,
         to,
       );
+      const feverDrop = this._chargeFever(turnResult.clearedCells.length, this._comboStreak);
+      // Anti-softlock: if a glorious match/rocket wipes every movable piece off the board, spawn next wave!
+      let autoRefill: NewBall[] = [];
+      if (!this._hasMovablePiece()) {
+        autoRefill = this._spawnNextBalls();
+        this._generateNextPieces();
+      }
 
       return {
         moved: true,
         path,
         eliminated: turnResult.clearedCells,
         score: turnResult.score,
-        newBalls: [],
+        newBalls: autoRefill,
         gameOver: false,
         stepsUsed: this._stepsUsed,
         changedPieces: turnResult.changedPieces,
@@ -357,6 +385,7 @@ class BoardManagerClass {
         comboStreak: this._comboStreak,
         goldMultiplier: turnResult.goldMultiplier,
         revealedMysteries: turnResult.revealedMysteries,
+        feverDrop,
       };
     }
 
@@ -393,6 +422,7 @@ class BoardManagerClass {
       autoRevealedMysteries = autoResult.revealedMysteries;
     }
 
+    const feverDrop = autoScore > 0 ? this._chargeFever(autoEliminated?.length ?? 0, this._comboStreak) : undefined;
     this._generateNextPieces();
     const gameOver = this._checkGameOver();
 
@@ -411,6 +441,7 @@ class BoardManagerClass {
       comboStreak: this._comboStreak,
       goldMultiplier: autoGoldMul > 1 ? autoGoldMul : undefined,
       revealedMysteries: autoRevealedMysteries,
+      feverDrop,
     };
   }
 
@@ -479,6 +510,12 @@ class BoardManagerClass {
 
     this._score += totalScore;
     this._nextPositions = null;
+    const feverDrop = this._chargeFever(clearedCells.length, this._comboStreak);
+    let autoRefill: NewBall[] = [];
+    if (!this._hasMovablePiece()) {
+      autoRefill = this._spawnNextBalls();
+      this._generateNextPieces();
+    }
     EventBus.emit('board:eliminated', clearedCells, totalScore);
 
     return {
@@ -488,6 +525,8 @@ class BoardManagerClass {
       rocketBeams: expanded.rocketBeams,
       changedPieces,
       revealedMysteries: revealedMysteries.length > 0 ? revealedMysteries : undefined,
+      feverDrop,
+      newBalls: autoRefill.length > 0 ? autoRefill : undefined,
       score: totalScore,
       comboStreak: this._comboStreak,
       goldMultiplier: goldMultiplier > 1 ? goldMultiplier : undefined,
@@ -656,6 +695,131 @@ class BoardManagerClass {
     EventBus.emit('board:nextColors', this._nextPieces);
   }
 
+  /** Classic rescue: re-roll the 3 upcoming preview pieces and landing positions. */
+  rerollNextPieces(): Piece[] {
+    this._generateNextPieces();
+    return this._nextPieces.map(clonePiece);
+  }
+
+  /** Place pre-level Win-Streak airdrop boosters cleanly onto safe empty outer/open tiles. */
+  spawnStreakBoosters(boosters: readonly Piece[]): ChangedPiece[] {
+    if (!boosters || boosters.length === 0) return [];
+    const empty = this.getEmptyCells().filter((p) => !this.isGoldTile(p.row, p.col));
+    const pool = empty.length >= boosters.length ? empty : this.getEmptyCells();
+    // Prefer rows 1..7 & cols 1..7 away from tight dead-end corners
+    pool.sort((a, b) => {
+      const da = Math.abs(a.row - 4) + Math.abs(a.col - 4);
+      const db = Math.abs(b.row - 4) + Math.abs(b.col - 4);
+      return da - db;
+    });
+    const drops: ChangedPiece[] = [];
+    for (const raw of boosters) {
+      if (pool.length === 0) break;
+      const idx = Math.min(pool.length - 1, Math.floor(pool.length * 0.28 + this._rng() * pool.length * 0.44));
+      const pos = pool.splice(idx, 1)[0];
+      const piece = clonePiece(raw);
+      if (piece.kind === 'bomb') {
+        piece.color = this._pickMostPopulousColor();
+      }
+      this._grid[pos.row][pos.col] = piece;
+      drops.push({ position: pos, piece: clonePiece(piece) });
+    }
+    this._nextPositions = null;
+    return drops;
+  }
+
+  /** Charge the Gacha Fever Meter after a match; auto-triggers an airdrop powerup at 100! */
+  private _chargeFever(clearedCount: number, comboStreak: number): ChangedPiece | undefined {
+    if (!this._isLevelMode || !this._enableFever || clearedCount <= 0) return undefined;
+    const gain = 34 + Math.max(0, clearedCount - 5) * 7 + (comboStreak >= 2 ? 14 : 0);
+    this._feverGauge += gain;
+    let dropped: ChangedPiece | undefined;
+    if (this._feverGauge >= 100) {
+      this._feverGauge = Math.min(25, this._feverGauge - 100);
+      dropped = this.triggerFeverDrop() ?? undefined;
+    }
+    EventBus.emit('fever:changed', this._feverGauge, !!dropped);
+    return dropped;
+  }
+
+  /** Upgrade a normal non-critical piece (or fill an empty cell) into a surprise powerup! */
+  triggerFeverDrop(): ChangedPiece | null {
+    const r = this._rng();
+    const piece: Piece =
+      r < 0.50 ? { kind: 'rocket', axis: this._rng() < 0.5 ? 'h' : 'v' }
+        : r < 0.85 ? { kind: 'wild' }
+        : { kind: 'bomb', color: this._pickMostPopulousColor() };
+
+    const normals: Point[] = [];
+    for (let row = 0; row < BOARD_SIZE; row++) {
+      for (let col = 0; col < BOARD_SIZE; col++) {
+        const cell = this._grid[row][col];
+        if (cell && cell.kind === 'normal') {
+          normals.push({ row, col });
+        }
+      }
+    }
+    let target: Point | null = null;
+    if (normals.length > 0) {
+      target = normals[Math.floor(this._rng() * normals.length)];
+    } else {
+      const empties = this.getEmptyCells();
+      if (empties.length > 0) target = empties[Math.floor(this._rng() * empties.length)];
+    }
+    if (!target) return null;
+    this._grid[target.row][target.col] = piece;
+    this._nextPositions = null;
+    return { position: target, piece: clonePiece(piece) };
+  }
+
+  /** Lightweight idle smart hint: finds any 1-move 5-in-a-row match (zero board mutation!). */
+  findOneMoveHint(): { from: Point; to: Point } | null {
+    const movables: Point[] = [];
+    const empties: Point[] = [];
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        const cell = this._grid[r][c];
+        if (!cell) empties.push({ row: r, col: c });
+        else if (isMovablePiece(cell)) movables.push({ row: r, col: c });
+      }
+    }
+    if (movables.length === 0 || empties.length === 0) return null;
+    for (const from of movables) {
+      const piece = this._grid[from.row][from.col]!;
+      this._grid[from.row][from.col] = null;
+      for (const to of empties) {
+        this._grid[to.row][to.col] = piece;
+        const det = detectLineDetails(this._grid, [to]);
+        this._grid[to.row][to.col] = null;
+        if (det.cells.length > 0) {
+          this._grid[from.row][from.col] = piece;
+          if (findPath(this._grid, from, to)) {
+            return { from, to };
+          }
+          this._grid[from.row][from.col] = null;
+        }
+      }
+      this._grid[from.row][from.col] = piece;
+    }
+    return null;
+  }
+
+  private _pickMostPopulousColor(): number {
+    const counts = new Array<number>(this._colorCount).fill(0);
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        const col = getPieceColor(this._grid[r][c]);
+        if (col !== null && col >= 0 && col < this._colorCount) counts[col]++;
+      }
+    }
+    let bestColor = 0;
+    let bestCount = -1;
+    for (let i = 0; i < this._colorCount; i++) {
+      if (counts[i] > bestCount) { bestCount = counts[i]; bestColor = i; }
+    }
+    return bestColor;
+  }
+
   /** Get or compute positions where next balls will land (for landing preview & anti-SL undo) */
   getNextPositions(): Point[] {
     if (this._nextPositions) return this._nextPositions;
@@ -715,6 +879,15 @@ class BoardManagerClass {
     if (r < 0.12) return { kind: 'wild' };
     if (r < 0.30) return { kind: 'bomb', color: bestColor };
     return createNormalPiece(bestColor);
+  }
+
+  private _hasMovablePiece(): boolean {
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        if (isMovablePiece(this._grid[r][c])) return true;
+      }
+    }
+    return false;
   }
 
   private _checkGameOver(): boolean {
@@ -955,14 +1128,35 @@ class BoardManagerClass {
     this._nextPieces = [];
     for (let i = 0; i < this._ballsPerTurn; i++) {
       const kind = guaranteedKinds[i];
-      this._nextPieces.push(
-        kind && kind !== 'block'
-          ? createSpecialPiece(kind, this._colorCount, this._rng)
-          : this._rollNextPiece(),
-      );
+      if (kind && kind !== 'block') {
+        this._nextPieces.push(createSpecialPiece(kind, this._colorCount, this._rng));
+      } else if (i === 0 && this._isLevelMode && this._mercyBias > 0 && this._rng() < this._mercyBias) {
+        const activeColor = this._pickMercyColor();
+        this._nextPieces.push(createNormalPiece(activeColor));
+      } else {
+        this._nextPieces.push(this._rollNextPiece());
+      }
     }
     this._nextPositions = null;
     EventBus.emit('board:nextColors', this._nextPieces);
+  }
+
+  private _pickMercyColor(): number {
+    const counts = new Array<number>(this._colorCount).fill(0);
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        const col = getPieceColor(this._grid[r][c]);
+        if (col !== null && col >= 0 && col < this._colorCount) counts[col]++;
+      }
+    }
+    const candidates: number[] = [];
+    for (let i = 0; i < this._colorCount; i++) {
+      if (counts[i] >= 3) candidates.push(i);
+    }
+    if (candidates.length > 0) {
+      return candidates[Math.floor(this._rng() * candidates.length)];
+    }
+    return this._pickMostPopulousColor();
   }
 
   private _rollPiece(): Piece {
@@ -975,8 +1169,8 @@ class BoardManagerClass {
     return rollSpawnPiece(this._colorCount, { ...this._specialChances, blockChance: 0 }, this._rng);
   }
 
-  /** Clear ~38% of non-pillar occupied cells to revive a full board (prioritizing obstacles/clutter); returns cleared positions. */
-  revive(): Point[] {
+  /** Clear ~38% of non-pillar occupied cells to revive a full board; optionally grant 1 bonus Wild ball (Level mode!). */
+  revive(grantBonusWild = false): Point[] {
     const obstacles: Point[] = [];
     const normals: Point[] = [];
     for (let r = 0; r < BOARD_SIZE; r++) {
@@ -1008,6 +1202,16 @@ class BoardManagerClass {
       const pos = remainingPool.splice(idx, 1)[0];
       this._grid[pos.row][pos.col] = null;
       cleared.push(pos);
+    }
+
+    this._lastReviveWildPos = null;
+    if (grantBonusWild) {
+      const empty = this.getEmptyCells();
+      if (empty.length > 0) {
+        const spot = empty[Math.floor(empty.length / 2)];
+        this._grid[spot.row][spot.col] = { kind: 'wild' };
+        this._lastReviveWildPos = spot;
+      }
     }
 
     this._gameOver = false;
@@ -1047,6 +1251,8 @@ class BoardManagerClass {
     this._ballsPerTurn = BALLS_PER_TURN;
     this._noSpawnThreshold = 99;
     this._enableSynthesis = false;
+    this._enableFever = false;
+    this._mercyBias = 0;
     this._setGoldTiles([]);
     this._specialChances = {};
     this._guaranteedInitialPieces = [];
@@ -1106,6 +1312,8 @@ export interface RocketActivateResult {
   rocketBeams?: RocketBeam[];
   changedPieces?: ChangedPiece[];
   revealedMysteries?: Point[];
+  feverDrop?: ChangedPiece;
+  newBalls?: NewBall[];
   score: number;
   comboStreak?: number;
   goldMultiplier?: number;
@@ -1127,6 +1335,7 @@ export interface MoveResult {
   comboStreak?: number;
   goldMultiplier?: number;
   revealedMysteries?: Point[];
+  feverDrop?: ChangedPiece;
   score: number;
   newBalls: NewBall[];
   gameOver: boolean;

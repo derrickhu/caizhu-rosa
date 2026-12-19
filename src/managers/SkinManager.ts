@@ -128,6 +128,8 @@ class SkinManagerClass {
         return RankManager.getBestClassicScore() >= condition.score;
       case 'levelReached':
         return LevelManager.maxUnlocked >= condition.level;
+      case 'levelOrAd':
+        return LevelManager.maxUnlocked >= condition.level || this._state.adUnlockedIds.includes(skin.id);
       case 'ad':
         return this._state.adUnlockedIds.includes(skin.id);
       case 'future':
@@ -154,7 +156,7 @@ class SkinManagerClass {
 
   hasLockedAdSkins(): boolean {
     return [...ORB_SKINS, ...BACKGROUND_SKINS].some(
-      (skin) => skin.unlock.type === 'ad' && !this.isUnlocked(skin),
+      (skin) => (skin.unlock.type === 'ad' || skin.unlock.type === 'levelOrAd') && !this.isUnlocked(skin),
     );
   }
 
@@ -167,6 +169,8 @@ class SkinManagerClass {
         return `经典 ${condition.score} 分解锁`;
       case 'levelReached':
         return `到达第 ${condition.level} 关解锁`;
+      case 'levelOrAd':
+        return `第${condition.level}关或看视频`;
       case 'ad':
         return '看广告解锁';
       case 'future':
@@ -189,7 +193,7 @@ class SkinManagerClass {
 
   async unlockByAd(id: string): Promise<boolean> {
     const skin = getSkinById(id);
-    if (!skin || skin.unlock.type !== 'ad') return false;
+    if (!skin || (skin.unlock.type !== 'ad' && skin.unlock.type !== 'levelOrAd')) return false;
     if (this.isUnlocked(skin)) return true;
 
     const granted = await this._showRewardedAd(skin, skin.unlock);
@@ -231,9 +235,22 @@ class SkinManagerClass {
       this._state = {
         selectedOrbSkinId: parsed.selectedOrbSkinId || DEFAULT_ORB_SKIN_ID,
         selectedBackgroundSkinId: parsed.selectedBackgroundSkinId || DEFAULT_BACKGROUND_SKIN_ID,
-        adUnlockedIds: Array.isArray(parsed.adUnlockedIds) ? parsed.adUnlockedIds : [],
+        adUnlockedIds: Array.isArray(parsed.adUnlockedIds) ? [...parsed.adUnlockedIds] : [],
         visualV2Migrated: !!parsed.visualV2Migrated,
       };
+      // Grandfathered protection: never lock a skin a returning player already equipped!
+      if (this._state.selectedOrbSkinId && !this._state.adUnlockedIds.includes(this._state.selectedOrbSkinId)) {
+        const os = getSkinById(this._state.selectedOrbSkinId);
+        if (os && os.unlock.type === 'levelOrAd') {
+          this._state.adUnlockedIds.push(this._state.selectedOrbSkinId);
+        }
+      }
+      if (this._state.selectedBackgroundSkinId && !this._state.adUnlockedIds.includes(this._state.selectedBackgroundSkinId)) {
+        const bs = getSkinById(this._state.selectedBackgroundSkinId);
+        if (bs && bs.unlock.type === 'levelOrAd') {
+          this._state.adUnlockedIds.push(this._state.selectedBackgroundSkinId);
+        }
+      }
     } catch {
       this._state = {
         selectedOrbSkinId: DEFAULT_ORB_SKIN_ID,
@@ -250,7 +267,7 @@ class SkinManagerClass {
 
   private async _showRewardedAd(
     skin: SkinDef,
-    condition: Extract<UnlockCondition, { type: 'ad' }>,
+    condition: Extract<UnlockCondition, { type: 'ad' | 'levelOrAd' }>,
   ): Promise<boolean> {
     const result = await showRewardedAd(condition.adUnitId, {
       scene: 'skin_unlock',

@@ -7,6 +7,7 @@ import { Platform } from '@/core/PlatformService';
 import { LeaderboardManager } from '@/managers/LeaderboardManager';
 import { UserProfileManager } from '@/managers/UserProfileManager';
 import { LevelManager } from '@/managers/LevelManager';
+import { ToyCollectionManager } from '@/managers/ToyCollectionManager';
 import {
   type LeaderboardClassicEntry,
   type LeaderboardLevelEntry,
@@ -43,7 +44,7 @@ const RANK_PRELOAD_ASSETS = [
   `${UI_PREFIX}shield_1_gold.png`,
   `${UI_PREFIX}shield_2_silver.png`,
   `${UI_PREFIX}shield_3_bronze.png`,
-  `${UI_PREFIX}icon_gift_box_3d.png`,
+  `${UI_PREFIX}icon_crown_3d.png`,
   'subpkg_assets/images/vfx/vfx_soft_glow.png',
   'subpkg_assets/images/vfx/vfx_sparkle_4pt.png',
   'subpkg_assets/images/vfx/fx_star_gold.png',
@@ -112,7 +113,9 @@ interface RankRowView extends PIXI.Container {
   __subText: PIXI.Text;
   __scorePillBg: PIXI.Graphics;
   __valueText: PIXI.Text;
-  __giftSprite: PIXI.Sprite;
+  __crownBadge: PIXI.Container;
+  __crownBadgeTxt: PIXI.Text;
+  __crownBadgeBg: PIXI.Graphics;
   __avatarSeq: number;
   __lastAvatarKey?: string;
   __lastNick?: string;
@@ -204,8 +207,7 @@ export class RankScene implements Scene {
 
   // Cached baked textures for zero-latency row pool rendering
   private _shieldTextures: (PIXI.Texture | null)[] = [null, null, null];
-  private _starTexture: PIXI.Texture | null = null;
-  private _giftTexture: PIXI.Texture | null = null;
+  private _crownTexture: PIXI.Texture | null = null;
 
   // Layout anchors (design coordinates)
   private _tabsBottomY = 192;
@@ -854,17 +856,18 @@ export class RankScene implements Scene {
       starHolder.x = leftEdge + iconSz / 2;
       starHolder.y = 0;
       scoreRow.addChild(starHolder);
-      if (this._starTexture) {
-        const sp = new PIXI.Sprite(this._starTexture);
+      if (this._crownTexture) {
+        const sp = new PIXI.Sprite(this._crownTexture);
         sp.anchor.set(0.5);
-        sp.width = iconSz;
-        sp.height = iconSz;
+        sp.width = iconSz + 2;
+        sp.height = iconSz + 2;
         starHolder.addChild(sp);
       } else {
-        addImageSprite(starHolder, 'subpkg_assets/images/vfx/fx_star_gold.png', (sp) => {
+        addImageSprite(starHolder, `${UI_PREFIX}icon_crown_3d.png`, (sp) => {
+          this._crownTexture = sp.texture;
           sp.anchor.set(0.5);
-          sp.width = iconSz;
-          sp.height = iconSz;
+          sp.width = iconSz + 2;
+          sp.height = iconSz + 2;
         });
       }
 
@@ -1009,17 +1012,17 @@ export class RankScene implements Scene {
     row.addChild(scorePillBg);
     row.__scorePillBg = scorePillBg;
 
-    const starIcon = new PIXI.Sprite(this._starTexture || PIXI.Texture.EMPTY);
+    const starIcon = new PIXI.Sprite(this._crownTexture || PIXI.Texture.EMPTY);
     starIcon.anchor.set(0.5, 0.5);
-    starIcon.x = scorePillX + 10;
+    starIcon.x = scorePillX + 12;
     starIcon.y = h / 2 - 1;
-    starIcon.width = 36;
-    starIcon.height = 36;
+    starIcon.width = 34;
+    starIcon.height = 34;
     row.addChild(starIcon);
-    if (!this._starTexture) {
-      void loadImageTexture('subpkg_assets/images/vfx/fx_star_gold.png').then((tex) => {
+    if (!this._crownTexture) {
+      void loadImageTexture(`${UI_PREFIX}icon_crown_3d.png`).then((tex) => {
         if (tex) {
-          this._starTexture = tex;
+          this._crownTexture = tex;
           if (!starIcon.destroyed) starIcon.texture = tex;
         }
       });
@@ -1032,28 +1035,25 @@ export class RankScene implements Scene {
       fill: 0x2B4675,
     }));
     valueT.anchor.set(0.5, 0.5);
-    valueT.x = scorePillX + scorePillW / 2 + 12;
+    valueT.x = scorePillX + scorePillW / 2 + 14;
     valueT.y = h / 2 - 1;
     row.addChild(valueT);
     row.__valueText = valueT;
 
-    const giftSp = new PIXI.Sprite(this._giftTexture || PIXI.Texture.EMPTY);
-    giftSp.anchor.set(0.5, 0.5);
-    giftSp.x = w - 42;
-    giftSp.y = h / 2 - 2;
-    giftSp.width = 44;
-    giftSp.height = 46;
-    giftSp.visible = false;
-    row.addChild(giftSp);
-    row.__giftSprite = giftSp;
-    if (!this._giftTexture) {
-      void loadImageTexture(`${UI_PREFIX}icon_gift_box_3d.png`).then((tex) => {
-        if (tex) {
-          this._giftTexture = tex;
-          if (!giftSp.destroyed) giftSp.texture = tex;
-        }
-      });
-    }
+    const crownBadge = new PIXI.Container();
+    crownBadge.position.set(w - 42, h / 2 - 1);
+    crownBadge.visible = false;
+    const cbBg = new PIXI.Graphics();
+    crownBadge.addChild(cbBg);
+    const cbTxt = new PIXI.Text('', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(), fontSize: 15, fontWeight: 'bold', fill: 0xFFFFFF,
+    }));
+    cbTxt.anchor.set(0.5);
+    crownBadge.addChild(cbTxt);
+    row.addChild(crownBadge);
+    row.__crownBadge = crownBadge;
+    row.__crownBadgeBg = cbBg;
+    row.__crownBadgeTxt = cbTxt;
 
     return row;
   }
@@ -1160,7 +1160,17 @@ export class RankScene implements Scene {
       const scorePillX = w - scorePillW - 76;
       const scorePillY = Math.round((h - scorePillH) / 2) - 1;
       this._drawScorePillBg(row.__scorePillBg, scorePillX, scorePillY, scorePillW, scorePillH, isMe);
-      row.__giftSprite.visible = isTop3;
+      row.__crownBadge.visible = isTop3;
+      if (isTop3) {
+        const badgeColors = [0xF59E0B, 0x64748B, 0xC26234];
+        const badgeLabels = ['冠军', '亚军', '季军'];
+        row.__crownBadgeBg.clear();
+        row.__crownBadgeBg.lineStyle(2, 0xFFFFFF, 0.96);
+        row.__crownBadgeBg.beginFill(badgeColors[rank - 1], 1);
+        row.__crownBadgeBg.drawRoundedRect(-28, -14, 56, 28, 14);
+        row.__crownBadgeBg.endFill();
+        row.__crownBadgeTxt.text = badgeLabels[rank - 1];
+      }
     }
 
     const rankStr = String(rank);
@@ -1173,7 +1183,7 @@ export class RankScene implements Scene {
     }
 
     const subText = isMe
-      ? '我的排名'
+      ? `${ToyCollectionManager.currentTitle} · 图鉴${ToyCollectionManager.ownedCount}/${ToyCollectionManager.totalCount}`
       : mode === 'level'
         ? (rank <= 3 ? '荣耀三甲' : '闯关玩家')
         : (rank <= 3 ? '经典王者' : '经典玩家');
@@ -1272,13 +1282,13 @@ export class RankScene implements Scene {
     bar.addChild(scoreBg);
 
     const starHolder = new PIXI.Container();
-    starHolder.x = scoreX + 10;
+    starHolder.x = scoreX + 12;
     starHolder.y = barH / 2 - 1;
     bar.addChild(starHolder);
-    addImageSprite(starHolder, 'subpkg_assets/images/vfx/fx_star_gold.png', (sp) => {
+    addImageSprite(starHolder, `${UI_PREFIX}icon_crown_3d.png`, (sp) => {
       sp.anchor.set(0.5);
-      sp.width = 38;
-      sp.height = 38;
+      sp.width = 34;
+      sp.height = 34;
     });
 
     this._meBarScoreText = new PIXI.Text('', createCandyTextStyle({
@@ -1955,12 +1965,8 @@ export class RankScene implements Scene {
       loadImageTexture(`${UI_PREFIX}shield_1_gold.png`),
       loadImageTexture(`${UI_PREFIX}shield_2_silver.png`),
       loadImageTexture(`${UI_PREFIX}shield_3_bronze.png`),
-      loadImageTexture('subpkg_assets/images/vfx/fx_star_gold.png'),
-      loadImageTexture(`${UI_PREFIX}icon_gift_box_3d.png`),
-    ]).then(([s1, s2, s3, star, gift]) => {
+    ]).then(([s1, s2, s3]) => {
       this._shieldTextures = [s1, s2, s3];
-      this._starTexture = star;
-      this._giftTexture = gift;
     });
   }
 

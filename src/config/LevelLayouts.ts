@@ -35,8 +35,12 @@ function layout(
   return { initialCells, nextPieces, nextLandingPositions };
 }
 
-/** Handcrafted exciting opening boards for L1–L21 (each teaches its new mechanic on Move 1!). */
+/**
+ * Handcrafted exciting opening boards for L1–L22 (v2.1.0 FTUE Front-Loading):
+ * Every major mechanic debuts with a guaranteed Move-1 "aha!" combo right on the board!
+ */
 export const LEVEL_LAYOUTS: Record<string, DesignedLevelLayout> = {
+  // L1: Tutorial 1-move 5-in-a-row
   level_01: layout([
     cell(4, 2, n(0)), cell(4, 3, n(0)), cell(4, 4, n(0)), cell(4, 5, n(0)),
     cell(6, 6, n(0)),
@@ -45,12 +49,14 @@ export const LEVEL_LAYOUTS: Record<string, DesignedLevelLayout> = {
     cell(7, 4, n(1)), cell(1, 5, n(2)), cell(7, 7, n(2)),
   ], [n(1), n(2), n(1)]),
 
+  // L2: 4th color (Green Dino)
   level_02: layout([
     cell(2, 2, n(0)), cell(2, 3, n(0)), cell(2, 4, n(0)), cell(2, 6, n(0)),
     cell(4, 6, n(0)),
     cell(6, 1, n(1)), cell(6, 2, n(1)), cell(6, 4, n(1)), cell(7, 7, n(2)),
   ], [n(0), n(1), n(3)]),
 
+  // L3: 5th color (Purple Star) + Fever Meter debut
   level_03: layout([
     cell(1, 1, n(2)), cell(1, 2, n(2)), cell(1, 3, n(2)), cell(1, 5, n(2)),
     cell(3, 4, n(2)),
@@ -58,90 +64,98 @@ export const LEVEL_LAYOUTS: Record<string, DesignedLevelLayout> = {
     cell(7, 7, n(4)),
   ], [n(2), n(0), n(4)]),
 
+  // L4: ⚡ Candy Rocket Debut! Move (6,4) -> (4,4) synthesizes a 6-in-a-row Rocket; plus a ready Vertical Rocket to double-tap!
   level_04: layout([
-    cell(3, 1, n(1)), cell(3, 2, n(1)), cell(3, 4, n(1)), cell(3, 5, n(1)),
-    cell(1, 4, n(2)), cell(2, 4, n(2)), cell(4, 4, n(2)), cell(5, 4, n(2)),
-    cell(7, 1, n(5)), cell(7, 7, n(3)),
-  ], [n(1), n(2), n(5)]),
-
-  level_05: layout([
-    cell(2, 1, n(3)), cell(2, 2, n(3)), cell(2, 3, n(3)), cell(2, 5, n(3)),
-    cell(5, 5, n(4)), cell(6, 5, n(4)), cell(7, 5, n(4)), cell(4, 5, n(4)),
-    cell(6, 1, n(0)), cell(6, 2, n(0)), cell(6, 4, n(6)),
-  ], [n(3), n(4), n(6)]),
-
-  // L6: Wild Rainbow Ball debut — ready to slot into row 4 for instant 5-in-a-row!
-  level_06: layout([
-    cell(4, 1, n(0)), cell(4, 2, n(0)), cell(4, 3, n(0)), cell(4, 5, n(0)),
-    cell(6, 3, wild()),
-    cell(2, 6, n(1)), cell(3, 6, n(1)), cell(5, 6, n(1)), cell(7, 7, n(2)),
-  ], [wild(), n(0), n(1)]),
-
-  level_07: layout([
-    cell(3, 2, n(2)), cell(3, 3, n(2)), cell(3, 4, n(2)), cell(3, 6, n(2)),
-    cell(5, 2, wild()),
-    cell(6, 1, n(4)), cell(6, 2, n(4)), cell(6, 4, n(4)), cell(7, 6, n(1)), cell(1, 7, n(5)),
-  ], [n(2), n(4), n(1)]),
-
-  // L8: Bomb Ball debut — 3x3 blast right on Move 1!
-  level_08: layout([
-    cell(3, 1, n(2)), cell(3, 2, n(2)), cell(3, 3, bomb(2)), cell(3, 5, n(2)),
-    cell(5, 4, n(2)),
-    cell(2, 3, n(0)), cell(4, 3, n(1)), cell(6, 2, n(4)), cell(6, 4, n(4)),
-  ], [n(2), bomb(4), n(1)]),
-
-  level_09: layout([
-    cell(2, 2, n(0)), cell(2, 3, n(0)), cell(2, 5, n(0)), cell(2, 6, n(0)),
-    cell(4, 4, bomb(0)),
-    cell(5, 1, n(3)), cell(5, 2, n(3)), cell(5, 4, n(3)), cell(7, 2, n(5)),
-    cell(1, 7, n(1)), cell(6, 7, n(2)), cell(7, 6, n(6)),
-  ], [n(0), n(3), n(5)]),
-
-  // L10: Fiesta Wild+Bomb carnival!
-  level_10: layout([
-    cell(4, 1, n(1)), cell(4, 2, n(1)), cell(4, 3, bomb(1)), cell(4, 5, n(1)),
-    cell(6, 4, wild()),
-    cell(2, 2, n(0)), cell(2, 3, n(0)), cell(2, 4, bomb(0)), cell(2, 6, n(0)),
-    cell(7, 6, n(2)),
-  ], [wild(), bomb(2), n(1)]),
-
-  // L11: ⚡ Rocket Debut — Move (6,4) -> (4,4) makes a 6-in-a-row -> synthesizes a Horizontal Rocket! Plus a ready Vertical Rocket to double-tap!
-  level_11: layout([
     cell(4, 1, n(1)), cell(4, 2, n(1)), cell(4, 3, n(1)), cell(4, 5, n(1)), cell(4, 6, n(1)),
     cell(6, 4, n(1)),
     cell(2, 7, rocketV()),
     cell(1, 7, n(0)), cell(5, 7, n(2)), cell(7, 7, n(3)),
   ], [n(1), n(2), rocketH()]),
 
-  level_12: layout([
-    cell(2, 2, n(0)), cell(2, 3, n(0)), cell(2, 4, n(0)), cell(2, 6, n(0)), cell(2, 7, n(0)),
-    cell(5, 5, n(0)),
-    cell(6, 2, rocketH()),
-    cell(6, 4, n(3)), cell(6, 6, bomb(3)), cell(7, 3, n(4)),
-  ], [n(0), n(3), n(4)]),
+  // L5: 🎉 First Milestone Chest Fiesta (5 colors! Joyful win + chest reward + lively board!)
+  level_05: layout([
+    cell(3, 1, n(3)), cell(3, 2, n(3)), cell(3, 3, n(3)), cell(3, 5, n(3)), cell(3, 6, n(3)),
+    cell(5, 4, n(3)),
+    cell(6, 1, n(0)), cell(6, 2, n(0)), cell(6, 4, wild()), cell(6, 5, n(0)),
+    cell(1, 2, n(1)), cell(1, 5, n(2)), cell(7, 2, n(4)), cell(7, 6, n(1)),
+  ], [wild(), n(3), rocketH()]),
 
-  level_13: layout([
-    cell(3, 1, n(4)), cell(3, 2, n(4)), cell(3, 3, bomb(4)), cell(3, 5, n(4)),
-    cell(1, 5, n(4)),
-    cell(5, 3, rocketV()),
-    cell(6, 1, n(0)), cell(6, 2, n(0)), cell(6, 4, n(0)), cell(7, 6, n(2)),
-    cell(1, 2, n(1)), cell(7, 1, n(5)),
-  ], [n(4), n(0), n(2)]),
+  // L6: 🌈 Wild Rainbow Ball + 6th color (Orange Cat)
+  level_06: layout([
+    cell(4, 1, n(0)), cell(4, 2, n(0)), cell(4, 3, n(0)), cell(4, 5, n(0)),
+    cell(6, 3, wild()),
+    cell(2, 6, n(1)), cell(3, 6, n(1)), cell(5, 6, n(1)), cell(7, 7, n(5)),
+  ], [wild(), n(0), n(1)]),
 
-  // L14: 📦 Adjacent-Match Wooden Crate Debut — 3 crates hugging row 4! Match row 4 to crack all 3 crates at once!
-  level_14: layout([
+  // L7: 🎁 Blindbox Mystery Box (?) Debut — 3 mystery cubes hugging row 4!
+  level_07: layout([
+    cell(3, 2, mystery()), cell(3, 4, mystery()), cell(5, 4, mystery()),
+    cell(4, 1, n(2)), cell(4, 2, n(2)), cell(4, 3, n(2)), cell(4, 5, n(2)),
+    cell(6, 3, n(2)),
+    cell(2, 6, n(1)), cell(3, 6, n(1)), cell(5, 6, n(1)),
+  ], [n(2), n(1), mystery()]),
+
+  // L8: 💣 Bomb Ball Debut — 3x3 blast on Move 1!
+  level_08: layout([
+    cell(3, 1, n(2)), cell(3, 2, n(2)), cell(3, 3, bomb(2)), cell(3, 5, n(2)),
+    cell(5, 4, n(2)),
+    cell(2, 3, n(0)), cell(4, 3, n(1)), cell(6, 2, n(4)), cell(6, 4, n(4)),
+  ], [n(2), bomb(4), n(1)]),
+
+  // L9: Calibrated 6-color Hard beat (Bombs + Rocket + Mystery)
+  level_09: layout([
+    cell(2, 2, n(0)), cell(2, 3, n(0)), cell(2, 5, n(0)), cell(2, 6, n(0)),
+    cell(4, 4, bomb(0)),
+    cell(5, 1, n(3)), cell(5, 2, n(3)), cell(5, 4, n(3)), cell(7, 2, n(5)),
+    cell(3, 5, mystery()), cell(6, 6, rocketH()),
+  ], [n(0), n(3), wild()]),
+
+  // L10: 📦 Adjacent-Match Wooden Crate Fiesta!
+  level_10: layout([
     cell(3, 3, crate(1)), cell(3, 4, crate(2)), cell(3, 5, crate(1)),
     cell(4, 1, n(0)), cell(4, 2, n(0)), cell(4, 3, n(0)), cell(4, 5, n(0)),
     cell(6, 4, n(0)),
     cell(6, 1, n(2)), cell(6, 2, n(2)), cell(6, 6, rocketH()),
   ], [n(0), n(2), wild()]),
 
-  // L15: Fiesta Crate-Smashing Carnival!
-  level_15: layout([
+  // L11: 7th Color (Cyan Seal) full cast arrives!
+  level_11: layout([
+    cell(2, 2, n(6)), cell(2, 3, n(6)), cell(2, 4, n(6)), cell(2, 6, n(6)),
+    cell(5, 5, n(6)),
+    cell(6, 2, rocketH()),
+    cell(6, 4, n(3)), cell(6, 6, bomb(3)), cell(7, 3, n(4)), cell(4, 4, crate(1)),
+  ], [n(6), n(3), n(4)]),
+
+  // L12: ✨ Gold ×2 Double-Score Ceramic Tiles Debut right across Row 4!
+  level_12: layout([
+    cell(4, 1, n(1)), cell(4, 2, n(1)), cell(4, 3, n(1)), cell(4, 5, n(1)),
+    cell(6, 4, n(1)),
+    cell(2, 2, n(0)), cell(2, 3, n(0)), cell(2, 4, bomb(0)), cell(2, 6, n(0)),
+    cell(5, 6, mystery()),
+  ], [n(1), wild(), n(0)]),
+
+  level_13: layout([
+    cell(3, 1, n(4)), cell(3, 2, n(4)), cell(3, 3, bomb(4)), cell(3, 5, n(4)),
+    cell(1, 5, n(4)),
+    cell(5, 3, rocketV()),
+    cell(6, 1, n(0)), cell(6, 2, n(0)), cell(6, 4, n(0)), cell(7, 6, n(2)),
+    cell(3, 4, crate(1)),
+  ], [n(4), n(0), n(2)]),
+
+  // L14: First Corner-Cut Arena!
+  level_14: layout([
     cell(3, 3, crate(1)), cell(3, 5, crate(1)), cell(5, 3, crate(1)), cell(5, 5, crate(1)),
     cell(4, 2, n(1)), cell(4, 3, n(1)), cell(4, 4, rocketH()), cell(4, 6, n(1)),
-    cell(6, 4, n(1)), cell(2, 4, bomb(2)),
+    cell(6, 4, n(1)), cell(2, 4, bomb(2)), cell(5, 4, mystery()),
   ], [wild(), rocketV(), n(1)]),
+
+  // L15: Twin Wings Fiesta + 2nd Milestone Chest!
+  level_15: layout([
+    cell(3, 2, crate(1)), cell(3, 6, crate(1)),
+    cell(4, 1, n(2)), cell(4, 2, n(2)), cell(4, 3, n(2)), cell(4, 5, n(2)),
+    cell(6, 4, wild()),
+    cell(2, 5, bomb(0)), cell(5, 5, mystery()), cell(6, 2, n(5)),
+  ], [wild(), bomb(2), rocketH()]),
 
   level_16: layout([
     cell(2, 3, crate(2)), cell(2, 5, crate(1)), cell(6, 3, crate(1)), cell(6, 5, crate(2)),
@@ -149,29 +163,29 @@ export const LEVEL_LAYOUTS: Record<string, DesignedLevelLayout> = {
     cell(7, 4, n(2)), cell(1, 4, n(0)), cell(5, 6, n(3)), cell(5, 7, n(3)),
   ], [n(2), n(0), n(3)]),
 
+  // L17: 🧊 Frozen Piece Debut!
   level_17: layout([
-    cell(3, 2, crate(1)), cell(3, 6, crate(1)), cell(5, 4, crate(2)),
-    cell(2, 2, n(5)), cell(2, 3, n(5)), cell(2, 4, n(5)), cell(2, 6, n(5)),
-    cell(4, 5, n(5)), cell(6, 2, n(1)), cell(6, 3, n(1)), cell(6, 5, bomb(1)), cell(7, 6, n(4)),
-  ], [n(5), n(1), n(4)]),
-
-  // L18: 🧊 Frozen Piece Debut — frozen duck in row 4 breaks free on Move 1!
-  level_18: layout([
     cell(4, 1, n(1)), cell(4, 2, n(1)), cell(4, 3, frozen(1)), cell(4, 5, n(1)),
     cell(2, 4, n(1)),
     cell(6, 2, n(3)), cell(6, 3, frozen(3)), cell(6, 5, n(3)),
-    cell(3, 6, crate(1)), cell(5, 6, crate(1)), cell(1, 7, n(0)),
+    cell(3, 6, crate(1)), cell(5, 6, crate(1)),
   ], [n(1), n(3), wild()]),
+
+  level_18: layout([
+    cell(3, 2, crate(1)), cell(3, 6, crate(1)), cell(5, 4, crate(2)),
+    cell(2, 2, n(5)), cell(2, 3, frozen(5)), cell(2, 4, n(5)), cell(2, 6, n(5)),
+    cell(4, 5, n(5)), cell(6, 2, n(1)), cell(6, 3, n(1)), cell(6, 5, bomb(1)),
+  ], [n(5), n(1), n(4)]),
 
   level_19: layout([
     cell(2, 4, crate(2)), cell(6, 4, crate(2)),
     cell(3, 2, n(0)), cell(3, 3, frozen(0)), cell(3, 4, n(0)), cell(3, 6, n(0)),
     cell(5, 5, n(0)),
     cell(5, 2, n(2)), cell(5, 3, n(2)), cell(5, 4, frozen(2)),
-    cell(7, 2, n(4)), cell(7, 6, rocketH()), cell(1, 6, n(5)),
+    cell(7, 2, n(4)), cell(7, 6, rocketH()),
   ], [n(0), n(2), n(4)]),
 
-  // L20: 🏛️ Cross Hall Boss — first full shaped arena!
+  // L20: 🏛️ Cross Hall Boss!
   level_20: layout([
     cell(3, 4, crate(2)), cell(5, 4, crate(2)), cell(4, 3, crate(1)), cell(4, 5, crate(1)),
     cell(2, 2, n(3)), cell(2, 3, n(3)), cell(2, 4, bomb(3)), cell(2, 6, n(3)),
@@ -179,13 +193,20 @@ export const LEVEL_LAYOUTS: Record<string, DesignedLevelLayout> = {
     cell(4, 4, rocketH()), cell(6, 2, frozen(0)), cell(6, 3, n(0)),
   ], [n(3), n(0), rocketV()]),
 
-  // L21: 🎁 Blindbox Mystery Box (?) Debut — 3 mystery cubes right beside ready 5-in-a-row!
   level_21: layout([
     cell(3, 2, mystery()), cell(3, 4, mystery()), cell(5, 4, mystery()),
     cell(4, 1, n(2)), cell(4, 2, n(2)), cell(4, 3, n(2)), cell(4, 5, n(2)),
     cell(6, 3, n(2)),
     cell(2, 6, n(1)), cell(3, 6, n(1)), cell(5, 6, n(1)),
   ], [n(2), n(1), mystery()]),
+
+  // L22: ⛓️ 2-Layer Chain Piece Debut!
+  level_22: layout([
+    cell(4, 1, n(5)), cell(4, 2, n(5)), cell(4, 3, chain(5, 2)), cell(4, 5, n(5)),
+    cell(6, 4, n(5)),
+    cell(2, 2, n(0)), cell(2, 3, chain(0, 1)), cell(2, 4, n(0)), cell(2, 6, bomb(0)),
+    cell(6, 2, mystery()),
+  ], [n(5), wild(), n(0)]),
 };
 
 function createSeededRng(seed: number): () => number {
@@ -213,10 +234,8 @@ function mergeTerrainPillars(def: LevelDef, baseLayout: DesignedLevelLayout): De
 
 /**
  * Deterministic blueprint builder for ANY level L1–L100 & L101+:
- * - Uses handcrafted layout for L1–L21 (with terrain pillars merged cleanly).
- * - For L22+, deterministically constructs a guaranteed non-deadlocked, rich opening board
- *   with terrain pillars, symmetrical crates/mysteries, a ready 4-ball starter hint, and
- *   exciting powerup hook so every level starts with instant spatial flow!
+ * - Uses handcrafted layout for L1–L22 (with terrain pillars merged cleanly).
+ * - For L23+, deterministically constructs a guaranteed non-deadlocked, rich opening board.
  */
 export function buildLayoutForLevel(def: LevelDef): DesignedLevelLayout {
   if (def.layoutId && LEVEL_LAYOUTS[def.layoutId]) {
@@ -236,16 +255,13 @@ export function buildLayoutForLevel(def: LevelDef): DesignedLevelLayout {
     return true;
   };
 
-  // 1. Permanent terrain pillars
   const pillars = TERRAIN_PILLARS[def.terrainId] ?? [];
   for (const p of pillars) {
     place(p.row, p.col, pillar());
   }
 
-  // Keep gold tiles clear of crates/pillars so players can immediately build lines over them!
   const goldKeys = new Set(def.goldTiles.map((p) => `${p.row},${p.col}`));
 
-  // 2. Place a lively opening 4-ball starter cluster (1 move away from 5-in-a-row!) so frame 1 feels inviting!
   const starterColor = def.id % def.colorCount;
   const starterRow = def.id % 2 === 0 ? 4 : 3;
   const starterCols = [1, 2, 3, 5];
@@ -253,93 +269,71 @@ export function buildLayoutForLevel(def: LevelDef): DesignedLevelLayout {
   for (const c of starterCols) {
     if (place(starterRow, c, n(starterColor))) placedStarter++;
   }
-  // Place the 5th matching toy 2 rows away ready to slide in!
   if (placedStarter >= 4) {
     const helperRow = starterRow <= 4 ? starterRow + 2 : starterRow - 2;
     place(helperRow, 4, def.paceTag === 'fiesta' ? wild() : n(starterColor));
   }
 
-  // Build candidate inner/mid cells (avoiding pillars and keeping outer ring navigable so 0 isolated pockets!)
-  const obstacleSpots: Point[] = [];
-  for (let r = 1; r <= BOARD_SIZE - 2; r++) {
-    for (let c = 1; c <= BOARD_SIZE - 2; c++) {
-      const k = `${r},${c}`;
-      if (!occupied.has(k) && !goldKeys.has(k)) {
-        obstacleSpots.push({ row: r, col: c });
-      }
+  const crateSlots: [number, number][] = [
+    [2, 2], [2, 6], [6, 2], [6, 6], [4, 0], [4, 8], [1, 4], [7, 4],
+  ];
+  let crateTarget = def.initialCrates ?? 0;
+  let tier2Left = def.initialCrateTier2 ?? 0;
+  for (let i = 0; i < crateSlots.length && crateTarget > 0; i++) {
+    const [r, c] = crateSlots[(i + def.id) % crateSlots.length];
+    if (goldKeys.has(`${r},${c}`)) continue;
+    const layers: 1 | 2 = tier2Left > 0 ? 2 : 1;
+    if (place(r, c, crate(layers))) {
+      crateTarget--;
+      if (layers === 2) tier2Left--;
     }
   }
-  const pickSpot = (pool: Point[]): Point | null => {
-    while (pool.length > 0) {
-      const idx = Math.floor(rng() * pool.length);
-      const pt = pool.splice(idx, 1)[0];
-      if (!occupied.has(`${pt.row},${pt.col}`)) return pt;
-    }
-    return null;
-  };
 
-  // 3. Place initial Wooden Crates (1-layer & 2-layer)
-  const crateCount = def.initialCrates ?? 0;
-  const tier2Count = def.initialCrateTier2 ?? 0;
-  for (let i = 0; i < crateCount; i++) {
-    const pt = pickSpot(obstacleSpots);
-    if (!pt) break;
-    place(pt.row, pt.col, crate(i < tier2Count ? 2 : 1));
+  const mysterySlots: [number, number][] = [
+    [3, 2], [3, 6], [5, 2], [5, 6], [2, 4], [6, 4],
+  ];
+  let mysteryTarget = def.initialMysteries ?? 0;
+  for (let i = 0; i < mysterySlots.length && mysteryTarget > 0; i++) {
+    const [r, c] = mysterySlots[(i + def.id) % mysterySlots.length];
+    if (goldKeys.has(`${r},${c}`)) continue;
+    if (place(r, c, mystery())) mysteryTarget--;
   }
 
-  // 4. Place initial Blindbox Mystery Cubes (?)
-  const mysteryCount = def.initialMysteries ?? 0;
-  for (let i = 0; i < mysteryCount; i++) {
-    const pt = pickSpot(obstacleSpots);
-    if (!pt) break;
-    place(pt.row, pt.col, mystery());
+  if (def.paceTag === 'fiesta' || def.paceTag === 'boss' || def.id % 3 === 0) {
+    place(starterRow === 4 ? 6 : 5, 1, def.id % 2 === 0 ? rocketH() : bomb((starterColor + 1) % def.colorCount));
   }
 
-  // 5. Place initial Frozen & 2-Layer Chain pieces
-  const allOpen: Point[] = [];
+  const freeCells: Point[] = [];
   for (let r = 0; r < BOARD_SIZE; r++) {
     for (let c = 0; c < BOARD_SIZE; c++) {
-      if (!occupied.has(`${r},${c}`)) allOpen.push({ row: r, col: c });
+      if (!occupied.has(`${r},${c}`)) freeCells.push({ row: r, col: c });
     }
   }
+  const pickFree = (): Point | null => {
+    if (freeCells.length === 0) return null;
+    return freeCells.splice(Math.floor(rng() * freeCells.length), 1)[0];
+  };
+
   for (let i = 0; i < (def.initialFrozen ?? 0); i++) {
-    const pt = pickSpot(allOpen);
-    if (!pt) break;
-    place(pt.row, pt.col, frozen(Math.floor(rng() * def.colorCount)));
+    const p = pickFree();
+    if (p) place(p.row, p.col, frozen(Math.floor(rng() * def.colorCount)));
   }
   for (let i = 0; i < (def.initialChains ?? 0); i++) {
-    const pt = pickSpot(allOpen);
-    if (!pt) break;
-    place(pt.row, pt.col, chain(Math.floor(rng() * def.colorCount), def.id >= 36 ? 2 : 1));
+    const p = pickFree();
+    if (p) place(p.row, p.col, chain(Math.floor(rng() * def.colorCount), i === 0 && def.paceTag === 'boss' ? 2 : 1));
   }
 
-  // 6. Place 1 exciting starter Powerup on Fiesta / Boss / Warmup levels (Rocket or Bomb!)
-  if (def.paceTag === 'fiesta' || def.paceTag === 'boss' || def.id === 31) {
-    const pt = pickSpot(allOpen);
-    if (pt) {
-      place(pt.row, pt.col, rng() < 0.55 ? (rng() < 0.5 ? rocketH() : rocketV()) : bomb(starterColor));
-    }
+  while (cells.length < def.initialBalls + pillars.length + (def.initialCrates ?? 0)) {
+    const p = pickFree();
+    if (!p) break;
+    place(p.row, p.col, n(Math.floor(rng() * def.colorCount)));
   }
 
-  // 7. Fill remaining initialBalls with balanced normal colors (zero accidental initial 5-in-a-rows!)
-  const remainingBalls = Math.max(2, def.initialBalls - placedStarter - 1);
-  for (let i = 0; i < remainingBalls; i++) {
-    const pt = pickSpot(allOpen);
-    if (!pt) break;
-    const colIdx = (starterColor + 1 + (i % Math.max(1, def.colorCount - 1))) % def.colorCount;
-    place(pt.row, pt.col, n(colIdx));
-  }
-
-  // 8. Opening 3-piece queue (guarantees 1 fun piece on Fiesta / debut levels)
   const nextPieces: Piece[] = [
     def.paceTag === 'fiesta' ? wild() : n(Math.floor(rng() * def.colorCount)),
     n(Math.floor(rng() * def.colorCount)),
-    def.paceTag === 'boss' ? bomb(starterColor) : n(Math.floor(rng() * def.colorCount)),
+    def.paceTag === 'boss' ? bomb(Math.floor(rng() * def.colorCount)) : n(Math.floor(rng() * def.colorCount)),
   ];
 
   return { initialCells: cells, nextPieces };
-}
-
-export function getLevelLayout(layoutId: string): DesignedLevelLayout | null {
-  return LEVEL_LAYOUTS[layoutId] ?? null;
 }

@@ -15,7 +15,7 @@ export interface LevelDef {
   initialBalls: number;
   ballsPerTurn: number;
   noSpawnThreshold: number;
-  /** 6-in-a-row synthesizes Candy Rocket & 7+/cross synthesizes Wild (enabled from Level 11+) */
+  /** 6-in-a-row synthesizes Candy Rocket & 7+/cross synthesizes Wild (enabled from Level 4!) */
   enableSynthesis: boolean;
   /** Shaped board pillar terrain */
   terrainId: TerrainId;
@@ -30,9 +30,9 @@ export interface LevelDef {
   mysteryChance?: number;
   guaranteedInitialPieces?: readonly PieceSpawnKind[];
   guaranteedNextPieces?: readonly PieceSpawnKind[];
-  /** Handcrafted opening layout id (L1–L21) or undefined to use deterministic seeded blueprint */
+  /** Handcrafted opening layout id (L1–L22) or undefined to use deterministic seeded blueprint */
   layoutId?: string;
-  /** Extra initial obstacles injected by deterministic blueprint for L22+ */
+  /** Extra initial obstacles injected by deterministic blueprint for L23+ */
   initialCrates?: number;
   initialCrateTier2?: number;
   initialMysteries?: number;
@@ -96,11 +96,11 @@ export const TOTAL_LEVELS = CAMPAIGN_LEVEL_COUNT;
 
 const CHAPTER_NAMES: readonly string[] = [
   '潮玩初见',
-  '超能连消',
-  '盲盒惊喜',
-  '金砖锁链',
-  '十字大厅',
+  '鎏金奇遇',
   '双翼走廊',
+  '盲盒秘境',
+  '十字大厅',
+  '星耀展台',
   '中心环岛',
   '庭院迷阵',
   '大师试炼',
@@ -132,7 +132,7 @@ export const TERRAIN_PILLARS: Record<TerrainId, readonly Point[]> = {
   ],
 };
 
-const GOLD_TILE_PATTERNS: readonly (readonly Point[])[] = [
+export const GOLD_TILE_PATTERNS: readonly (readonly Point[])[] = [
   [{ row: 4, col: 3 }, { row: 4, col: 4 }, { row: 4, col: 5 }],
   [{ row: 3, col: 4 }, { row: 4, col: 4 }, { row: 5, col: 4 }],
   [{ row: 2, col: 4 }, { row: 4, col: 2 }, { row: 4, col: 6 }, { row: 6, col: 4 }],
@@ -148,34 +148,40 @@ function getChapterMeta(id: number): { chapter: number; chapterName: string } {
   return { chapter, chapterName: `大师赛季 ${chapter - CHAPTER_NAMES.length}` };
 }
 
-/** Curated handcrafted levels L1–L21: zero flat early game, 1 new mechanic every 2-4 levels! */
+/**
+ * Curated handcrafted levels L1–L22 (v2.1.0 FTUE Excellence Overhaul):
+ * - Signature thrills front-loaded inside the golden first 15 minutes (L4 Rockets, L7 Mystery Boxes, L8 Bombs, L10 Crates, L12 Gold ×2!)
+ * - L5 milestone chest stays joyful 5-color fiesta (Smart WR >= 95%, ZERO early cliff!)
+ * - L9 Hard check calibrated cleanly to 6 colors with bombs/mysteries/synthesis (NO 33% wall!)
+ */
 const HANDCRAFTED_EARLY: readonly Omit<LevelDef, 'chapter' | 'chapterName' | 'hasMilestoneChest'>[] = [
-  // ── Ch 1: 潮玩初见 (L1–L10) — Warm FTUE ramp (85–100% Smart WR, joyful first-day flow) ──
+  // ── Ch 1: 潮玩初见 (L1–L10) ──
   { id: 1,  paceTag: 'ftue',   colorCount: 3, targetScore: 30,  initialBalls: 16, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: false, terrainId: 'open', goldTiles: [], layoutId: 'level_01' },
-  { id: 2,  paceTag: 'warmup', colorCount: 4, targetScore: 50,  initialBalls: 9,  ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: false, terrainId: 'open', goldTiles: [], layoutId: 'level_02' },
-  { id: 3,  paceTag: 'flow',   colorCount: 5, targetScore: 70,  initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: false, terrainId: 'open', goldTiles: [], layoutId: 'level_03' },
-  { id: 4,  paceTag: 'flow',   colorCount: 6, targetScore: 65,  initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: false, terrainId: 'open', goldTiles: [], layoutId: 'level_04' },
-  { id: 5,  paceTag: 'boss',   colorCount: 7, targetScore: 65,  initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: false, terrainId: 'open', goldTiles: [], wildBallChance: 0.08, layoutId: 'level_05' },
-  { id: 6,  paceTag: 'warmup', colorCount: 6, targetScore: 75,  initialBalls: 9,  ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: false, terrainId: 'open', goldTiles: [], wildBallChance: 0.10, layoutId: 'level_06' },
-  { id: 7,  paceTag: 'flow',   colorCount: 6, targetScore: 80,  initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: false, terrainId: 'open', goldTiles: [], wildBallChance: 0.08, layoutId: 'level_07' },
-  { id: 8,  paceTag: 'warmup', colorCount: 6, targetScore: 85,  initialBalls: 9,  ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: false, terrainId: 'open', goldTiles: [], wildBallChance: 0.08, bombBallChance: 0.09, layoutId: 'level_08' },
-  { id: 9,  paceTag: 'hard',   colorCount: 7, targetScore: 85,  initialBalls: 11, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: false, terrainId: 'open', goldTiles: [], wildBallChance: 0.08, bombBallChance: 0.08, layoutId: 'level_09' },
-  { id: 10, paceTag: 'fiesta', colorCount: 6, targetScore: 95,  initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: false, terrainId: 'open', goldTiles: [], wildBallChance: 0.11, bombBallChance: 0.09, layoutId: 'level_10' },
+  { id: 2,  paceTag: 'warmup', colorCount: 4, targetScore: 45,  initialBalls: 9,  ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: false, terrainId: 'open', goldTiles: [], layoutId: 'level_02' },
+  { id: 3,  paceTag: 'flow',   colorCount: 5, targetScore: 60,  initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: false, terrainId: 'open', goldTiles: [], layoutId: 'level_03' },
+  { id: 4,  paceTag: 'warmup', colorCount: 5, targetScore: 75,  initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: [], rocketBallChance: 0.055, layoutId: 'level_04' },
+  { id: 5,  paceTag: 'fiesta', colorCount: 5, targetScore: 85,  initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: [], wildBallChance: 0.085, rocketBallChance: 0.06, layoutId: 'level_05' },
+  { id: 6,  paceTag: 'warmup', colorCount: 6, targetScore: 95,  initialBalls: 9,  ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: [], wildBallChance: 0.10, rocketBallChance: 0.05, layoutId: 'level_06' },
+  { id: 7,  paceTag: 'flow',   colorCount: 6, targetScore: 105, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: [], wildBallChance: 0.08, rocketBallChance: 0.05, mysteryChance: 0.05, layoutId: 'level_07' },
+  { id: 8,  paceTag: 'warmup', colorCount: 6, targetScore: 115, initialBalls: 9,  ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: [], wildBallChance: 0.08, bombBallChance: 0.08, rocketBallChance: 0.05, mysteryChance: 0.035, layoutId: 'level_08' },
+  { id: 9,  paceTag: 'hard',   colorCount: 6, targetScore: 130, initialBalls: 11, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: [], wildBallChance: 0.075, bombBallChance: 0.07, rocketBallChance: 0.055, mysteryChance: 0.04, layoutId: 'level_09' },
+  { id: 10, paceTag: 'fiesta', colorCount: 6, targetScore: 140, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: [], wildBallChance: 0.09, bombBallChance: 0.075, rocketBallChance: 0.06, mysteryChance: 0.04, layoutId: 'level_10' },
 
-  // ── Ch 2: 超能连消 (L11–L20) — Rockets, Crates, Frozen & Cross Hall Boss ──
-  { id: 11, paceTag: 'warmup', colorCount: 6, targetScore: 125, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true, terrainId: 'open', goldTiles: [], wildBallChance: 0.055, rocketBallChance: 0.055, layoutId: 'level_11' },
-  { id: 12, paceTag: 'flow',   colorCount: 6, targetScore: 135, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true, terrainId: 'open', goldTiles: [], wildBallChance: 0.055, bombBallChance: 0.04, rocketBallChance: 0.045, layoutId: 'level_12' },
-  { id: 13, paceTag: 'hard',   colorCount: 7, targetScore: 130, initialBalls: 11, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true, terrainId: 'open', goldTiles: [], wildBallChance: 0.06, bombBallChance: 0.045, rocketBallChance: 0.045, layoutId: 'level_13' },
-  { id: 14, paceTag: 'warmup', colorCount: 6, targetScore: 135, initialBalls: 11, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true, terrainId: 'open', goldTiles: [], wildBallChance: 0.06, bombBallChance: 0.045, rocketBallChance: 0.045, layoutId: 'level_14' },
-  { id: 15, paceTag: 'fiesta', colorCount: 6, targetScore: 145, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true, terrainId: 'corner_cut', goldTiles: [], wildBallChance: 0.085, bombBallChance: 0.06, rocketBallChance: 0.06, layoutId: 'level_15' },
-  { id: 16, paceTag: 'flow',   colorCount: 7, targetScore: 130, initialBalls: 11, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true, terrainId: 'corner_cut', goldTiles: [], wildBallChance: 0.06, bombBallChance: 0.045, rocketBallChance: 0.045, layoutId: 'level_16' },
-  { id: 17, paceTag: 'flow',   colorCount: 7, targetScore: 135, initialBalls: 11, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true, terrainId: 'open', goldTiles: [], wildBallChance: 0.06, bombBallChance: 0.045, rocketBallChance: 0.045, layoutId: 'level_17' },
-  { id: 18, paceTag: 'warmup', colorCount: 6, targetScore: 135, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true, terrainId: 'open', goldTiles: [], wildBallChance: 0.06, bombBallChance: 0.045, rocketBallChance: 0.045, frozenBallChance: 0.02, layoutId: 'level_18' },
-  { id: 19, paceTag: 'hard',   colorCount: 7, targetScore: 140, initialBalls: 12, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true, terrainId: 'corner_cut', goldTiles: [], wildBallChance: 0.06, bombBallChance: 0.05, rocketBallChance: 0.05, frozenBallChance: 0.02, layoutId: 'level_19' },
-  { id: 20, paceTag: 'boss',   colorCount: 7, targetScore: 150, initialBalls: 11, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true, terrainId: 'cross_hall', goldTiles: [], wildBallChance: 0.07, bombBallChance: 0.055, rocketBallChance: 0.055, frozenBallChance: 0.018, layoutId: 'level_20' },
+  // ── Ch 2: 鎏金奇遇 (L11–L20) ──
+  { id: 11, paceTag: 'flow',   colorCount: 7, targetScore: 125, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: [], wildBallChance: 0.07, bombBallChance: 0.055, rocketBallChance: 0.06, mysteryChance: 0.035, layoutId: 'level_11' },
+  { id: 12, paceTag: 'warmup', colorCount: 6, targetScore: 150, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: GOLD_TILE_PATTERNS[0], wildBallChance: 0.065, bombBallChance: 0.05, rocketBallChance: 0.055, mysteryChance: 0.035, layoutId: 'level_12' },
+  { id: 13, paceTag: 'hard',   colorCount: 7, targetScore: 135, initialBalls: 11, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: GOLD_TILE_PATTERNS[1], wildBallChance: 0.065, bombBallChance: 0.05, rocketBallChance: 0.05, mysteryChance: 0.035, layoutId: 'level_13' },
+  { id: 14, paceTag: 'hard',   colorCount: 7, targetScore: 140, initialBalls: 11, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'corner_cut', goldTiles: [], wildBallChance: 0.07, bombBallChance: 0.05, rocketBallChance: 0.05, mysteryChance: 0.035, layoutId: 'level_14' },
+  { id: 15, paceTag: 'fiesta', colorCount: 6, targetScore: 165, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'twin_wings', goldTiles: GOLD_TILE_PATTERNS[2], wildBallChance: 0.085, bombBallChance: 0.065, rocketBallChance: 0.065, mysteryChance: 0.04, layoutId: 'level_15' },
+  { id: 16, paceTag: 'flow',   colorCount: 7, targetScore: 140, initialBalls: 11, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'corner_cut', goldTiles: [], wildBallChance: 0.065, bombBallChance: 0.05, rocketBallChance: 0.05, mysteryChance: 0.032, layoutId: 'level_16' },
+  { id: 17, paceTag: 'warmup', colorCount: 6, targetScore: 150, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: GOLD_TILE_PATTERNS[4], wildBallChance: 0.065, bombBallChance: 0.05, rocketBallChance: 0.05, frozenBallChance: 0.018, mysteryChance: 0.032, layoutId: 'level_17' },
+  { id: 18, paceTag: 'flow',   colorCount: 6, targetScore: 150, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: [], wildBallChance: 0.065, bombBallChance: 0.05, rocketBallChance: 0.05, frozenBallChance: 0.02, mysteryChance: 0.032, layoutId: 'level_18' },
+  { id: 19, paceTag: 'hard',   colorCount: 7, targetScore: 145, initialBalls: 12, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'corner_cut', goldTiles: GOLD_TILE_PATTERNS[3], wildBallChance: 0.065, bombBallChance: 0.055, rocketBallChance: 0.055, frozenBallChance: 0.018, mysteryChance: 0.032, layoutId: 'level_19' },
+  { id: 20, paceTag: 'boss',   colorCount: 7, targetScore: 165, initialBalls: 11, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'cross_hall', goldTiles: GOLD_TILE_PATTERNS[0], wildBallChance: 0.075, bombBallChance: 0.06, rocketBallChance: 0.06, frozenBallChance: 0.018, mysteryChance: 0.035, layoutId: 'level_20' },
 
-  // ── Ch 3 opener: 盲盒惊喜 (L21) ──
-  { id: 21, paceTag: 'warmup', colorCount: 6, targetScore: 145, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true, terrainId: 'open', goldTiles: [], wildBallChance: 0.06, bombBallChance: 0.045, rocketBallChance: 0.045, mysteryChance: 0.045, layoutId: 'level_21' },
+  // ── Ch 3 opener: 双翼走廊 + 双层锁链珠登场 (L21–L22) ──
+  { id: 21, paceTag: 'warmup', colorCount: 6, targetScore: 155, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: [], wildBallChance: 0.065, bombBallChance: 0.05, rocketBallChance: 0.05, mysteryChance: 0.045, layoutId: 'level_21' },
+  { id: 22, paceTag: 'warmup', colorCount: 6, targetScore: 160, initialBalls: 10, ballsPerTurn: 3, noSpawnThreshold: 12, enableSynthesis: true,  terrainId: 'open', goldTiles: GOLD_TILE_PATTERNS[0], wildBallChance: 0.065, bombBallChance: 0.05, rocketBallChance: 0.05, chainBallChance: 0.016, mysteryChance: 0.035, layoutId: 'level_22' },
 ];
 
 const TERRAIN_ROTATION: readonly TerrainId[] = [
@@ -192,67 +198,54 @@ function buildProceduralLevel(id: number): LevelDef {
   const posIn5 = ((id - 1) % 5) + 1; // 1..5 sawtooth heartbeat!
   const tier = Math.min(18, Math.floor((id - 1) / 5)); // 0..18 gentle macro growth
 
-  // Milestone intro overrides at L31 (Gold ×2 Tiles) & L36 (2-layer Chains)
-  const isGoldDebut = id === 31;
-  const isChainDebut = id === 36;
-
   const paceTag: LevelPaceTag =
-    isGoldDebut || isChainDebut ? 'warmup'
-      : posIn5 === 1 ? 'warmup'
+    posIn5 === 1 ? 'warmup'
       : posIn5 === 2 ? 'flow'
       : posIn5 === 3 ? 'hard'
       : posIn5 === 4 ? 'boss'
       : 'fiesta';
 
-  // Color count: 6 on Warmup/Fiesta/debut beats for clean sawtooth relief; 7 on Flow/Hard/Boss tactical beats!
-  const colorCount = (paceTag === 'warmup' || paceTag === 'fiesta' || isGoldDebut || isChainDebut) ? 6 : 7;
+  const colorCount = (paceTag === 'warmup' || paceTag === 'fiesta') ? 6 : 7;
 
-  // Terrain variety: open on warmup, rotating shaped arenas on flow/hard/boss/fiesta
   let terrainId: TerrainId = 'open';
   if (id === 25) terrainId = 'twin_wings';
   else if (id === 30) terrainId = 'courtyard';
   else if (id === 40) terrainId = 'center_island';
-  else if (id >= 22 && paceTag !== 'warmup') {
+  else if (id >= 14 && paceTag !== 'warmup') {
     const rotIdx = (Math.floor(id / 2) + posIn5) % TERRAIN_ROTATION.length;
     terrainId = TERRAIN_ROTATION[rotIdx];
   }
 
-  // Gold ×2 Tiles unlock at L31 and appear on gold-debut, fiesta, boss, hard, and alternating flow levels!
+  // Gold ×2 Tiles unlock at L12 and appear across fiesta/boss/hard and alternating flow levels
   let goldTiles: readonly Point[] = [];
-  if (id >= 31) {
-    if (isGoldDebut) {
-      goldTiles = GOLD_TILE_PATTERNS[0];
-    } else if (paceTag === 'fiesta' || paceTag === 'boss' || paceTag === 'hard' || id % 2 === 1) {
+  if (id >= 12) {
+    if (paceTag === 'fiesta' || paceTag === 'boss' || paceTag === 'hard' || id % 2 === 1) {
       const pat = GOLD_TILE_PATTERNS[(id + tier) % GOLD_TILE_PATTERNS.length];
       const pillarSet = new Set(TERRAIN_PILLARS[terrainId].map((p) => `${p.row},${p.col}`));
       goldTiles = pat.filter((p) => !pillarSet.has(`${p.row},${p.col}`));
     }
   }
 
-  // Target score: calibrated via 3-tier Bot simulation to stay 1.5–3.2 min/level with clean sawtooth tension!
-  // 6-color beats scale 145 -> 235; 7-color beats scale 130 -> 195 (boosted when Gold ×2 tiles are active!)
   const goldBonus = goldTiles.length > 0 ? 22 : 0;
   const rawTarget = colorCount === 6
     ? Math.min(230, 138 + tier * 4.5) + (paceTag === 'fiesta' ? 10 : -8) + (goldTiles.length > 0 ? 15 : 0)
     : Math.min(168, 122 + tier * 2.8) + (paceTag === 'boss' ? 18 : paceTag === 'hard' ? 10 : -4) + goldBonus;
   const targetScore = Math.round(rawTarget / 5) * 5;
 
-  // Special piece spawn chances (generous exciting combos, controlled obstacle friction)
   const isFiesta = paceTag === 'fiesta';
   const wildBallChance = isFiesta ? 0.085 : colorCount === 7 ? 0.068 : 0.06;
   const bombBallChance = isFiesta ? 0.06 : colorCount === 7 ? 0.055 : 0.042;
   const rocketBallChance = isFiesta ? 0.06 : colorCount === 7 ? 0.055 : 0.042;
-  const mysteryChance = id >= 21 ? (isFiesta ? 0.048 : 0.032) : 0;
-  const frozenBallChance = id >= 18 ? (paceTag === 'hard' || paceTag === 'boss' ? 0.022 : 0.014) : 0;
-  const chainBallChance = id >= 36 ? (paceTag === 'hard' || paceTag === 'boss' ? 0.020 : 0.012) : 0;
+  const mysteryChance = id >= 7 ? (isFiesta ? 0.048 : 0.032) : 0;
+  const frozenBallChance = id >= 17 ? (paceTag === 'hard' || paceTag === 'boss' ? 0.022 : 0.014) : 0;
+  const chainBallChance = id >= 22 ? (paceTag === 'hard' || paceTag === 'boss' ? 0.020 : 0.012) : 0;
 
-  // Opening board density & obstacle count (vibrant turn-1 board with breathing room!)
   const initialBalls =
     paceTag === 'fiesta' ? 10
       : paceTag === 'warmup' ? 10
       : paceTag === 'flow' ? 11
       : paceTag === 'hard' ? 12
-      : 13; // boss
+      : 13;
 
   const initialCrates =
     paceTag === 'fiesta' ? 2
@@ -261,9 +254,9 @@ function buildProceduralLevel(id: number): LevelDef {
       : paceTag === 'hard' ? 3
       : 4;
   const initialCrateTier2 = id >= 24 && (paceTag === 'hard' || paceTag === 'boss') ? Math.min(2, Math.floor(initialCrates / 2)) : 0;
-  const initialMysteries = id >= 21 ? (paceTag === 'fiesta' ? 3 : 2) : 0;
-  const initialFrozen = id >= 18 && (paceTag === 'hard' || paceTag === 'boss') ? 2 : id >= 18 ? 1 : 0;
-  const initialChains = isChainDebut ? 2 : (id >= 36 && (paceTag === 'hard' || paceTag === 'boss') ? 2 : id >= 36 ? 1 : 0);
+  const initialMysteries = id >= 7 ? (paceTag === 'fiesta' ? 3 : 2) : 0;
+  const initialFrozen = id >= 17 && (paceTag === 'hard' || paceTag === 'boss') ? 2 : id >= 17 ? 1 : 0;
+  const initialChains = id >= 22 && (paceTag === 'hard' || paceTag === 'boss') ? 2 : id >= 22 ? 1 : 0;
 
   return {
     id,
@@ -275,7 +268,7 @@ function buildProceduralLevel(id: number): LevelDef {
     initialBalls,
     ballsPerTurn: 3,
     noSpawnThreshold: 12,
-    enableSynthesis: id >= 11,
+    enableSynthesis: id >= 4,
     terrainId,
     goldTiles,
     wildBallChance,

@@ -1,4 +1,4 @@
-import { counterNav, workshopNav } from '@/ui/WorkshopControls';
+import { counterNav, workshopNav, workshopSurface } from '@/ui/WorkshopControls';
 import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { SceneManager, type Scene } from '@/core/SceneManager';
@@ -13,6 +13,8 @@ import { LevelFailOverlay } from '@/ui/LevelFailOverlay';
 import { SpecialPieceIntroOverlay } from '@/ui/SpecialPieceIntroOverlay';
 import { LevelTutorialOverlay } from '@/ui/LevelTutorialOverlay';
 import { SettingsOverlay } from '@/ui/SettingsOverlay';
+import { ClassicExitOverlay } from '@/ui/ClassicExitOverlay';
+import { ToyCollectionManager } from '@/managers/ToyCollectionManager';
 import { PROP_BAR_VISUAL_HEIGHT, PropBar } from '@/ui/PropBar';
 import { PropInfoOverlay } from '@/ui/PropInfoOverlay';
 import { getLevelDef, getMilestoneChestProgress, type LevelDef } from '@/config/LevelConfig';
@@ -76,10 +78,13 @@ export class LevelScene implements Scene {
   private _introOverlay!: SpecialPieceIntroOverlay;
   private _propInfoOverlay!: PropInfoOverlay;
   private _tutorialOverlay!: LevelTutorialOverlay;
+  private _pauseOverlay!: ClassicExitOverlay;
   private _settingsOverlay: SettingsOverlay | null = null;
   private _levelDef!: LevelDef;
 
   private _revivesUsed = 0;
+  private _failRecorded = false;
+  private _streakAirdropDone = false;
   private _finished = false;
   private _tutorialActive = false;
   private _roundStartTs = 0;
@@ -87,6 +92,7 @@ export class LevelScene implements Scene {
   private _targetingBanner: PIXI.Container | null = null;
   private _targetingText: PIXI.Text | null = null;
   private _winPopupTimer: ReturnType<typeof setTimeout> | null = null;
+  private _airdropTimer: ReturnType<typeof setTimeout> | null = null;
 
   onEnter(): void {
     this.container.removeChildren();
@@ -95,10 +101,13 @@ export class LevelScene implements Scene {
     this._finished = false;
     this._tutorialActive = false;
     this._revivesUsed = 0;
+    this._failRecorded = false;
+    this._streakAirdropDone = false;
     this._activeTargetingProp = null;
     this._targetingBanner = null;
     this._targetingText = null;
     this._clearWinPopupTimer();
+    this._clearAirdropTimer();
 
     const levelId = Math.max(1, Math.floor(LevelManager.currentLevelId || LevelManager.maxUnlocked));
     const def = getLevelDef(levelId);
@@ -125,6 +134,8 @@ export class LevelScene implements Scene {
       rightTitle: '目标',
       rightValue: String(def.targetScore),
       showProgressBar: true,
+      clearStreak: LevelManager.clearStreak,
+      showFeverBar: def.id >= 3,
     });
     this._topStage.y = 0;
     this.container.addChild(this._topStage);
@@ -168,7 +179,7 @@ export class LevelScene implements Scene {
       : layout.propY;
     this.container.addChild(this._propBar);
 
-    this._createTargetingBanner(this._boardView.isPerspective ? this._boardView.visualTopY - 24 : layout.boardY - 46);
+    this._createTargetingBanner(this._boardView.isPerspective ? this._boardView.visualTopY - 8 : layout.boardY - 46);
 
     // Overlays
     this._completeOverlay = new LevelCompleteOverlay();
@@ -187,7 +198,13 @@ export class LevelScene implements Scene {
     this._tutorialOverlay = new LevelTutorialOverlay();
     this.container.addChild(this._tutorialOverlay);
 
-    // Init board with level config + Gold ×2 tiles + Rocket/Wild synthesis + Terrain/Handcrafted layout
+    this._pauseOverlay = new ClassicExitOverlay();
+    this.container.addChild(this._pauseOverlay);
+
+    // Init board with level config + Gold ×2 tiles + Rocket/Wild synthesis + Fever + Anti-frustration mercyBias
+    const mercyBias = (def.id <= 8 || LevelManager.failStreakOnCurrent >= 2)
+      ? 0.42
+      : (def.paceTag !== 'boss' ? 0.25 : 0);
     const levelConfig = {
       colorCount: def.colorCount,
       initialBalls: def.initialBalls,
@@ -201,6 +218,8 @@ export class LevelScene implements Scene {
       mysteryChance: def.mysteryChance,
       rocketBallChance: def.rocketBallChance,
       enableSynthesis: def.enableSynthesis,
+      enableFever: def.id >= 3,
+      mercyBias,
       goldTiles: def.goldTiles,
       guaranteedInitialPieces: def.guaranteedInitialPieces,
       guaranteedNextPieces: def.guaranteedNextPieces,
@@ -231,7 +250,7 @@ export class LevelScene implements Scene {
     this._boardView.syncWithBoard(true);
     const initialBoard = this._boardView;
     requestAnimationFrame(() => {
-      if (this._boardView === initialBoard && !initialBoard.destroyed) {
+      if (this._boardView === initialBoard && !initialBoard.destroyed && !this._activeTargetingProp) {
         this._boardView.renderGoldTiles(def.goldTiles);
         this._boardView.syncWithBoard(true);
       }
@@ -245,11 +264,15 @@ export class LevelScene implements Scene {
     warmupRewardedAd(PROP_REWARDED_AD_UNIT_ID);
     warmupRewardedAd(REVIVE_REWARDED_AD_UNIT_ID);
     this._showIntroOrTutorial();
-    if (!this._introOverlay.visible || this._introOverlay.isNotice) this._highlightGift();
+    if (!this._introOverlay.visible || this._introOverlay.isNotice) {
+      this._highlightGift();
+      this._scheduleStreakAirdrop(320);
+    }
   }
 
   onExit(): void {
     this._clearWinPopupTimer();
+    this._clearAirdropTimer();
     this._unbindEvents();
     this._tutorialActive = false;
     this._activeTargetingProp = null;
@@ -278,6 +301,31 @@ export class LevelScene implements Scene {
       clearTimeout(this._winPopupTimer);
       this._winPopupTimer = null;
     }
+  }
+
+  private _clearAirdropTimer(): void {
+    if (this._airdropTimer !== null) {
+      clearTimeout(this._airdropTimer);
+      this._airdropTimer = null;
+    }
+  }
+
+  private _scheduleStreakAirdrop(delayMs = 260): void {
+    if (this._streakAirdropDone || this._tutorialActive || this._finished) return;
+    if (this._levelDef.id < 2 || LevelManager.clearStreak < 1) return;
+    this._clearAirdropTimer();
+    this._airdropTimer = setTimeout(() => {
+      this._airdropTimer = null;
+      if (this.container.destroyed || this._finished || this._streakAirdropDone) return;
+      this._streakAirdropDone = true;
+      const boosters = LevelManager.getStreakBoosters(LevelManager.clearStreak);
+      if (boosters.length === 0) return;
+      const drops = BoardManager.spawnStreakBoosters(boosters);
+      if (drops.length > 0) {
+        this._boardView.animateStreakAirdrop(drops, LevelManager.clearStreak);
+        this._refreshLandingPreview();
+      }
+    }, delayMs);
   }
 
   private _computePlayfieldLayout(): LevelPlayfieldLayout {
@@ -425,6 +473,7 @@ export class LevelScene implements Scene {
         this._startLevel1Tutorial();
       } else {
         this._highlightGift();
+        this._scheduleStreakAirdrop(220);
       }
     });
   }
@@ -547,6 +596,8 @@ export class LevelScene implements Scene {
     });
 
     const clearStreak = LevelManager.clearStreak;
+    const coinsEarned = ToyCollectionManager.grantLevelClearCoins(def.id, clearStreak, def.hasMilestoneChest);
+    const streakBoosterLabel = LevelManager.getStreakLabel(clearStreak) || undefined;
     const nextGoalTeaser = LevelManager.getNextGoalTeaser(def.id);
     // Let the winning flying score stars & Shiba cheer register for 360ms before presenting the modal!
     this._winPopupTimer = setTimeout(() => {
@@ -558,6 +609,8 @@ export class LevelScene implements Scene {
         score,
         targetScore: def.targetScore,
         clearStreak,
+        coinsEarned,
+        streakBoosterLabel,
         nextGoalTeaser,
         milestoneReward,
       });
@@ -569,7 +622,7 @@ export class LevelScene implements Scene {
     this._finished = true;
     this._hideTargetingBanner();
     this._boardView.clearPositionPreview();
-    LevelManager.recordFail();
+    // Do NOT break clearStreak yet! Only commit fail when player gives up (or cannot revive and exits/retries).
 
     analytics.trackLevelFail({
       levelId: this._levelDef.id,
@@ -587,14 +640,24 @@ export class LevelScene implements Scene {
     this._showFailOverlay();
   }
 
+  private _recordFailOnce(): void {
+    if (this._failRecorded) return;
+    this._failRecorded = true;
+    LevelManager.recordFail();
+  }
+
   private _showFailOverlay(): void {
     this._failOverlay.show({
       levelId: this._levelDef.id,
       score: BoardManager.score,
       targetScore: this._levelDef.targetScore,
+      clearStreak: LevelManager.clearStreak,
       canRevive: this._revivesUsed < 1,
       onRevive: () => {
         void this._handleLevelRevive();
+      },
+      onGiveUp: () => {
+        this._recordFailOnce();
       },
     });
   }
@@ -637,9 +700,9 @@ export class LevelScene implements Scene {
       steps_used: BoardManager.stepsUsed,
     });
 
-    const cleared = BoardManager.revive();
-    await this._boardView.animateReviveClear(cleared);
-    Platform.showToast(`复活成功！已清除 ${cleared.length} 颗棋子`, 'success');
+    const cleared = BoardManager.revive(true);
+    await this._boardView.animateReviveClear(cleared, BoardManager.lastReviveWildPos);
+    Platform.showToast(`复活成功！已清除 ${cleared.length} 颗并赠送1颗万能球`, 'success');
     AudioManager.play('propSuccess');
     this._syncMascotTension();
     this._refreshLandingPreview();
@@ -660,15 +723,21 @@ export class LevelScene implements Scene {
     }
 
     const canRequestUse = PropManager.canRequestUse(type);
+    const stock = PropManager.getStock(type);
     analytics.track('prop_request', {
       mode: 'level',
       prop_type: type,
       level_id: this._levelDef.id,
       can_request: canRequestUse,
-      stock: PropManager.getStock(type),
+      stock,
       score: BoardManager.score,
       steps_used: BoardManager.stepsUsed,
     });
+    // 1-tap instant targeting when player already owns stock! Only show modal when empty or capped.
+    if (stock > 0 && canRequestUse) {
+      this._confirmPropUse(type);
+      return;
+    }
     this._propInfoOverlay.show(type, canRequestUse, () => this._confirmPropUse(type));
   };
 
@@ -748,31 +817,32 @@ export class LevelScene implements Scene {
     banner.y = previewY + 14;
     banner.visible = false;
 
-    const w = Math.min(640, Game.logicWidth - 36);
-    const h = 72;
-    const bg = new PIXI.Graphics();
-    bg.lineStyle(3, 0xA6E0FF, 0.96);
-    bg.beginFill(0x1652B8, 0.95);
-    bg.drawRoundedRect(-w / 2, -h / 2, w, h, 24);
-    bg.endFill();
+    const w = Math.min(652, Game.logicWidth - 36);
+    const h = 76;
+    const bg = workshopSurface('heading', w, h);
+    bg.position.set(-w / 2, -h / 2);
     banner.addChild(bg);
 
     const text = new PIXI.Text('', new PIXI.TextStyle({
       fontSize: 24,
       fill: 0xFFFFFF,
+      stroke: 0x0E4C91,
+      strokeThickness: 4,
+      lineJoin: 'round',
       fontWeight: 'bold',
       fontFamily: getHeavyFont(),
     }));
     text.anchor.set(0, 0.5);
-    text.x = -w / 2 + 22;
-    text.y = 0;
+    text.x = -w / 2 + 26;
+    text.y = -2;
     banner.addChild(text);
 
     const cancelBtn = createJellyButton({
-      label: '取消', variant: 'linen', width: 110, height: 56, fontSize: 23,
+      label: '取消', variant: 'linen', width: 112, height: 52, fontSize: 23,
       onTap: () => this._cancelTargetingProp(),
     });
-    cancelBtn.x = w / 2 - 66;
+    cancelBtn.x = w / 2 - 72;
+    cancelBtn.y = -2;
     banner.addChild(cancelBtn);
 
     this.container.addChild(banner);
@@ -888,15 +958,35 @@ export class LevelScene implements Scene {
   private _createBackButton(isCounter: boolean): PIXI.Container {
     const onBack = () => {
       if (this._tutorialActive) return;
-      analytics.track('level_quit', {
-        mode: 'level',
-        level_id: this._levelDef.id,
-        score: BoardManager.score,
-        steps_used: BoardManager.stepsUsed,
-        duration_ms: Date.now() - this._roundStartTs,
-        source: 'top_back',
-      });
-      SceneManager.switchTo('home');
+      const doQuit = () => {
+        analytics.track('level_quit', {
+          mode: 'level',
+          level_id: this._levelDef.id,
+          score: BoardManager.score,
+          steps_used: BoardManager.stepsUsed,
+          duration_ms: Date.now() - this._roundStartTs,
+          source: 'top_back',
+        });
+        SceneManager.switchTo('home');
+      };
+      if (!this._finished && BoardManager.stepsUsed > 0) {
+        const streak = LevelManager.clearStreak;
+        this.container.addChild(this._pauseOverlay);
+        this._pauseOverlay.show({
+          hintText: streak >= 1 ? `退出或重开将失去当前 ${streak} 连胜加成` : '退出或重开将重新开始本关',
+          hintColor: streak >= 1 ? 0xC2410C : 0x2B578C,
+          onRestart: () => {
+            this._recordFailOnce();
+            this._onRetry();
+          },
+          onHome: () => {
+            this._recordFailOnce();
+            doQuit();
+          },
+        });
+        return;
+      }
+      doQuit();
     };
     return isCounter ? counterNav('back', onBack) : workshopNav('back', 72, onBack);
   }

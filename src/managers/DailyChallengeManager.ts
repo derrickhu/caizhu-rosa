@@ -4,9 +4,26 @@ import { Platform } from '@/core/PlatformService';
 import { AD_UNITS } from '@/config/AdConfig';
 import { showRewardedAd } from '@/utils/rewardedAd';
 import { analytics } from '@/analytics';
+import { PropType } from '@/config/PropConfig';
+import { PropManager } from './PropManager';
+import { ToyCollectionManager } from './ToyCollectionManager';
 
-/** 每日同种子巅峰赛达标线（达成即算今日挑战完成并累计连签） */
+/** 每日同种子巅峰赛达标线（达成即算今日挑战完成并累计连签 + 送40扭蛋币） */
 export const DAILY_CHALLENGE_TARGET_SCORE = 150;
+export const DAILY_CHALLENGE_CLEAR_COINS = 40;
+
+export interface DailyStreakRewardDef {
+  day: number;
+  coins: number;
+  prop?: { type: PropType; count: number };
+  label: string;
+}
+
+export const DAILY_STREAK_REWARDS: readonly DailyStreakRewardDef[] = [
+  { day: 1, coins: 40, label: '+40币' },
+  { day: 3, coins: 50, prop: { type: PropType.CrossClear, count: 1 }, label: '十字×1+50币' },
+  { day: 7, coins: 100, prop: { type: PropType.WildNext, count: 2 }, label: '彩虹×2+100币' },
+];
 
 export type ClassicPlayMode = 'classic' | 'daily';
 
@@ -25,6 +42,8 @@ interface DailyChallengeState {
   streakDays: number;
   /** 上一次完成挑战的日期 YYYY-MM-DD */
   lastCompletedDate: string;
+  /** 当前 7 天轮回中已领取的连签奖励档位 */
+  claimedStreakTiers: number[];
 }
 
 function getTodayDateKey(): string {
@@ -166,8 +185,8 @@ class DailyChallengeManagerClass {
     return true;
   }
 
-  /** 上报今日同种子得分，返回是否刷新今日最高 / 是否首次达标 */
-  recordScore(score: number): { isNewDailyBest: boolean; justCompletedToday: boolean } {
+  /** 上报今日同种子得分，返回是否刷新今日最高 / 是否首次达标 / 本局奖励扭蛋币 */
+  recordScore(score: number): { isNewDailyBest: boolean; justCompletedToday: boolean; coinsEarned: number } {
     this._ensureToday();
     const cleanScore = Math.max(0, Math.floor(score));
     const isNewDailyBest = cleanScore > this._state.bestScoreToday;
@@ -176,6 +195,7 @@ class DailyChallengeManagerClass {
     }
 
     let justCompletedToday = false;
+    let coinsEarned = 0;
     if (!this._state.completedToday && cleanScore >= DAILY_CHALLENGE_TARGET_SCORE) {
       this._state.completedToday = true;
       justCompletedToday = true;
@@ -184,13 +204,57 @@ class DailyChallengeManagerClass {
         this._state.streakDays += 1;
       } else if (this._state.lastCompletedDate !== this._state.dateKey) {
         this._state.streakDays = 1;
+        this._state.claimedStreakTiers = [];
       }
       this._state.totalCompletedDays += 1;
       this._state.lastCompletedDate = this._state.dateKey;
+      coinsEarned = ToyCollectionManager.addCoins(DAILY_CHALLENGE_CLEAR_COINS, 'daily_clear');
+      // Day-1 tier is auto-marked claimed since clear reward already grants +40 coins!
+      if (!this._state.claimedStreakTiers.includes(1)) {
+        this._state.claimedStreakTiers.push(1);
+      }
+    } else if (cleanScore >= 50) {
+      coinsEarned = ToyCollectionManager.addCoins(5, 'daily_participate');
     }
 
     this._save();
-    return { isNewDailyBest, justCompletedToday };
+    return { isNewDailyBest, justCompletedToday, coinsEarned };
+  }
+
+  get streakCycleDay(): number {
+    this._ensureToday();
+    const s = this._state.streakDays;
+    if (s <= 0) return 0;
+    return ((s - 1) % 7) + 1;
+  }
+
+  isStreakTierClaimed(day: number): boolean {
+    this._ensureToday();
+    return this._state.claimedStreakTiers.includes(day);
+  }
+
+  canClaimStreakTier(day: number): boolean {
+    this._ensureToday();
+    if (day === 1) return false; // auto granted upon daily clear
+    return this.streakCycleDay >= day && !this.isStreakTierClaimed(day);
+  }
+
+  hasClaimableStreakReward(): boolean {
+    return DAILY_STREAK_REWARDS.some((r) => this.canClaimStreakTier(r.day));
+  }
+
+  claimStreakTier(day: number): DailyStreakRewardDef | null {
+    const def = DAILY_STREAK_REWARDS.find((r) => r.day === day);
+    if (!def || !this.canClaimStreakTier(day)) return null;
+    this._state.claimedStreakTiers.push(day);
+    if (def.coins > 0) ToyCollectionManager.addCoins(def.coins, `daily_streak_${day}`);
+    if (def.prop) PropManager.addStock(def.prop.type, def.prop.count);
+    // Completing Day 7 resets cycle for endless repeat motivation
+    if (day === 7) {
+      this._state.claimedStreakTiers = [];
+    }
+    this._save();
+    return def;
   }
 
   private _ensureToday(): void {
@@ -215,6 +279,7 @@ class DailyChallengeManagerClass {
       totalCompletedDays: 0,
       streakDays: 0,
       lastCompletedDate: '',
+      claimedStreakTiers: [],
     };
   }
 
@@ -234,6 +299,7 @@ class DailyChallengeManagerClass {
       totalCompletedDays: Math.max(0, Number(raw.totalCompletedDays || 0)),
       streakDays: Math.max(0, Number(raw.streakDays || 0)),
       lastCompletedDate: String(raw.lastCompletedDate || ''),
+      claimedStreakTiers: Array.isArray(raw.claimedStreakTiers) ? [...new Set(raw.claimedStreakTiers)] : [],
     };
   }
 

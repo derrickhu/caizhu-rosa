@@ -6,13 +6,18 @@ import { createBgSprite } from '@/utils/bgHelper';
 import { loadImageTexture } from '@/utils/imageTexture';
 import { GmOverlay } from '@/ui/GmOverlay';
 import { SettingsOverlay } from '@/ui/SettingsOverlay';
+import { ToyCollectionOverlay } from '@/ui/ToyCollectionOverlay';
+import { DailyChallengeOverlay } from '@/ui/DailyChallengeOverlay';
 import { AudioManager } from '@/core/AudioManager';
 import { AUDIO_ASSETS, AUDIO_VOLUME } from '@/config/AudioConfig';
 import { analytics } from '@/analytics';
+import { EventBus } from '@/core/EventBus';
 import { DailyChallengeManager } from '@/managers/DailyChallengeManager';
+import { ToyCollectionManager } from '@/managers/ToyCollectionManager';
 import { SkinManager } from '@/managers/SkinManager';
 import { LevelManager } from '@/managers/LevelManager';
 import { getOrbFrameTexture } from '@/utils/orbLoader';
+import { addImageSprite } from '@/utils/imageTexture';
 import { workshopButton, workshopShortcut, counterNav } from '@/ui/WorkshopControls';
 import { createPillSliceBox, attachButtonGlossSheen } from '@/ui/NineSliceUi';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
@@ -58,6 +63,12 @@ export class HomeScene implements Scene {
 
   private _gmOverlay: GmOverlay | null = null;
   private _settingsOverlay: SettingsOverlay | null = null;
+  private _collectionOverlay: ToyCollectionOverlay | null = null;
+  private _dailyOverlay: DailyChallengeOverlay | null = null;
+  private _coinValText: PIXI.Text | null = null;
+  private _gachaTagBg: PIXI.Graphics | null = null;
+  private _gachaTagTxt: PIXI.Text | null = null;
+  private _gachaTagWrap: PIXI.Container | null = null;
   private _gameClubButton: any = null;
   private _clubRect = { x1: 0, y1: 0, x2: 0, y2: 0 };
 
@@ -103,6 +114,12 @@ export class HomeScene implements Scene {
     this._startBtn = null;
     this._startBtnGlow = null;
     this._startBtnSheen = null;
+    this._coinValText = null;
+    this._gachaTagBg = null;
+    this._gachaTagTxt = null;
+    this._gachaTagWrap = null;
+    this._collectionOverlay = null;
+    this._dailyOverlay = null;
 
     AudioManager.playBGM(AUDIO_ASSETS.bgmClassic, AUDIO_VOLUME.bgmClassic);
     const W = Game.logicWidth;
@@ -188,6 +205,12 @@ export class HomeScene implements Scene {
     settingsBtn.position.set(58, Math.max(Game.safeTop + 32, 58));
     this.container.addChild(settingsBtn);
 
+    // 3D Gacha Coin Pill directly beside Settings (100% clear of WeChat top-right capsule!)
+    this._buildCoinPill(192, settingsBtn.y);
+
+    EventBus.off('collection:changed', this._onCollectionUpdated);
+    EventBus.on('collection:changed', this._onCollectionUpdated);
+
     // 4. Lower Coastal Aqua Vista — Pyramid CTA Hierarchy + 4 Jewel-Gloss Circular Medallions!
     const lowerTop = isToyshop ? terraceBottomY : Math.round(H * 0.695);
     const lowerH = Math.max(260, H - lowerTop);
@@ -231,6 +254,42 @@ export class HomeScene implements Scene {
     this._startBtnSheen = attachButtonGlossSheen(startBtn, mainW, mainH);
     this.container.addChild(startBtn);
     this._startBtn = startBtn;
+
+    // Live Win-Streak Flame Pill perched right above "开始闯关" when streak >= 1!
+    const curStreak = LevelManager.clearStreak;
+    if (curStreak >= 1) {
+      const sPill = new PIXI.Container();
+      sPill.position.set(W / 2, ctaBaseY - mainH / 2 - 22);
+      const spW = 326;
+      const spH = 38;
+      const sg = new PIXI.Graphics();
+      sg.lineStyle(2.5, 0xFFFFFF, 0.98);
+      sg.beginFill(0xFF7029, 0.96);
+      sg.drawRoundedRect(-spW / 2, -spH / 2, spW, spH, spH / 2);
+      sg.endFill();
+      sPill.addChild(sg);
+
+      const fWrap = new PIXI.Container();
+      fWrap.position.set(-spW / 2 + 26, 0);
+      sPill.addChild(fWrap);
+      addImageSprite(fWrap, 'subpkg_assets/images/ui/icon_streak_flame_3d.png', (sp) => {
+        sp.anchor.set(0.5);
+        sp.width = 30;
+        sp.height = 30;
+      });
+
+      const sLabel = new PIXI.Text(`${curStreak}连胜 · 开局送${LevelManager.getStreakLabel(curStreak)}`, createCandyTextStyle({
+        fontSize: 16,
+        fill: '#FFFFFF',
+        stroke: 0x9C2F06,
+        strokeThickness: 3,
+        shadowDistance: 1,
+      }));
+      sLabel.anchor.set(0.5);
+      sLabel.position.set(14, 0);
+      sPill.addChild(sLabel);
+      this.container.addChild(sPill);
+    }
 
     const classicBtn = workshopButton('classic', subW, subH, () => {
       DailyChallengeManager.setActiveMode('classic');
@@ -276,9 +335,9 @@ export class HomeScene implements Scene {
       '每日',
       () => {
         this._trackModeEnter('daily');
-        void this._enterDailyChallenge();
+        this._openDailyOverlay();
       },
-      isFreeDaily,
+      isFreeDaily || DailyChallengeManager.hasClaimableStreakReward(),
     );
     dailyWidget.scale.set(medScale);
     dailyWidget.position.set(rightX, row1Y);
@@ -466,7 +525,36 @@ export class HomeScene implements Scene {
         toy.jumpVel = -(120 + Math.random() * 95);
       }
       this._spawnSparkleBurst(gachaX, gachaBaseY + globeCy, 9, 0x7DF9FF);
+      this._trackModeEnter('collection');
+      this._openCollectionOverlay();
     });
+
+    // Floating Luxury Collection Status Plaque perched cleanly on the front base of the Gacha Machine!
+    const tagWrap = new PIXI.Container();
+    tagWrap.position.set(gachaX, gachaBaseY + 12);
+    tagWrap.eventMode = 'static';
+    tagWrap.cursor = 'pointer';
+    tagWrap.hitArea = new PIXI.RoundedRectangle(-96, -24, 192, 48, 24);
+    const tagBg = new PIXI.Graphics();
+    tagWrap.addChild(tagBg);
+    const tagTxt = new PIXI.Text('', createCandyTextStyle({
+      fontSize: 18,
+      fill: '#FFFFFF',
+      stroke: 0x0E5099,
+      strokeThickness: 3.5,
+      shadowDistance: 1,
+    }));
+    tagTxt.anchor.set(0.5);
+    tagWrap.addChild(tagTxt);
+    tagWrap.on('pointertap', () => {
+      AudioManager.play('button');
+      this._openCollectionOverlay();
+    });
+    this.container.addChild(tagWrap);
+    this._gachaTagWrap = tagWrap;
+    this._gachaTagBg = tagBg;
+    this._gachaTagTxt = tagTxt;
+    this._refreshCollectionHud();
   }
 
   private _buildForegroundParallaxBubbles(W: number, H: number): void {
@@ -778,10 +866,97 @@ export class HomeScene implements Scene {
       const cycle = (this._animClock % 2.4) / 2.4;
       this._startBtnSheen.x = cycle < 0.36 ? -260 + (cycle / 0.36) * 540 : -260;
     }
+    if (this._gachaTagWrap && !this._gachaTagWrap.destroyed) {
+      const active = ToyCollectionManager.hasActionableReward();
+      const s = active ? 1 + Math.sin(this._animClock * 4.6) * 0.05 : 1;
+      this._gachaTagWrap.scale.set(s, s);
+    }
+    this._collectionOverlay?.update(safeDt);
   }
 
   onExit(): void {
+    EventBus.off('collection:changed', this._onCollectionUpdated);
     this._destroyGameClubButton();
+  }
+
+  private _onCollectionUpdated = () => {
+    this._refreshCollectionHud();
+  };
+
+  private _buildCoinPill(x: number, y: number): void {
+    const pill = new PIXI.Container();
+    pill.position.set(x, y);
+    pill.eventMode = 'static';
+    pill.cursor = 'pointer';
+    pill.hitArea = new PIXI.RoundedRectangle(-78, -28, 156, 56, 28);
+
+    const bg = new PIXI.Graphics();
+    bg.beginFill(0x0A346E, 0.24);
+    bg.drawRoundedRect(-76, -21, 152, 50, 25);
+    bg.endFill();
+    bg.lineStyle(3, 0xFFFFFF, 0.98);
+    bg.beginFill(0xFAFDFF, 0.96);
+    bg.drawRoundedRect(-76, -25, 152, 50, 25);
+    bg.endFill();
+    pill.addChild(bg);
+
+    const iconWrap = new PIXI.Container();
+    iconWrap.position.set(-48, 0);
+    pill.addChild(iconWrap);
+    addImageSprite(iconWrap, 'subpkg_assets/images/ui/icon_gacha_coin_3d.png', (sp) => {
+      sp.anchor.set(0.5);
+      sp.width = 44;
+      sp.height = 44;
+    });
+
+    const val = new PIXI.Text(String(ToyCollectionManager.coins), new PIXI.TextStyle({
+      fontFamily: getHeavyFont(), fontSize: 24, fontWeight: 'bold', fill: 0x9E5706,
+    }));
+    val.anchor.set(0.5);
+    val.position.set(4, 0);
+    pill.addChild(val);
+    this._coinValText = val;
+
+    const plus = new PIXI.Graphics();
+    plus.lineStyle(2, 0xFFFFFF, 1);
+    plus.beginFill(0x2ED658, 1);
+    plus.drawCircle(54, 0, 15);
+    plus.endFill();
+    pill.addChild(plus);
+    const pt = new PIXI.Text('+', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(), fontSize: 20, fontWeight: 'bold', fill: 0xFFFFFF,
+    }));
+    pt.anchor.set(0.5);
+    pt.position.set(54, -1);
+    pill.addChild(pt);
+
+    pill.on('pointerdown', () => pill.scale.set(0.94));
+    pill.on('pointerup', () => pill.scale.set(1));
+    pill.on('pointerupoutside', () => pill.scale.set(1));
+    pill.on('pointertap', () => {
+      AudioManager.play('button');
+      this._openCollectionOverlay();
+    });
+    this.container.addChild(pill);
+  }
+
+  private _refreshCollectionHud(): void {
+    if (this._coinValText && !this._coinValText.destroyed) {
+      this._coinValText.text = String(ToyCollectionManager.coins);
+    }
+    if (this._gachaTagBg && !this._gachaTagBg.destroyed && this._gachaTagTxt && !this._gachaTagTxt.destroyed) {
+      const actionable = ToyCollectionManager.hasActionableReward();
+      const pw = actionable ? 168 : 178;
+      this._gachaTagBg.clear();
+      this._gachaTagBg.lineStyle(2.8, 0xFFFFFF, 0.98);
+      this._gachaTagBg.beginFill(actionable ? 0xFF9F1C : 0x268CFF, 0.98);
+      this._gachaTagBg.drawRoundedRect(-pw / 2, -21, pw, 42, 21);
+      this._gachaTagBg.endFill();
+      this._gachaTagTxt.text = actionable
+        ? '可领盲盒礼!'
+        : `图鉴 ${ToyCollectionManager.ownedCount}/${ToyCollectionManager.totalCount}`;
+      this._gachaTagTxt.style.stroke = actionable ? 0x8F4705 : 0x0E5099;
+    }
   }
 
   private async _enterDailyChallenge(): Promise<void> {
@@ -839,8 +1014,8 @@ export class HomeScene implements Scene {
     if (!Platform.isSimulator) return;
 
     const btn = new PIXI.Container();
-    btn.x = 128;
-    btn.y = Math.max(Game.safeTop + 32, 58);
+    btn.x = 58;
+    btn.y = Math.max(Game.safeTop + 32, 58) + 74;
     btn.eventMode = 'static';
     btn.cursor = 'pointer';
     this.container.addChild(btn);
@@ -891,5 +1066,33 @@ export class HomeScene implements Scene {
       this.container.addChild(this._settingsOverlay);
     }
     this._settingsOverlay.show();
+  }
+
+  private _openCollectionOverlay(): void {
+    this._destroyGameClubButton();
+    if (!this._collectionOverlay) {
+      this._collectionOverlay = new ToyCollectionOverlay(() => {
+        this._refreshCollectionHud();
+        this._createGameClubButton(this._clubRect.x1, this._clubRect.y1, this._clubRect.x2, this._clubRect.y2);
+      });
+      this.container.addChild(this._collectionOverlay);
+    } else {
+      this.container.addChild(this._collectionOverlay);
+    }
+    this._collectionOverlay.show();
+  }
+
+  private _openDailyOverlay(): void {
+    this._destroyGameClubButton();
+    if (!this._dailyOverlay) {
+      this._dailyOverlay = new DailyChallengeOverlay();
+      this.container.addChild(this._dailyOverlay);
+    } else {
+      this.container.addChild(this._dailyOverlay);
+    }
+    this._dailyOverlay.show(() => {
+      DailyChallengeManager.setActiveMode('daily');
+      SceneManager.switchTo('classic');
+    });
   }
 }

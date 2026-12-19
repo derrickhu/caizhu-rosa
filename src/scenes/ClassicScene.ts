@@ -19,6 +19,7 @@ import { RankManager } from '@/managers/RankManager';
 import { LeaderboardManager } from '@/managers/LeaderboardManager';
 import { ClassicSaveManager } from '@/managers/ClassicSaveManager';
 import { DailyChallengeManager, DAILY_CHALLENGE_TARGET_SCORE } from '@/managers/DailyChallengeManager';
+import { ToyCollectionManager } from '@/managers/ToyCollectionManager';
 import { SkinManager } from '@/managers/SkinManager';
 import { createBgSprite } from '@/utils/bgHelper';
 import { toyshopFrame } from '@/utils/boardPerspective';
@@ -54,8 +55,13 @@ export class ClassicScene implements Scene {
   private _reviveOverlay!: ClassicReviveOverlay;
   private _backBtn!: PIXI.Container;
   private _undoBtn: PIXI.Container | null = null;
+  private _undoBtnWrap: PIXI.Container | null = null;
   private _undoText: PIXI.Text | null = null;
   private _undoBadge: PIXI.Text | null = null;
+  private _undoBadgeBg: PIXI.Graphics | null = null;
+  private _rerollBtn: PIXI.Container | null = null;
+  private _rerollBadge: PIXI.Text | null = null;
+  private _rerollBadgeBg: PIXI.Graphics | null = null;
   private _nativeTemplateAd: any = null;
   private _nativeTemplateAdShown = false;
 
@@ -64,6 +70,7 @@ export class ClassicScene implements Scene {
   private _roundStartBestScore = 0;
   private _reviveUsed = false;
   private _undosUsed = 0;
+  private _rerollsUsed = 0;
   private _busyAction = false;
 
   onEnter(): void {
@@ -74,10 +81,17 @@ export class ClassicScene implements Scene {
     this._isDaily = DailyChallengeManager.activeMode === 'daily';
     this._reviveUsed = false;
     this._undosUsed = 0;
+    this._rerollsUsed = 0;
     this._busyAction = false;
     this._undoBtn = null;
+    this._undoBtnWrap = null;
     this._undoText = null;
     this._undoBadge = null;
+    this._undoBadgeBg = null;
+    this._rerollBtn = null;
+    this._rerollBadge = null;
+    this._rerollBadgeBg = null;
+    this._lastUndoActive = null;
 
     PropManager.resetSession();
 
@@ -200,6 +214,7 @@ export class ClassicScene implements Scene {
     }
 
     this._refreshUndoButton();
+    this._refreshRerollButton();
     this._bindEvents();
     this._showNativeTemplateAd();
     warmupInterstitialAd(CLASSIC_GAMEOVER_INTERSTITIAL_AD_UNIT_ID);
@@ -322,6 +337,7 @@ export class ClassicScene implements Scene {
     RankManager.addClassicScore(score);
     void LeaderboardManager.submitClassicScore(BoardManager.bestScore);
     const isNewBest = score > this._roundStartBestScore;
+    const coinsEarned = ToyCollectionManager.grantClassicEndCoins(score, isNewBest);
     analytics.track('classic_end', {
       mode: 'classic',
       score,
@@ -337,11 +353,11 @@ export class ClassicScene implements Scene {
 
     this._destroyNativeTemplateAd();
     await this._maybeShowInterstitial('classic_game_over', true);
-    this._gameOverOverlay.show(score, BoardManager.bestScore, isNewBest);
+    this._gameOverOverlay.show(score, BoardManager.bestScore, isNewBest, coinsEarned);
   }
 
   private async _finalizeDailyGameOver(score: number): Promise<void> {
-    const { isNewDailyBest, justCompletedToday } = DailyChallengeManager.recordScore(score);
+    const { isNewDailyBest, justCompletedToday, coinsEarned } = DailyChallengeManager.recordScore(score);
     analytics.track('classic_end', {
       mode: 'daily',
       date_key: DailyChallengeManager.todayDateKey,
@@ -361,7 +377,7 @@ export class ClassicScene implements Scene {
 
     this._destroyNativeTemplateAd();
     await this._maybeShowInterstitial('daily_game_over', true);
-    this._gameOverOverlay.show(score, DailyChallengeManager.bestScoreToday, isNewDailyBest);
+    this._gameOverOverlay.show(score, DailyChallengeManager.bestScoreToday, isNewDailyBest, coinsEarned);
   }
 
   private _onRestart = () => {
@@ -415,6 +431,7 @@ export class ClassicScene implements Scene {
     BoardManager.reset();
     this._reviveUsed = false;
     this._undosUsed = 0;
+    this._rerollsUsed = 0;
     this._roundStartTs = Date.now();
     this._roundStartBestScore = BoardManager.bestScore;
     analytics.track('classic_start', {
@@ -426,6 +443,7 @@ export class ClassicScene implements Scene {
     this._topStage.setLeft(null, '0');
     this._topStage.setRight(null, String(BoardManager.bestScore));
     this._refreshUndoButton();
+    this._refreshRerollButton();
     if (!this._nativeTemplateAd) {
       this._showNativeTemplateAd();
     }
@@ -550,10 +568,57 @@ export class ClassicScene implements Scene {
       return;
     }
 
-    // Left button: Fair Misclick Undo (1 free + 1 ad) — Warm 3D Jelly Pill
+    // Left button wrapper: swaps cleanly between linen (disabled) & jade (ready) for crisp readability!
+    const undoBtnWrap = new PIXI.Container();
+    undoBtnWrap.x = -134;
+    undoBtnWrap.y = 0;
+    bar.addChild(undoBtnWrap);
+    this._undoBtnWrap = undoBtnWrap;
+    this._buildUndoButtonVisual(false);
+
+    // Right button: Classic Rescue Reroll Next Pieces (1/game, rewarded ad)
+    const rerollBtn = createJellyButton({
+      label: '换下回合',
+      variant: 'honey',
+      width: 244,
+      height: 76,
+      fontSize: 26,
+      onTap: () => {
+        void this._handleClassicReroll();
+      },
+    });
+    rerollBtn.x = 134;
+    rerollBtn.y = 0;
+
+    const rerollBadgeBg = new PIXI.Graphics();
+    rerollBadgeBg.lineStyle(2.5, 0xFFFFFF, 0.98);
+    rerollBadgeBg.beginFill(0x1D65DB, 1);
+    rerollBadgeBg.drawRoundedRect(38, -46, 82, 28, 14);
+    rerollBadgeBg.endFill();
+    rerollBtn.addChild(rerollBadgeBg);
+
+    const rerollBadge = new PIXI.Text('▶广告', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 15,
+      fill: 0xFEF08A,
+      fontWeight: 'bold',
+    }));
+    rerollBadge.anchor.set(0.5, 0.5);
+    rerollBadge.x = 79;
+    rerollBadge.y = -32;
+    rerollBtn.addChild(rerollBadge);
+    bar.addChild(rerollBtn);
+    this._rerollBtn = rerollBtn;
+    this._rerollBadge = rerollBadge;
+    this._rerollBadgeBg = rerollBadgeBg;
+  }
+
+  private _buildUndoButtonVisual(active: boolean): void {
+    if (!this._undoBtnWrap) return;
+    this._undoBtnWrap.removeChildren();
     const undoBtn = createJellyButton({
       label: '撤回一步',
-      variant: 'jade',
+      variant: active ? 'jade' : 'linen',
       width: 244,
       height: 76,
       fontSize: 26,
@@ -561,13 +626,11 @@ export class ClassicScene implements Scene {
         void this._handleClassicUndo();
       },
     });
-    undoBtn.x = -134;
-    undoBtn.y = 0;
 
     const undoBadgeBg = new PIXI.Graphics();
     undoBadgeBg.lineStyle(2.5, 0xFFFFFF, 0.98);
-    undoBadgeBg.beginFill(0xFF4F6D, 1);
-    undoBadgeBg.drawRoundedRect(46, -46, 74, 28, 14);
+    undoBadgeBg.beginFill(active ? 0xFF4F6D : 0x64748B, 1);
+    undoBadgeBg.drawRoundedRect(44, -46, 76, 28, 14);
     undoBadgeBg.endFill();
     undoBtn.addChild(undoBadgeBg);
 
@@ -578,30 +641,58 @@ export class ClassicScene implements Scene {
       fontWeight: 'bold',
     }));
     undoBadge.anchor.set(0.5, 0.5);
-    undoBadge.x = 83;
+    undoBadge.x = 82;
     undoBadge.y = -32;
     undoBtn.addChild(undoBadge);
-    bar.addChild(undoBtn);
+
+    this._undoBtnWrap.addChild(undoBtn);
     this._undoBtn = undoBtn;
     this._undoText = undoBadge;
     this._undoBadge = undoBadge;
+    this._undoBadgeBg = undoBadgeBg;
+  }
 
-    // Right button: Quick Theme & 3D Piece Switcher
-    const skinBtn = createJellyButton({
-      label: '主题与珠子',
-      variant: 'linen',
-      width: 244,
-      height: 76,
-      fontSize: 26,
-      onTap: () => {
-        analytics.track('gameplay_mode_enter', { mode: 'skin', source: 'classic_bar' });
-        SkinManager.returnScene = 'classic';
-        SceneManager.switchTo('skin');
-      },
+  private async _handleClassicReroll(): Promise<void> {
+    if (this._isDaily || this._busyAction || BoardManager.gameOver) return;
+    if (this._rerollsUsed >= 1) {
+      Platform.showToast('本局换下回合已用完（上限 1 次）');
+      return;
+    }
+    this._busyAction = true;
+    const result = await showRewardedAd(CLASSIC_UNDO_AD_UNIT_ID, {
+      scene: 'classic_reroll',
+      extra: { score: BoardManager.score, steps_used: BoardManager.stepsUsed },
     });
-    skinBtn.x = 134;
-    skinBtn.y = 0;
-    bar.addChild(skinBtn);
+    this._busyAction = false;
+
+    const granted = result === 'completed' || (result === 'unavailable' && Platform.isSimulator);
+    if (!granted) {
+      if (result === 'skipped') Platform.showToast('需要看完广告才能重洗下回合');
+      else Platform.showToast('广告暂时不可用');
+      return;
+    }
+
+    this._rerollsUsed += 1;
+    BoardManager.rerollNextPieces();
+    this._topStage.animateTubeDispense();
+    AudioManager.play('gachaRoll', { volumeMul: 0.92 });
+    AudioManager.play('propSuccess', { volumeMul: 0.65 });
+    Platform.showToast('已重洗下回合 3 颗珠子', 'success');
+    analytics.track('classic_reroll', { mode: 'classic', score: BoardManager.score });
+    this._refreshRerollButton();
+  }
+
+  private _refreshRerollButton(): void {
+    if (!this._rerollBtn || !this._rerollBadge || !this._rerollBadgeBg) return;
+    const used = this._rerollsUsed >= 1;
+    this._rerollBtn.alpha = used ? 0.68 : 1;
+    this._rerollBadge.text = used ? '已用完' : '▶广告';
+    this._rerollBadge.style.fill = used ? 0xE2E8F0 : 0xFEF08A;
+    this._rerollBadgeBg.clear();
+    this._rerollBadgeBg.lineStyle(2.5, 0xFFFFFF, 0.98);
+    this._rerollBadgeBg.beginFill(used ? 0x64748B : 0x1D65DB, 1);
+    this._rerollBadgeBg.drawRoundedRect(38, -46, 82, 28, 14);
+    this._rerollBadgeBg.endFill();
   }
 
   private _createAssistPill(
@@ -640,16 +731,21 @@ export class ClassicScene implements Scene {
     return btn;
   }
 
+  private _lastUndoActive: boolean | null = null;
   private _refreshUndoButton(): void {
-    if (!this._undoBtn || !this._undoBadge || !this._undoText) return;
+    if (!this._undoBtnWrap) return;
     const canUndo = BoardManager.canUndo && this._undosUsed < 2;
-    this._undoBtn.alpha = canUndo ? 1 : 0.48;
+    if (this._lastUndoActive !== canUndo) {
+      this._lastUndoActive = canUndo;
+      this._buildUndoButtonVisual(canUndo);
+    }
+    if (!this._undoBadge || !this._undoBadgeBg) return;
     if (this._undosUsed >= 2) {
       this._undoBadge.text = '已用完';
-      this._undoBadge.style.fill = 0xCBD5E1;
+      this._undoBadge.style.fill = 0xE2E8F0;
     } else if (this._undosUsed === 0) {
       this._undoBadge.text = '免费×1';
-      this._undoBadge.style.fill = 0xfffae6;
+      this._undoBadge.style.fill = 0xFFFAE6;
     } else {
       this._undoBadge.text = '▶广告';
       this._undoBadge.style.fill = 0xFEF08A;

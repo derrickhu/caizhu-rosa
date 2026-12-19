@@ -244,6 +244,8 @@ function simulateLevelOnce(def: LevelDef, tier: BotTier, seedOffset: number): Tr
       blockChance: def.blockChance,
       mysteryChance: def.mysteryChance,
       enableSynthesis: def.enableSynthesis,
+      enableFever: def.id >= 3,
+      mercyBias: def.id <= 8 ? 0.42 : (def.paceTag !== 'boss' ? 0.25 : 0),
       goldTiles: def.goldTiles,
       guaranteedInitialPieces: def.guaranteedInitialPieces,
       guaranteedNextPieces: def.guaranteedNextPieces,

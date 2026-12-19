@@ -1,5 +1,6 @@
 import { analytics, type AnalyticsAdContext } from '@/analytics';
 import { AudioManager } from '@/core/AudioManager';
+import { EventBus } from '@/core/EventBus';
 import { Platform } from '@/core/PlatformService';
 
 export type RewardedAdResult = 'completed' | 'skipped' | 'unavailable' | 'error';
@@ -55,6 +56,9 @@ function finishPending(adUnitId: string, result: RewardedAdResult): void {
       is_ended: result === 'completed',
       result,
     });
+    if (result === 'completed') {
+      notifyRewardedAdGranted(context.scene);
+    }
   }
   resolve(result);
 
@@ -99,8 +103,13 @@ export function warmupRewardedAd(adUnitId: string): void {
   });
 }
 
+export function notifyRewardedAdGranted(scene: string): void {
+  EventBus.emit('ad:rewardGranted', { scene });
+}
+
 export async function showRewardedAd(adUnitId: string, context: RewardedAdContext): Promise<RewardedAdResult> {
   if (Platform.isSimulator) {
+    notifyRewardedAdGranted(context.scene);
     return 'unavailable';
   }
 

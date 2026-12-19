@@ -14,6 +14,7 @@ export type UnlockCondition =
   | { type: 'default' }
   | { type: 'classicScore'; score: number }
   | { type: 'levelReached'; level: number }
+  | { type: 'levelOrAd'; level: number; adUnitId: string }
   | { type: 'ad'; adUnitId: string }
   | { type: 'future'; label: string };
 

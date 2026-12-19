@@ -28,6 +28,8 @@ export interface LevelCompleteShowOptions {
   score: number;
   targetScore: number;
   clearStreak: number;
+  coinsEarned?: number;
+  streakBoosterLabel?: string;
   nextGoalTeaser: string;
   milestoneReward?: MilestoneRewardInfo;
 }
@@ -223,8 +225,69 @@ export class LevelCompleteOverlay extends PIXI.Container {
       shadowDistance: 4,
     }));
     scoreTxt.anchor.set(0.5);
-    scoreTxt.y = 0;
+    scoreTxt.y = -18;
     info.addChild(scoreTxt);
+
+    // Compact Frameless Gacha Coin & Next-Level Streak Airdrop Strip (ZERO clutter!)
+    const pillRow = new PIXI.Container();
+    pillRow.y = 42;
+    info.addChild(pillRow);
+
+    const pills: PIXI.Container[] = [];
+    if ((opts.coinsEarned ?? 0) > 0) {
+      const cPill = new PIXI.Container();
+      const cg = new PIXI.Graphics();
+      cg.lineStyle(2, 0xFFE696, 0.95);
+      cg.beginFill(0x0B2B73, 0.88);
+      cg.drawRoundedRect(-76, -18, 152, 36, 18);
+      cg.endFill();
+      cPill.addChild(cg);
+      const ci = new PIXI.Container();
+      ci.position.set(-48, 0);
+      cPill.addChild(ci);
+      addImageSprite(ci, 'subpkg_assets/images/ui/icon_gacha_coin_3d.png', sp => {
+        sp.anchor.set(0.5); sp.width = 28; sp.height = 28;
+      });
+      const ct = new PIXI.Text(`+${opts.coinsEarned} 币`, createCandyTextStyle({
+        fontSize: 18, fill: '#FFE985', stroke: 0x08235C, strokeThickness: 3, shadowDistance: 1,
+      }));
+      ct.anchor.set(0, 0.5);
+      ct.position.set(-28, -1);
+      cPill.addChild(ct);
+      pills.push(cPill);
+    }
+
+    if (opts.clearStreak >= 1 && opts.streakBoosterLabel) {
+      const sPill = new PIXI.Container();
+      const sw = 248;
+      const sg = new PIXI.Graphics();
+      sg.lineStyle(2, 0xFFB870, 0.95);
+      sg.beginFill(0x9C2E09, 0.88);
+      sg.drawRoundedRect(-sw / 2, -18, sw, 36, 18);
+      sg.endFill();
+      sPill.addChild(sg);
+      const fi = new PIXI.Container();
+      fi.position.set(-sw / 2 + 22, 0);
+      sPill.addChild(fi);
+      addImageSprite(fi, 'subpkg_assets/images/ui/icon_streak_flame_3d.png', sp => {
+        sp.anchor.set(0.5); sp.width = 26; sp.height = 26;
+      });
+      const st = new PIXI.Text(`下关送${opts.streakBoosterLabel}`, createCandyTextStyle({
+        fontSize: 16, fill: '#FFFFFF', stroke: 0x6E1B05, strokeThickness: 3, shadowDistance: 1,
+      }));
+      st.anchor.set(0.5);
+      st.position.set(14, -1);
+      sPill.addChild(st);
+      pills.push(sPill);
+    }
+
+    if (pills.length === 1) {
+      pillRow.addChild(pills[0]);
+    } else if (pills.length === 2) {
+      pills[0].x = -134;
+      pills[1].x = 80;
+      pillRow.addChild(pills[0], pills[1]);
+    }
 
     // Royal-Match / Toon-Blast Style Frameless Milestone Progress Bar -> 3D Chest on Right End!
     // Dynamic cycle: 5 levels for first chest (L1–L5), 10 levels thereafter (L6–L15, L16–L25, ...)
@@ -233,7 +296,7 @@ export class LevelCompleteOverlay extends PIXI.Container {
     const remainToChest = Math.max(1, chestProg.remaining);
 
     const trackWrap = new PIXI.Container();
-    trackWrap.y = Math.round(H * 0.102);
+    trackWrap.y = Math.round(H * 0.118);
     info.addChild(trackWrap);
 
     const barW = 368;

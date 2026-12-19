@@ -31,6 +31,7 @@ export const SEEN_SPECIAL_INTROS_KEY = `${GAME_KEY}_seen_special_piece_intros`;
 export const USER_PROFILE_KEY = `${GAME_KEY}_user_profile`;
 export const LEVEL1_TUTORIAL_KEY = `${GAME_KEY}_level1_tutorial_done`;
 export const DAILY_CHALLENGE_KEY = `${GAME_KEY}_daily_challenge`;
+export const TOY_COLLECTION_KEY = `${GAME_KEY}_toy_collection`;
 
 export const DEFAULT_AVATAR_PATH = 'subpkg_assets/images/avatar_default.png';
 
@@ -51,6 +52,7 @@ export const CLOUD_SYNC_ALLOWLIST = [
   SEEN_SPECIAL_INTROS_KEY,
   USER_PROFILE_KEY,
   DAILY_CHALLENGE_KEY,
+  TOY_COLLECTION_KEY,
 ] as const;
 
 export const CLOUD_SYNC_EXCLUDE_KEYS = [

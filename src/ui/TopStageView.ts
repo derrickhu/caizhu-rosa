@@ -26,6 +26,10 @@ export interface TopStageConfig {
   showProgressBar?: boolean;
   showStarBar?: boolean;
   starThresholds?: readonly [number, number, number];
+  /** Active win-streak count for subtle flame badge on left plaque (level mode) */
+  clearStreak?: number;
+  /** Whether to display the champagne-gold Gacha Fever Meter beneath the tube (level 3+) */
+  showFeverBar?: boolean;
 }
 
 const SHIBA_PATHS: Record<'front' | 'cheer' | 'tilt_l' | 'tilt_r', string> = {
@@ -114,6 +118,14 @@ export class TopStageView extends PIXI.Container {
   private _leftPlaqueWrap: PIXI.Container | null = null;
   private _remainingText?: PIXI.Text;
   private _rightPlaqueWrap: PIXI.Container | null = null;
+  private _streakBadge: PIXI.Container | null = null;
+  private _streakText: PIXI.Text | null = null;
+  private _feverMeterWrap: PIXI.Container | null = null;
+  private _feverFillGfx: PIXI.Graphics | null = null;
+  private _feverTrackW = 92;
+  private _feverTrackH = 12;
+  private _feverDisplayVal = 0;
+  private _feverAnim = { val: 0 };
   private _displayedLeftScore = 0;
   private _scoreRollState = { val: 0 };
 
@@ -123,6 +135,7 @@ export class TopStageView extends PIXI.Container {
     this._build();
     EventBus.on('board:nextColors', this._onNextColors);
     EventBus.on('mascot:react', this._onMascotReact);
+    EventBus.on('fever:changed', this._onFeverChanged);
   }
 
   private _build(): void {
@@ -147,7 +160,7 @@ export class TopStageView extends PIXI.Container {
     const frame = toyshopFrame(W, SH);
     const shelfY = Math.round(frame.y + frame.height * 0.289);
     const mascotWrap = new PIXI.Container();
-    mascotWrap.x = W * 0.400;
+    mascotWrap.x = W * 0.386;
     mascotWrap.y = shelfY;
     this.addChild(mascotWrap);
     this._mascotWrap = mascotWrap;
@@ -220,7 +233,7 @@ export class TopStageView extends PIXI.Container {
     const tubeH = Math.min(282, Math.round(frame.height * 0.211));
     const tubeW = Math.round(tubeH * (298 / 536) * 0.85);
     const tubeWrap = new PIXI.Container();
-    tubeWrap.x = W * 0.594;
+    tubeWrap.x = W * 0.574;
     tubeWrap.y = shelfY - tubeH * 0.448;
     this.addChild(tubeWrap);
     this._previewContainer = tubeWrap;
@@ -283,6 +296,13 @@ export class TopStageView extends PIXI.Container {
     const plaqueY = Math.max(Game.safeTop + 76, Math.round(shelfY - 266));
     this._buildToyshopPlaque(14, plaqueY, plaqueW, plaqueH, true);
     this._buildToyshopPlaque(W - plaqueW - 14, plaqueY, plaqueW, plaqueH, false);
+
+    // 4. Compact Champagne-Gold Gacha Fever Meter resting neatly on the marble ledge beneath the tube!
+    if (this._cfg.mode === 'level') {
+      this._buildFeverMeter(tubeWrap.x, Math.round(shelfY + 26), 148, 28);
+      this._buildStreakBadge(14 + plaqueW * 0.5, plaqueY + plaqueH + 18);
+      this.setStreak(this._cfg.clearStreak ?? 0);
+    }
   }
 
   private _buildToyshopPlaque(x: number, y: number, w: number, h: number, isLeft: boolean): void {
@@ -482,6 +502,12 @@ export class TopStageView extends PIXI.Container {
     lbl.x = W * 0.50;
     lbl.y = SH * 0.274;
     this.addChild(lbl);
+
+    if (this._cfg.mode === 'level') {
+      this._buildFeverMeter(W * 0.695, Math.round(SH * 0.274), 138, 26);
+      this._buildStreakBadge(W * 0.145, Math.round(SH * 0.150));
+      this.setStreak(this._cfg.clearStreak ?? 0);
+    }
   }
 
   // ─── Theme 3: Sunny Harbor (1:1 Registered onto harbor/game_bg.jpg!) ──────
@@ -591,6 +617,184 @@ export class TopStageView extends PIXI.Container {
     lbl.anchor.set(0.5, 0.5);
     lbl.y = 60;
     boatWrap.addChild(lbl);
+
+    if (this._cfg.mode === 'level') {
+      this._buildFeverMeter(W * 0.484, Math.round(SH * 0.238), 136, 26);
+      this._buildStreakBadge(W * 0.248, Math.round(SH * 0.238));
+      this.setStreak(this._cfg.clearStreak ?? 0);
+    }
+  }
+
+  private _buildStreakBadge(cx: number, cy: number): void {
+    const wrap = new PIXI.Container();
+    wrap.position.set(cx, cy);
+    wrap.visible = false;
+
+    const pill = new PIXI.Graphics();
+    pill.lineStyle(2, 0xFFF3B0, 0.96);
+    pill.beginFill(0xFF6B35, 0.96);
+    pill.drawRoundedRect(-58, -15, 116, 30, 15);
+    pill.endFill();
+    wrap.addChild(pill);
+
+    const flame = new PIXI.Sprite();
+    flame.anchor.set(0.5);
+    flame.position.set(-38, -1);
+    wrap.addChild(flame);
+    void loadImageTexture('subpkg_assets/images/ui/icon_streak_flame_3d.png').then((tex) => {
+      if (!tex || flame.destroyed) return;
+      flame.texture = tex;
+      flame.width = 24;
+      flame.height = 24;
+    });
+
+    const txt = new PIXI.Text('', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 16,
+      fontWeight: 'bold',
+      fill: 0xFFFFFF,
+      stroke: 0x9A3412,
+      strokeThickness: 3,
+      lineJoin: 'round',
+    }));
+    txt.anchor.set(0.5, 0.5);
+    txt.position.set(10, 0);
+    wrap.addChild(txt);
+
+    this.addChild(wrap);
+    this._streakBadge = wrap;
+    this._streakText = txt;
+  }
+
+  private _buildFeverMeter(cx: number, cy: number, width: number, height: number): void {
+    const wrap = new PIXI.Container();
+    wrap.position.set(cx, cy);
+    wrap.visible = !!this._cfg.showFeverBar;
+
+    // Champagne-gold rimmed pearl capsule
+    const sh = new PIXI.Graphics();
+    sh.beginFill(0x164E7A, 0.22);
+    sh.drawRoundedRect(-width / 2, -height / 2 + 3, width, height, height / 2);
+    sh.endFill();
+    wrap.addChild(sh);
+
+    const shell = new PIXI.Graphics();
+    shell.lineStyle(2.2, 0xF5C656, 0.98);
+    shell.beginFill(0x173A69, 0.90);
+    shell.drawRoundedRect(-width / 2, -height / 2, width, height, height / 2);
+    shell.endFill();
+    wrap.addChild(shell);
+
+    const lbl = new PIXI.Text('狂热', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 14,
+      fontWeight: 'bold',
+      fill: 0xFFF3B0,
+      stroke: 0x6B3404,
+      strokeThickness: 3,
+      lineJoin: 'round',
+    }));
+    lbl.anchor.set(0, 0.5);
+    lbl.position.set(-width / 2 + 10, 0);
+    wrap.addChild(lbl);
+
+    const barX = -width / 2 + 46;
+    const barW = Math.max(54, width - 56);
+    const barH = Math.max(10, height - 14);
+    this._feverTrackW = barW;
+    this._feverTrackH = barH;
+
+    const track = new PIXI.Graphics();
+    track.beginFill(0x0B2142, 0.85);
+    track.drawRoundedRect(barX, -barH / 2, barW, barH, barH / 2);
+    track.endFill();
+    wrap.addChild(track);
+
+    const fill = new PIXI.Graphics();
+    fill.position.set(barX, -barH / 2);
+    wrap.addChild(fill);
+
+    this.addChild(wrap);
+    this._feverMeterWrap = wrap;
+    this._feverFillGfx = fill;
+    this._drawFeverFill(0);
+  }
+
+  private _drawFeverFill(val: number): void {
+    if (!this._feverFillGfx || this._feverFillGfx.destroyed) return;
+    const ratio = Math.max(0, Math.min(1, val / 100));
+    const fw = Math.round(this._feverTrackW * ratio);
+    const g = this._feverFillGfx;
+    g.clear();
+    if (fw < 2) return;
+    const col = ratio >= 0.72 ? 0xFF9F1C : 0xFACC15;
+    const hi = ratio >= 0.72 ? 0xFFF6CC : 0xFEF9C3;
+    g.beginFill(col, 1);
+    g.drawRoundedRect(0, 0, fw, this._feverTrackH, this._feverTrackH / 2);
+    g.endFill();
+    g.beginFill(hi, 0.8);
+    g.drawRoundedRect(2, 1.5, Math.max(0, fw - 4), Math.max(2, this._feverTrackH * 0.36), 2);
+    g.endFill();
+  }
+
+  setStreak(streak: number): void {
+    if (!this._streakBadge || !this._streakText) return;
+    const count = Math.max(0, Math.floor(streak));
+    if (count < 1 || this._cfg.mode !== 'level') {
+      this._streakBadge.visible = false;
+      return;
+    }
+    this._streakBadge.visible = true;
+    this._streakText.text = `${count}连胜`;
+    this._streakText.scale.set(1);
+    this._streakText.scale.set(Math.min(1, 70 / Math.max(1, this._streakText.width)));
+  }
+
+  setFeverGauge(val: number, triggered = false): void {
+    if (!this._feverMeterWrap || this._feverMeterWrap.destroyed) return;
+    if (!this._feverMeterWrap.visible && this._cfg.mode === 'level') {
+      this._feverMeterWrap.visible = true;
+    }
+    const clamped = Math.max(0, Math.min(100, val));
+    TweenManager.cancelTarget(this._feverAnim);
+    if (triggered) {
+      // Flash full gold first, then settle down to overflow residual value
+      this._drawFeverFill(100);
+      this._feverDisplayVal = 100;
+      this._feverAnim.val = 100;
+      TweenManager.cancelTarget(this._feverMeterWrap.scale);
+      this._feverMeterWrap.scale.set(1.20, 1.20);
+      TweenManager.to({
+        target: this._feverMeterWrap.scale,
+        props: { x: 1, y: 1 },
+        duration: 0.36,
+        ease: Ease.easeOutBack,
+      });
+      this.animateTubeDispense();
+      TweenManager.to({
+        target: this._feverAnim,
+        props: { val: clamped },
+        duration: 0.42,
+        delay: 0.28,
+        ease: Ease.easeOutQuad,
+        onUpdate: () => {
+          this._feverDisplayVal = this._feverAnim.val;
+          this._drawFeverFill(this._feverAnim.val);
+        },
+      });
+      return;
+    }
+    this._feverAnim.val = this._feverDisplayVal;
+    TweenManager.to({
+      target: this._feverAnim,
+      props: { val: clamped },
+      duration: 0.30,
+      ease: Ease.easeOutQuad,
+      onUpdate: () => {
+        this._feverDisplayVal = this._feverAnim.val;
+        this._drawFeverFill(this._feverAnim.val);
+      },
+    });
   }
 
   // ─── Shared Pixar 3D Progress Track (starless by default for linear level mode!) ──
@@ -1157,10 +1361,17 @@ export class TopStageView extends PIXI.Container {
     this.setMascotMood(mood);
   };
 
+  private _onFeverChanged = (val: number, triggered?: boolean) => {
+    if (this._cfg.mode !== 'level' || !this._cfg.showFeverBar) return;
+    this.setFeverGauge(val, !!triggered);
+  };
+
   destroy(): void {
     EventBus.off('board:nextColors', this._onNextColors);
     EventBus.off('mascot:react', this._onMascotReact);
+    EventBus.off('fever:changed', this._onFeverChanged);
     TweenManager.cancelTarget(this._scoreRollState);
+    TweenManager.cancelTarget(this._feverAnim);
     super.destroy();
   }
 }

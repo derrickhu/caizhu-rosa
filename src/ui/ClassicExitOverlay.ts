@@ -9,6 +9,8 @@ const PANEL_H = 516;
 
 export class ClassicExitOverlay extends PIXI.Container {
   private _panel: PIXI.Container;
+  private _titleText: PIXI.Text | null = null;
+  private _hintText: PIXI.Text;
   private _onRestart: (() => void) | null = null;
   private _onHome: (() => void) | null = null;
 
@@ -54,6 +56,7 @@ export class ClassicExitOverlay extends PIXI.Container {
     hint.anchor.set(0.5);
     hint.y = -137;
     this._panel.addChild(hint);
+    this._hintText = hint;
 
     const continueBtn = createJellyButton({
       label: '继续游戏',
@@ -97,9 +100,13 @@ export class ClassicExitOverlay extends PIXI.Container {
     this._panel.addChild(homeBtn);
   }
 
-  show(handlers: { onRestart: () => void; onHome: () => void }): void {
+  show(handlers: { onRestart: () => void; onHome: () => void; hintText?: string; hintColor?: number }): void {
     this._onRestart = handlers.onRestart;
     this._onHome = handlers.onHome;
+    if (this._hintText) {
+      this._hintText.text = handlers.hintText ?? '当前棋盘进度已自动保存在本地';
+      this._hintText.style.fill = handlers.hintColor ?? 0x2B578C;
+    }
 
     if (this.parent) this.parent.addChild(this);
 

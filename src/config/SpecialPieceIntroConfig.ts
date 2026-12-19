@@ -31,7 +31,7 @@ export const SPECIAL_PIECE_INTROS: readonly SpecialPieceIntroDef[] = [
   },
   {
     id: 'color-orange',
-    levelId: 4,
+    levelId: 6,
     title: '元气小橘猫',
     iconPiece: createNormalPiece(5),
     description: '橘色小猫咪登场，\n摆好阵型冲刺目标分！',
@@ -39,10 +39,10 @@ export const SPECIAL_PIECE_INTROS: readonly SpecialPieceIntroDef[] = [
   },
   {
     id: 'color-cyan',
-    levelId: 5,
+    levelId: 11,
     title: '七色齐聚',
     iconPiece: createNormalPiece(6),
-    description: '青海豹加入，7 色全员到齐！\n通关本关可领免费道具宝箱。',
+    description: '青海豹加入，7 色全员到齐！\n善用合成火箭与金砖拿高分。',
     tip: '留出移动通路，别让棋盘占满哦。',
   },
   {
@@ -59,11 +59,11 @@ export const SPECIAL_PIECE_INTROS: readonly SpecialPieceIntroDef[] = [
     title: '炸弹彩珠',
     iconPiece: { kind: 'bomb', color: 0 },
     description: '参与连消时引爆周围 3×3，\n一次清空大片障碍！',
-    tip: '连线引爆炸弹，瞬间赚取高分。',
+    tip: '通关本关同步解锁琉璃核皮肤！',
   },
   {
     id: 'rocket',
-    levelId: 11,
+    levelId: 4,
     title: '超能糖果火箭',
     iconPiece: { kind: 'rocket', axis: 'h' },
     description: '凑出 6 连原地合成火箭！\n双击火箭可直接横扫整行或整列！',
@@ -71,7 +71,7 @@ export const SPECIAL_PIECE_INTROS: readonly SpecialPieceIntroDef[] = [
   },
   {
     id: 'crate',
-    levelId: 14,
+    levelId: 10,
     title: '橡木箱障碍',
     iconPiece: { kind: 'block', layers: 2 },
     description: '占格挡路，但紧邻它完成消除\n即可震裂木箱，开荒拓地！',
@@ -79,7 +79,7 @@ export const SPECIAL_PIECE_INTROS: readonly SpecialPieceIntroDef[] = [
   },
   {
     id: 'frozen',
-    levelId: 18,
+    levelId: 17,
     title: '冰封彩珠',
     iconPiece: { kind: 'frozen', color: 2, layers: 1 },
     description: '被冰封不能移动，\n但可直接参与同色连消破冰！',
@@ -87,7 +87,7 @@ export const SPECIAL_PIECE_INTROS: readonly SpecialPieceIntroDef[] = [
   },
   {
     id: 'mystery',
-    levelId: 21,
+    levelId: 7,
     title: '潮玩神秘盲盒',
     iconPiece: { kind: 'mystery' },
     description: '紧邻任意消除即可「砰」地拆盒，\n开出急需色或炸弹/万能惊喜！',
@@ -95,7 +95,7 @@ export const SPECIAL_PIECE_INTROS: readonly SpecialPieceIntroDef[] = [
   },
   {
     id: 'gold-tile',
-    levelId: 31,
+    levelId: 12,
     title: '双倍鎏金砖',
     iconPath: 'subpkg_assets/images/pieces/special_gold_tile.png',
     description: '凡压中发光金砖完成的连消，\n整条连线得分直接 ×2 翻倍！',
@@ -103,7 +103,7 @@ export const SPECIAL_PIECE_INTROS: readonly SpecialPieceIntroDef[] = [
   },
   {
     id: 'chain',
-    levelId: 36,
+    levelId: 22,
     title: '双层锁链珠',
     iconPiece: { kind: 'chain', color: 5, layers: 2 },
     description: '被锁链牢牢锁住无法移动，\n参与连消或爆炸可逐层破锁！',
