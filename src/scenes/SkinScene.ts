@@ -12,6 +12,7 @@ import { AudioManager } from '@/core/AudioManager';
 import { AUDIO_ASSETS, AUDIO_VOLUME } from '@/config/AudioConfig';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import {
+  createBoutiqueCard,
   createCreamModalPanel,
   createModernFloatingCard,
 } from '@/ui/NineSliceUi';
@@ -233,20 +234,13 @@ export class SkinScene implements Scene {
     card.cursor = 'pointer';
     card.hitArea = new PIXI.RoundedRectangle(0, 0, w, h, 30);
 
-    // Baked vector-smooth 9-slice 3D Snow-White card shell (ZERO ugly procedural stroke boxes!)
-    const shell = createModernFloatingCard(w, h);
+    // 4x Supersampled 9-Slice Boutique Card (gold highlight if selected, porcelain otherwise — ZERO flat boxes!)
+    const shell = selected
+      ? createBoutiqueCard('gold', w, h)
+      : createModernFloatingCard(w, h);
     shell.x = w / 2;
     shell.y = h / 2;
     card.addChild(shell);
-
-    // Subtle luminous sky tint inside selected card (no harsh neon outline)
-    if (selected) {
-      const tint = new PIXI.Graphics();
-      tint.beginFill(0x24A9FF, 0.09);
-      tint.drawRoundedRect(10, 10, w - 20, h - 22, 24);
-      tint.endFill();
-      card.addChild(tint);
-    }
 
     if (skin.category === 'orb') {
       this._drawOrbCardContent(card, skin, w, h, selected, unlocked, cardIdx);
@@ -270,11 +264,9 @@ export class SkinScene implements Scene {
   private _drawOrbCardContent(
     card: PIXI.Container, skin: OrbSkinDef, w: number, h: number, selected: boolean, unlocked: boolean, cardIdx: number,
   ): void {
-    // Clean soft sky-blue recessed gallery tray showcasing 5 animated 3D pieces!
-    const tray = new PIXI.Graphics();
-    tray.beginFill(0xEAF4FF, 1);
-    tray.drawRoundedRect(20, 18, w - 40, 114, 22);
-    tray.endFill();
+    // Soft 9-Slice recessed porcelain-frosted gallery niche showcasing 5 animated 3D pieces!
+    const tray = createBoutiqueCard('locked', w - 40, 112);
+    tray.position.set(w / 2, 74);
     card.addChild(tray);
 
     const sampleColors = [0, 1, 2, 3, 4];

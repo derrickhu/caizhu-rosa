@@ -8,6 +8,7 @@ import { createCandyTextStyle, createCreamTextStyle, getHeavyFont } from '@/util
 import { AudioManager } from '@/core/AudioManager';
 import { Game } from '@/core/Game';
 import { toyshopFrame } from '@/utils/boardPerspective';
+import { createBoutiqueGaugeShell, createBoutiquePill } from '@/ui/NineSliceUi';
 import type { Piece } from '@/config/PieceConfig';
 
 export type MascotMood = 'idle' | 'cheer' | 'nervous';
@@ -630,16 +631,12 @@ export class TopStageView extends PIXI.Container {
     wrap.position.set(cx, cy);
     wrap.visible = false;
 
-    const pill = new PIXI.Graphics();
-    pill.lineStyle(2, 0xFFF3B0, 0.96);
-    pill.beginFill(0xFF6B35, 0.96);
-    pill.drawRoundedRect(-58, -15, 116, 30, 15);
-    pill.endFill();
-    wrap.addChild(pill);
+    // 4x Supersampled 9-Slice Tangerine-Gold Streak Pill (ZERO drawRoundedRect!)
+    wrap.addChild(createBoutiquePill('flame', 118, 32));
 
     const flame = new PIXI.Sprite();
     flame.anchor.set(0.5);
-    flame.position.set(-38, -1);
+    flame.position.set(-37, -1);
     wrap.addChild(flame);
     void loadImageTexture('subpkg_assets/images/ui/icon_streak_flame_3d.png').then((tex) => {
       if (!tex || flame.destroyed) return;
@@ -653,12 +650,12 @@ export class TopStageView extends PIXI.Container {
       fontSize: 16,
       fontWeight: 'bold',
       fill: 0xFFFFFF,
-      stroke: 0x9A3412,
+      stroke: 0x8F2804,
       strokeThickness: 3,
       lineJoin: 'round',
     }));
     txt.anchor.set(0.5, 0.5);
-    txt.position.set(10, 0);
+    txt.position.set(11, -1);
     wrap.addChild(txt);
 
     this.addChild(wrap);
@@ -671,19 +668,8 @@ export class TopStageView extends PIXI.Container {
     wrap.position.set(cx, cy);
     wrap.visible = !!this._cfg.showFeverBar;
 
-    // Champagne-gold rimmed pearl capsule
-    const sh = new PIXI.Graphics();
-    sh.beginFill(0x164E7A, 0.22);
-    sh.drawRoundedRect(-width / 2, -height / 2 + 3, width, height, height / 2);
-    sh.endFill();
-    wrap.addChild(sh);
-
-    const shell = new PIXI.Graphics();
-    shell.lineStyle(2.2, 0xF5C656, 0.98);
-    shell.beginFill(0x173A69, 0.90);
-    shell.drawRoundedRect(-width / 2, -height / 2, width, height, height / 2);
-    shell.endFill();
-    wrap.addChild(shell);
+    // 4x Supersampled 9-Slice Champagne-Gold Inset Gauge Trough (ZERO procedural outer box!)
+    wrap.addChild(createBoutiqueGaugeShell(width, height));
 
     const lbl = new PIXI.Text('狂热', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
@@ -695,20 +681,14 @@ export class TopStageView extends PIXI.Container {
       lineJoin: 'round',
     }));
     lbl.anchor.set(0, 0.5);
-    lbl.position.set(-width / 2 + 10, 0);
+    lbl.position.set(-width / 2 + 12, -0.5);
     wrap.addChild(lbl);
 
-    const barX = -width / 2 + 46;
-    const barW = Math.max(54, width - 56);
+    const barX = -width / 2 + 48;
+    const barW = Math.max(54, width - 60);
     const barH = Math.max(10, height - 14);
     this._feverTrackW = barW;
     this._feverTrackH = barH;
-
-    const track = new PIXI.Graphics();
-    track.beginFill(0x0B2142, 0.85);
-    track.drawRoundedRect(barX, -barH / 2, barW, barH, barH / 2);
-    track.endFill();
-    wrap.addChild(track);
 
     const fill = new PIXI.Graphics();
     fill.position.set(barX, -barH / 2);

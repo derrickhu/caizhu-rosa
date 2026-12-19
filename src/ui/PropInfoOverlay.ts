@@ -6,7 +6,7 @@ import { PropManager } from '@/managers/PropManager';
 import { getPropIconTexture } from '@/utils/iconLoader';
 import { addImageSprite } from '@/utils/imageTexture';
 import { getHeavyFont } from '@/utils/fontLoader';
-import { createCreamModalPanel, createJellyButton } from '@/ui/NineSliceUi';
+import { createCreamModalPanel, createDividerLine, createJellyButton } from '@/ui/NineSliceUi';
 
 const PANEL_W = 572;
 const PANEL_H = 592;
@@ -64,36 +64,34 @@ export class PropInfoOverlay extends PIXI.Container {
     this._iconLayer.y = -116;
     this._panel.addChild(this._iconLayer);
 
-    const descBox = new PIXI.Graphics();
-    descBox.beginFill(0xEAF4FF, 1);
-    descBox.drawRoundedRect(-237, -12, 474, 161, 24);
-    descBox.endFill();
-    this._panel.addChild(descBox);
+    const div = createDividerLine(420);
+    div.y = -4;
+    this._panel.addChild(div);
 
     this._descText = new PIXI.Text('', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
-      fontSize: 26,
+      fontSize: 27,
       fontWeight: 'bold',
       fill: 0x1A3D6B,
       align: 'center',
       wordWrap: true,
-      wordWrapWidth: 442,
+      wordWrapWidth: 446,
       breakWords: true,
-      lineHeight: 35,
+      lineHeight: 37,
     }));
     this._descText.anchor.set(0.5);
-    this._descText.y = 43;
+    this._descText.y = 50;
     this._panel.addChild(this._descText);
 
     this._statusText = new PIXI.Text('', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
       fontSize: 22,
       fontWeight: 'bold',
-      fill: 0x2467A8,
+      fill: 0xB86204,
       align: 'center',
     }));
     this._statusText.anchor.set(0.5);
-    this._statusText.y = 111;
+    this._statusText.y = 122;
     this._panel.addChild(this._statusText);
 
     this._btnLayer = new PIXI.Container();
@@ -178,9 +176,9 @@ export class PropInfoOverlay extends PIXI.Container {
     remaining: number,
   ): string {
     const limit = PROP_DEFS[type].maxPerGame;
-    if (!canRequestUse) return `本局已用完（上限 ${limit} 次）`;
-    if (stock > 0) return `库存 ×${stock} · 本局还可用 ${remaining} 次`;
-    return `库存为 0 · 本局还可用 ${remaining} 次`;
+    if (!canRequestUse) return `本局上限 ${limit} 次已满`;
+    if (stock > 0) return `库存 ×${stock} · 本局剩 ${remaining} 次`;
+    return `本局可用 ${remaining} 次`;
   }
 }
 

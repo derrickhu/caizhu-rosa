@@ -7,45 +7,64 @@ import { EventBus } from '@/core/EventBus';
 import {
   CAPSULE_COIN_COST,
   COLLECTION_MILESTONES,
-  DAILY_AD_PULL_LIMIT,
   DAILY_WATCH_TIERS,
   SHARDS_PER_BONUS_PROP,
   TOY_CATALOG,
   TOY_SERIES,
   ToyCollectionManager,
+  type CollectionMilestoneDef,
   type PullResult,
   type ToyDef,
   type ToyRarity,
+  type WatchTierDef,
 } from '@/managers/ToyCollectionManager';
 import { SkinManager } from '@/managers/SkinManager';
 import { getOrbSkinPreviewTexture } from '@/utils/orbLoader';
-import { getPropIconTexture } from '@/utils/iconLoader';
 import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
-import { createCreamModalPanel, createJellyButton } from '@/ui/NineSliceUi';
+import {
+  createBoutiqueCard,
+  createBoutiquePill,
+  createClaimedStamp,
+  createCreamModalPanel,
+  createDividerLine,
+  createJellyButton,
+  createRewardIconCluster,
+  type BoutiqueCardVariant,
+  type RewardIconItem,
+} from '@/ui/NineSliceUi';
+import { workshopSurface } from '@/ui/WorkshopControls';
 
 const UI = 'subpkg_assets/images/ui/';
 const PANEL_W = 684;
-const PANEL_H = 1044;
+const PANEL_H = 1040;
 
-const RARITY_STYLE: Record<ToyRarity, { bg: number; rim: number; label: string; labelColor: number }> = {
-  common: { bg: 0xEAF4FF, rim: 0xB8DCFA, label: '精致', labelColor: 0x2563A8 },
-  rare:   { bg: 0xF3ECFF, rim: 0xC9A7FA, label: '稀有', labelColor: 0x6D28D9 },
-  legend: { bg: 0xFFF7DC, rim: 0xF6B93B, label: '典藏', labelColor: 0xB45309 },
+type CollectionTab = 'gallery' | 'rewards';
+
+const RARITY_CARD: Record<ToyRarity, BoutiqueCardVariant> = {
+  common: 'porcelain',
+  rare: 'violet',
+  legend: 'gold',
+};
+
+const RARITY_LABEL: Record<ToyRarity, { text: string; color: number }> = {
+  common: { text: '精致', color: 0x3A6EA5 },
+  rare: { text: '稀有', color: 0x6D28D9 },
+  legend: { text: '典藏', color: 0xB45309 },
 };
 
 /**
- * Bright Toy Boutique Blindbox Toy Collection & Gachapon Reveal Hall:
- *  - Header strip: Live 3D Gacha Coin Balance, Title Badge, Shard Pity Meter, 18-Toy Milestone Track
- *  - Scrollable 3-series 3-column luxury figurine cabinet (live 3D piece textures + mystery silhouettes)
- *  - Dual Pull Action Dock: Coin Pull (50) + Daily Free Video Pull (3/day)
- *  - Compact Today's Watch Reward Bar (1 / 3 / 5 videos -> coins & props)
- *  - Integrated 3D Tiffany-Mint Capsule Shake & Burst Reveal Sub-Modal!
+ * Bright Toy Boutique Toy Collection & Gachapon Hall (v2.2.0 — Integrated Art-First Standard):
+ *  - 2-Tab split (一屏一焦点): 「手办图鉴」 vs 「收集福利」
+ *  - ZERO procedural drawRoundedRect boxes or text reward walls
+ *  - 4x supersampled 9-slice boutique cards + real 3D icon reward clusters + 3D emerald claimed stamps
+ *  - Clean 3-word CTA verbs with externalized cost/count hints
  */
 export class ToyCollectionOverlay extends PIXI.Container {
   private _panel = new PIXI.Container();
   private _contentLayer = new PIXI.Container();
   private _revealLayer = new PIXI.Container();
+  private _activeTab: CollectionTab = 'gallery';
   private _viewport: PIXI.Container | null = null;
   private _scrollContent: PIXI.Container | null = null;
   private _scrollY = 0;
@@ -100,28 +119,29 @@ export class ToyCollectionOverlay extends PIXI.Container {
 
     this._revealLayer.visible = false;
     this._revealLayer.eventMode = 'static';
-    this._revealLayer.hitArea = new PIXI.Rectangle(0, 0, Game.logicWidth, Game.logicHeight);
+    this._revealLayer.on('pointerdown', (e) => e.stopPropagation());
     this.addChild(this._revealLayer);
-
-    EventBus.on('collection:changed', this._onCollectionChanged);
   }
 
-  private _onCollectionChanged = () => {
-    if (this.visible && !this._revealActive && !this.destroyed) {
-      this._renderContent();
-    }
-  };
+  private _hasClaimableRewards(): boolean {
+    return COLLECTION_MILESTONES.some((m) => ToyCollectionManager.canClaimMilestone(m.count))
+      || DAILY_WATCH_TIERS.some((t) => ToyCollectionManager.canClaimWatchTier(t.count));
+  }
 
   show(): void {
-    this._scrollY = 0;
     this._pulling = false;
     this._revealActive = false;
     this._revealLayer.visible = false;
-    this._renderContent();
+    this._scrollY = 0;
+    this._clock = 0;
+    // Smart default tab: open Rewards if player has claimable milestone/watch rewards & cannot coin-pull yet
+    this._activeTab = (this._hasClaimableRewards() && ToyCollectionManager.coins < CAPSULE_COIN_COST)
+      ? 'rewards'
+      : 'gallery';
+    this._renderAll();
 
-    const H = Game.logicHeight;
     this._panel.x = Game.logicWidth / 2;
-    this._panel.y = Math.max(Game.safeTop + PANEL_H / 2 + 54, Math.round(H / 2 + 12));
+    this._panel.y = Math.round(Game.logicHeight / 2 + 12);
     this._panel.scale.set(0.62);
     this._panel.alpha = 0;
     this.visible = true;
@@ -130,403 +150,568 @@ export class ToyCollectionOverlay extends PIXI.Container {
     TweenManager.to({ target: this._panel, props: { alpha: 1 }, duration: 0.18 });
   }
 
+  setTab(tab: CollectionTab): void {
+    if (this._activeTab === tab) return;
+    this._activeTab = tab;
+    this._scrollY = 0;
+    this._renderAll();
+  }
+
   hide(): void {
-    if (!this.visible) return;
     this.visible = false;
     this._revealActive = false;
     this._revealLayer.visible = false;
-    this._dragging = false;
     this._onClose?.();
   }
 
-  private _renderContent(): void {
+  update(dt: number): void {
+    if (!this.visible || this.destroyed) return;
+    this._clock += dt;
+    for (const f of this._floatNodes) {
+      if (!f.node.destroyed) {
+        f.node.y = f.baseY + Math.sin(this._clock * 2.8 + f.phase) * 3.5;
+      }
+    }
+    if (this._revealActive) {
+      this._updateReveal(dt);
+    }
+  }
+
+  private _renderAll(): void {
     this._contentLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this._floatNodes = [];
     this._viewport = null;
     this._scrollContent = null;
 
-    const topY = -PANEL_H / 2 + 64;
-    const innerW = PANEL_W - 60;
+    const topY = -PANEL_H / 2 + 78;
 
-    // ── 1. Asset & Title Overview Strip ──
-    const statsBg = new PIXI.Graphics();
-    statsBg.beginFill(0xEAF4FF, 1);
-    statsBg.lineStyle(2, 0xCFE6FA, 1);
-    statsBg.drawRoundedRect(-innerW / 2, topY, innerW, 134, 24);
-    statsBg.endFill();
-    this._contentLayer.addChild(statsBg);
+    // 1. Top 2-Tab Split (一屏一焦点)
+    this._buildTabs(topY);
 
-    // Left: Coin Balance Pill
-    const coinPill = new PIXI.Graphics();
-    coinPill.beginFill(0xFFFFFF, 1);
-    coinPill.lineStyle(2, 0xF6C453, 0.95);
-    coinPill.drawRoundedRect(-innerW / 2 + 16, topY + 14, 154, 48, 24);
-    coinPill.endFill();
+    // 2. Frameless Status Strip (9-slice coin pill + bare crown title + bare owned counter)
+    const stripY = topY + 62;
+    const coinPill = createBoutiquePill('coin', 148, 44);
+    coinPill.position.set(-PANEL_W / 2 + 114, stripY);
     this._contentLayer.addChild(coinPill);
 
-    const coinIconWrap = new PIXI.Container();
-    coinIconWrap.position.set(-innerW / 2 + 44, topY + 38);
-    this._contentLayer.addChild(coinIconWrap);
-    addImageSprite(coinIconWrap, `${UI}icon_gacha_coin_3d.png`, (sp) => {
+    const coinIcon = new PIXI.Container();
+    coinIcon.position.set(-PANEL_W / 2 + 64, stripY - 1);
+    this._contentLayer.addChild(coinIcon);
+    addImageSprite(coinIcon, `${UI}icon_gacha_coin_3d.png`, (sp) => {
       sp.anchor.set(0.5);
-      sp.width = 40;
-      sp.height = 40;
+      sp.width = 34;
+      sp.height = 34;
     });
 
     const coinVal = new PIXI.Text(String(ToyCollectionManager.coins), new PIXI.TextStyle({
-      fontFamily: getHeavyFont(), fontSize: 25, fontWeight: 'bold', fill: 0x9E5706,
+      fontFamily: getHeavyFont(), fontSize: 24, fontWeight: 'bold', fill: 0x9A4B04,
     }));
-    coinVal.anchor.set(0, 0.5);
-    coinVal.position.set(-innerW / 2 + 69, topY + 38);
+    coinVal.anchor.set(0.5, 0.5);
+    coinVal.position.set(-PANEL_W / 2 + 128, stripY - 1);
     this._contentLayer.addChild(coinVal);
 
-    // Middle: Title + Shard Pity badge
-    const titleBadge = new PIXI.Text(`称号：${ToyCollectionManager.currentTitle}`, new PIXI.TextStyle({
-      fontFamily: getHeavyFont(), fontSize: 20, fontWeight: 'bold', fill: 0x1A3D6B,
+    const crownIcon = new PIXI.Container();
+    crownIcon.position.set(-48, stripY - 1);
+    this._contentLayer.addChild(crownIcon);
+    addImageSprite(crownIcon, `${UI}icon_crown_3d.png`, (sp) => {
+      sp.anchor.set(0.5);
+      sp.width = 30;
+      sp.height = 30;
+    });
+
+    const titleText = new PIXI.Text(ToyCollectionManager.currentTitle, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(), fontSize: 22, fontWeight: 'bold', fill: 0x1A4276,
     }));
-    titleBadge.anchor.set(0, 0.5);
-    titleBadge.position.set(-innerW / 2 + 186, topY + 38);
-    this._contentLayer.addChild(titleBadge);
+    titleText.anchor.set(0, 0.5);
+    titleText.position.set(-26, stripY - 1);
+    this._contentLayer.addChild(titleText);
 
-    const shardTxt = new PIXI.Text(`星尘 ${ToyCollectionManager.dupShards}/${SHARDS_PER_BONUS_PROP} 满送道具`, new PIXI.TextStyle({
-      fontFamily: getHeavyFont(), fontSize: 16, fontWeight: 'bold', fill: 0x4E7299,
+    const ownedText = new PIXI.Text(`${ToyCollectionManager.ownedCount} / ${ToyCollectionManager.totalCount}`, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(), fontSize: 22, fontWeight: 'bold', fill: 0x2467A8,
     }));
-    shardTxt.anchor.set(1, 0.5);
-    shardTxt.position.set(innerW / 2 - 16, topY + 38);
-    this._contentLayer.addChild(shardTxt);
+    ownedText.anchor.set(1, 0.5);
+    ownedText.position.set(PANEL_W / 2 - 44, stripY - 1);
+    this._contentLayer.addChild(ownedText);
 
-    // 4-Tier Milestone Track (4 / 9 / 14 / 18)
-    const owned = ToyCollectionManager.ownedCount;
-    const total = ToyCollectionManager.totalCount;
-    const progLabel = new PIXI.Text(`已集齐 ${owned}/${total}`, new PIXI.TextStyle({
-      fontFamily: getHeavyFont(), fontSize: 17, fontWeight: 'bold', fill: 0x1B5EA6,
-    }));
-    progLabel.anchor.set(0, 0.5);
-    progLabel.position.set(-innerW / 2 + 18, topY + 95);
-    this._contentLayer.addChild(progLabel);
+    const div = createDividerLine(PANEL_W - 88);
+    div.y = stripY + 32;
+    this._contentLayer.addChild(div);
 
-    let mx = -innerW / 2 + 148;
-    const mW = 110;
-    const mGap = 8;
-    for (const m of COLLECTION_MILESTONES) {
-      const claimed = ToyCollectionManager.isMilestoneClaimed(m.count);
-      const claimable = ToyCollectionManager.canClaimMilestone(m.count);
-      const pill = new PIXI.Container();
-      pill.position.set(mx + mW / 2, topY + 95);
-      pill.eventMode = 'static';
-      pill.cursor = claimable ? 'pointer' : 'default';
-      pill.hitArea = new PIXI.RoundedRectangle(-mW / 2, -24, mW, 48, 14);
-
-      const g = new PIXI.Graphics();
-      if (claimable) {
-        g.lineStyle(2.5, 0xFFFFFF, 1);
-        g.beginFill(0x2ED658, 1);
-      } else if (claimed) {
-        g.lineStyle(1.5, 0xCBD5E1, 1);
-        g.beginFill(0xE2ECF5, 1);
-      } else {
-        g.lineStyle(1.5, 0xBFDBF7, 1);
-        g.beginFill(0xFFFFFF, 1);
-      }
-      g.drawRoundedRect(-mW / 2, -22, mW, 44, 14);
-      g.endFill();
-      pill.addChild(g);
-
-      const line1 = new PIXI.Text(claimable ? '点击领取' : claimed ? `${m.count}款已领` : `${m.count}款礼`, new PIXI.TextStyle({
-        fontFamily: getHeavyFont(),
-        fontSize: 13,
-        fontWeight: 'bold',
-        fill: claimable ? 0xFFFFFF : claimed ? 0x64748B : 0x1A3D6B,
-      }));
-      line1.anchor.set(0.5);
-      line1.y = -8;
-      pill.addChild(line1);
-
-      const line2 = new PIXI.Text(m.rewardLabel, new PIXI.TextStyle({
-        fontFamily: getHeavyFont(),
-        fontSize: 11,
-        fontWeight: 'bold',
-        fill: claimable ? 0xFEFCE8 : claimed ? 0x94A3B8 : 0xD97706,
-      }));
-      line2.anchor.set(0.5);
-      line2.y = 9;
-      pill.addChild(line2);
-
-      if (claimable) {
-        pill.on('pointertap', () => {
-          const got = ToyCollectionManager.claimMilestone(m.count);
-          if (got) {
-            AudioManager.play('propSuccess');
-            Platform.showToast(`解锁称号「${got.title}」+ ${got.rewardLabel}`, 'success');
-            this._renderContent();
-          }
-        });
-      }
-      this._contentLayer.addChild(pill);
-      mx += mW + mGap;
+    if (this._activeTab === 'gallery') {
+      this._renderGalleryTab(stripY + 46);
+    } else {
+      this._renderRewardsTab(stripY + 50);
     }
+  }
 
-    // ── 2. Scrollable 3-Series Toy Showcase Cabinet ──
-    const vpY = topY + 148;
-    const vpH = 562;
-    const vp = new PIXI.Container();
-    vp.position.set(-innerW / 2, vpY);
-    vp.eventMode = 'static';
-    vp.hitArea = new PIXI.Rectangle(0, 0, innerW, vpH);
-    this._contentLayer.addChild(vp);
-    this._viewport = vp;
+  private _buildTabs(y: number): void {
+    const tabW = 264;
+    const tabH = 54;
+    const gap = 18;
+    const hasRewardDot = this._hasClaimableRewards();
+
+    const makeTab = (id: CollectionTab, label: string, x: number, showDot: boolean) => {
+      const active = this._activeTab === id;
+      const tab = new PIXI.Container();
+      tab.position.set(x, y);
+      tab.eventMode = 'static';
+      tab.cursor = 'pointer';
+      tab.hitArea = new PIXI.RoundedRectangle(-tabW / 2, -tabH / 2, tabW, tabH, tabH / 2);
+
+      const bg = workshopSurface(active ? 'jade' : 'linen', tabW, tabH);
+      bg.position.set(-tabW / 2, -tabH / 2);
+      tab.addChild(bg);
+
+      const txt = new PIXI.Text(
+        label,
+        active
+          ? createCandyTextStyle({ fontSize: 25, fill: '#FFFFFF', stroke: 0x0E6B20, strokeThickness: 4, shadowDistance: 1.5 })
+          : new PIXI.TextStyle({ fontFamily: getHeavyFont(), fontSize: 24, fontWeight: 'bold', fill: 0x1A3D6B }),
+      );
+      txt.anchor.set(0.5);
+      txt.y = -1;
+      tab.addChild(txt);
+
+      if (showDot && !active) {
+        const dot = new PIXI.Graphics();
+        dot.lineStyle(2.5, 0xFFFFFF, 1);
+        dot.beginFill(0xFF4757, 1);
+        dot.drawCircle(tabW / 2 - 14, -tabH / 2 + 12, 9);
+        dot.endFill();
+        tab.addChild(dot);
+      }
+
+      tab.on('pointertap', () => {
+        if (this._activeTab === id) return;
+        AudioManager.play('button');
+        this.setTab(id);
+      });
+      this._contentLayer.addChild(tab);
+    };
+
+    makeTab('gallery', '手办图鉴', -(tabW + gap) / 2, false);
+    makeTab('rewards', '收集福利', (tabW + gap) / 2, hasRewardDot);
+  }
+
+  private _renderGalleryTab(vpTop: number): void {
+    const innerW = PANEL_W - 84;
+    const vpW = innerW;
+    const vpH = PANEL_H / 2 - 158 - vpTop;
+
+    const viewport = new PIXI.Container();
+    viewport.position.set(-vpW / 2, vpTop);
+    this._contentLayer.addChild(viewport);
+    this._viewport = viewport;
 
     const mask = new PIXI.Graphics();
-    mask.beginFill(0xFFFFFF, 1);
-    mask.drawRoundedRect(-innerW / 2, vpY, innerW, vpH, 22);
+    mask.beginFill(0xFFFFFF);
+    mask.drawRoundedRect(-vpW / 2, vpTop, vpW, vpH, 16);
     mask.endFill();
     mask.renderable = false;
     this._contentLayer.addChild(mask);
-    vp.mask = mask;
+    viewport.mask = mask;
 
-    const sc = new PIXI.Container();
-    vp.addChild(sc);
-    this._scrollContent = sc;
+    const scrollContent = new PIXI.Container();
+    viewport.addChild(scrollContent);
+    this._scrollContent = scrollContent;
 
-    let cursorY = 4;
     const cols = 3;
-    const cardGap = 14;
-    const cardW = Math.floor((innerW - cardGap * (cols - 1) - 8) / cols);
-    const cardH = 176;
+    const gapX = 16;
+    const gapY = 16;
+    const cardW = Math.floor((vpW - gapX * (cols - 1)) / cols);
+    const cardH = 186;
+    let curY = 4;
 
-    for (const series of TOY_SERIES) {
+    TOY_SERIES.forEach((series, sIdx) => {
       const items = TOY_CATALOG.filter((t) => t.series === series.id);
-      const serOwned = items.filter((t) => ToyCollectionManager.getOwnedQty(t.id) > 0).length;
+      const ownedInSeries = items.filter((t) => ToyCollectionManager.getOwnedQty(t.id) > 0).length;
 
-      const hdr = new PIXI.Graphics();
-      hdr.beginFill(0xD8ECFF, 1);
-      hdr.drawRoundedRect(4, cursorY, innerW - 8, 36, 12);
-      hdr.endFill();
-      sc.addChild(hdr);
-
-      const hTitle = new PIXI.Text(series.name, new PIXI.TextStyle({
-        fontFamily: getHeavyFont(), fontSize: 19, fontWeight: 'bold', fill: 0x1A3D6B,
+      const sTitle = new PIXI.Text(series.name, new PIXI.TextStyle({
+        fontFamily: getHeavyFont(), fontSize: 22, fontWeight: 'bold', fill: 0x1A3D6B,
       }));
-      hTitle.anchor.set(0, 0.5);
-      hTitle.position.set(18, cursorY + 18);
-      sc.addChild(hTitle);
+      sTitle.position.set(4, curY);
+      scrollContent.addChild(sTitle);
 
-      const hCnt = new PIXI.Text(`${serOwned}/${items.length}`, new PIXI.TextStyle({
-        fontFamily: getHeavyFont(), fontSize: 17, fontWeight: 'bold', fill: 0x2467A8,
+      const sCount = new PIXI.Text(`${ownedInSeries} / ${items.length}`, new PIXI.TextStyle({
+        fontFamily: getHeavyFont(), fontSize: 20, fontWeight: 'bold', fill: 0x3A6EA5,
       }));
-      hCnt.anchor.set(1, 0.5);
-      hCnt.position.set(innerW - 18, cursorY + 18);
-      sc.addChild(hCnt);
-
-      cursorY += 46;
+      sCount.anchor.set(1, 0);
+      sCount.position.set(vpW - 4, curY + 2);
+      scrollContent.addChild(sCount);
+      curY += 36;
 
       items.forEach((toy, idx) => {
         const col = idx % cols;
         const row = Math.floor(idx / cols);
-        const card = this._buildToyCard(toy, cardW, cardH, idx);
-        card.position.set(4 + col * (cardW + cardGap), cursorY + row * (cardH + cardGap));
-        sc.addChild(card);
+        const cx = col * (cardW + gapX);
+        const cy = curY + row * (cardH + gapY);
+        scrollContent.addChild(this._buildToyCard(toy, cardW, cardH, cx, cy, sIdx * 10 + idx));
       });
 
       const rows = Math.ceil(items.length / cols);
-      cursorY += rows * (cardH + cardGap) + 8;
-    }
+      curY += rows * cardH + Math.max(0, rows - 1) * gapY + 20;
+    });
 
-    this._minScrollY = Math.min(0, vpH - cursorY - 10);
+    this._minScrollY = Math.min(0, vpH - curY - 12);
     this._scrollY = Math.max(this._minScrollY, Math.min(0, this._scrollY));
-    sc.y = this._scrollY;
+    scrollContent.y = this._scrollY;
 
-    vp.on('pointerdown', (e: PIXI.FederatedPointerEvent) => {
+    viewport.eventMode = 'static';
+    viewport.hitArea = new PIXI.Rectangle(0, 0, vpW, vpH);
+    viewport.on('pointerdown', (e: PIXI.FederatedPointerEvent) => {
       this._dragging = true;
       this._dragStartGlobalY = e.global.y;
       this._dragStartScrollY = this._scrollY;
     });
-    vp.on('pointermove', (e: PIXI.FederatedPointerEvent) => {
+    viewport.on('pointermove', (e: PIXI.FederatedPointerEvent) => {
       if (!this._dragging || !this._scrollContent) return;
       const dy = (e.global.y - this._dragStartGlobalY) / Game.scale;
       this._scrollY = Math.max(this._minScrollY, Math.min(0, this._dragStartScrollY + dy));
       this._scrollContent.y = this._scrollY;
     });
     const endDrag = () => { this._dragging = false; };
-    vp.on('pointerup', endDrag);
-    vp.on('pointerupoutside', endDrag);
-    vp.on('pointercancel', endDrag);
+    viewport.on('pointerup', endDrag);
+    viewport.on('pointerupoutside', endDrag);
 
-    // ── 3. Dual Pull CTA Dock ──
-    const ctaY = vpY + vpH + 54;
-    const canCoinPull = ToyCollectionManager.coins >= CAPSULE_COIN_COST;
-    const coinBtn = createJellyButton({
-      label: canCoinPull ? `抽1次 · ${CAPSULE_COIN_COST}币` : `差${CAPSULE_COIN_COST - ToyCollectionManager.coins}币可抽`,
-      variant: canCoinPull ? 'jade' : 'linen',
-      width: 294,
-      height: 78,
-      fontSize: 24,
-      onTap: () => void this._handlePull('coins'),
+    // Bottom Dual Pull Dock — clean 3-word CTA verbs + externalized cost/remaining hints!
+    const hintY = PANEL_H / 2 - 124;
+    const btnY = PANEL_H / 2 - 66;
+    const halfBtnW = 266;
+
+    // Externalized cost hint above left button
+    const costHint = new PIXI.Container();
+    costHint.position.set(-halfBtnW / 2 - 12, hintY);
+    addImageSprite(costHint, `${UI}icon_gacha_coin_3d.png`, (sp) => {
+      sp.anchor.set(0.5); sp.width = 26; sp.height = 26; sp.x = -26;
     });
-    coinBtn.position.set(-158, ctaY);
+    const costTxt = new PIXI.Text(`${CAPSULE_COIN_COST}`, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 22,
+      fontWeight: 'bold',
+      fill: ToyCollectionManager.coins >= CAPSULE_COIN_COST ? 0x168A3E : 0xB86204,
+    }));
+    costTxt.anchor.set(0, 0.5);
+    costTxt.position.set(-8, 0);
+    costHint.addChild(costTxt);
+    this._contentLayer.addChild(costHint);
+
+    // Externalized daily free count above right button
+    const freeRem = ToyCollectionManager.adPullsRemainingToday;
+    const freeHint = new PIXI.Text(freeRem > 0 ? `今日剩 ${freeRem} 次` : '明日重置', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(), fontSize: 19, fontWeight: 'bold', fill: freeRem > 0 ? 0xB86204 : 0x6B8AB0,
+    }));
+    freeHint.anchor.set(0.5);
+    freeHint.position.set(halfBtnW / 2 + 12, hintY);
+    this._contentLayer.addChild(freeHint);
+
+    const canCoin = ToyCollectionManager.coins >= CAPSULE_COIN_COST;
+    const coinBtn = createJellyButton({
+      label: '扭一次',
+      variant: canCoin ? 'jade' : 'linen',
+      width: halfBtnW,
+      height: 78,
+      fontSize: 30,
+      onTap: () => { void this._handlePull('coins'); },
+    });
+    coinBtn.position.set(-halfBtnW / 2 - 12, btnY);
     this._contentLayer.addChild(coinBtn);
 
-    const adLeft = ToyCollectionManager.adPullsRemainingToday;
     const adBtn = createJellyButton({
-      label: adLeft > 0 ? `免费扭蛋 (${adLeft}/${DAILY_AD_PULL_LIMIT})` : '今日免费已满',
-      variant: adLeft > 0 ? 'honey' : 'linen',
-      width: 300,
+      label: freeRem > 0 ? '免费抽' : '今日已满',
+      variant: freeRem > 0 ? 'honey' : 'linen',
+      width: halfBtnW,
       height: 78,
-      fontSize: 23,
-      adTicket: adLeft > 0,
-      onTap: () => void this._handlePull('ad'),
+      fontSize: 30,
+      adTicket: freeRem > 0,
+      onTap: () => { void this._handlePull('ad'); },
     });
-    adBtn.position.set(158, ctaY);
+    adBtn.position.set(halfBtnW / 2 + 12, btnY);
     this._contentLayer.addChild(adBtn);
-
-    // ── 4. Compact Today's Watch Reward Strip (静默联动激励视频完播) ──
-    const watchY = ctaY + 62;
-    const watchBg = new PIXI.Graphics();
-    watchBg.beginFill(0xF0F7FF, 1);
-    watchBg.lineStyle(1.8, 0xCFE6FA, 1);
-    watchBg.drawRoundedRect(-innerW / 2, watchY, innerW, 74, 20);
-    watchBg.endFill();
-    this._contentLayer.addChild(watchBg);
-
-    const wTitle = new PIXI.Text('今日观影福袋', new PIXI.TextStyle({
-      fontFamily: getHeavyFont(), fontSize: 18, fontWeight: 'bold', fill: 0x1A3D6B,
-    }));
-    wTitle.anchor.set(0, 0.5);
-    wTitle.position.set(-innerW / 2 + 18, watchY + 24);
-    this._contentLayer.addChild(wTitle);
-
-    const wCount = new PIXI.Text(`已看 ${ToyCollectionManager.adsWatchedToday}/5 次`, new PIXI.TextStyle({
-      fontFamily: getHeavyFont(), fontSize: 15, fontWeight: 'bold', fill: 0x4E7299,
-    }));
-    wCount.anchor.set(0, 0.5);
-    wCount.position.set(-innerW / 2 + 18, watchY + 50);
-    this._contentLayer.addChild(wCount);
-
-    let wx = -innerW / 2 + 168;
-    const wPillW = 142;
-    for (const tier of DAILY_WATCH_TIERS) {
-      const claimed = ToyCollectionManager.isWatchTierClaimed(tier.count);
-      const claimable = ToyCollectionManager.canClaimWatchTier(tier.count);
-      const tp = new PIXI.Container();
-      tp.position.set(wx + wPillW / 2, watchY + 37);
-      tp.eventMode = 'static';
-      tp.cursor = claimable ? 'pointer' : 'default';
-      tp.hitArea = new PIXI.RoundedRectangle(-wPillW / 2, -26, wPillW, 52, 16);
-
-      const tg = new PIXI.Graphics();
-      if (claimable) {
-        tg.lineStyle(2.5, 0xFFFFFF, 1);
-        tg.beginFill(0x2ED658, 1);
-      } else if (claimed) {
-        tg.lineStyle(1.5, 0xCBD5E1, 1);
-        tg.beginFill(0xE2ECF5, 1);
-      } else {
-        tg.lineStyle(1.5, 0xBFDBF7, 1);
-        tg.beginFill(0xFFFFFF, 1);
-      }
-      tg.drawRoundedRect(-wPillW / 2, -24, wPillW, 48, 16);
-      tg.endFill();
-      tp.addChild(tg);
-
-      const l1 = new PIXI.Text(claimable ? `领 ${tier.label}` : `${tier.count}次 · ${tier.label}`, new PIXI.TextStyle({
-        fontFamily: getHeavyFont(),
-        fontSize: 13.5,
-        fontWeight: 'bold',
-        fill: claimable ? 0xFFFFFF : claimed ? 0x64748B : 0x1A3D6B,
-      }));
-      l1.anchor.set(0.5);
-      l1.y = claimable ? 0 : -1;
-      tp.addChild(l1);
-
-      if (claimed) {
-        l1.text = `${tier.count}次 已领`;
-      }
-
-      if (claimable) {
-        tp.on('pointertap', () => {
-          const got = ToyCollectionManager.claimWatchTier(tier.count);
-          if (got) {
-            AudioManager.play('propSuccess');
-            Platform.showToast(`领取观影福袋：${got.label}`, 'success');
-            this._renderContent();
-          }
-        });
-      }
-      this._contentLayer.addChild(tp);
-      wx += wPillW + 10;
-    }
   }
 
-  private _buildToyCard(toy: ToyDef, w: number, h: number, idx: number): PIXI.Container {
-    const qty = ToyCollectionManager.getOwnedQty(toy.id);
-    const owned = qty > 0;
-    const style = RARITY_STYLE[toy.rarity];
+  private _renderRewardsTab(startY: number): void {
+    const innerW = PANEL_W - 84;
+    let curY = startY;
+
+    // ── Section A: 图鉴里程碑 (2x2 Boutique 9-Slice Cards + Icon-First Rewards) ──
+    const mTitle = new PIXI.Text('图鉴里程碑', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(), fontSize: 23, fontWeight: 'bold', fill: 0x1A3D6B,
+    }));
+    mTitle.position.set(-innerW / 2 + 4, curY);
+    this._contentLayer.addChild(mTitle);
+
+    const mProg = new PIXI.Text(`已集齐 ${ToyCollectionManager.ownedCount} / ${ToyCollectionManager.totalCount}`, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(), fontSize: 20, fontWeight: 'bold', fill: 0x2467A8,
+    }));
+    mProg.anchor.set(1, 0);
+    mProg.position.set(innerW / 2 - 4, curY + 2);
+    this._contentLayer.addChild(mProg);
+    curY += 38;
+
+    const mGap = 16;
+    const mCardW = Math.floor((innerW - mGap) / 2);
+    const mCardH = 172;
+    COLLECTION_MILESTONES.forEach((m, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const cx = -innerW / 2 + mCardW / 2 + col * (mCardW + mGap);
+      const cy = curY + mCardH / 2 + row * (mCardH + mGap);
+      this._contentLayer.addChild(this._buildMilestoneCard(m, mCardW, mCardH, cx, cy));
+    });
+
+    curY += mCardH * 2 + mGap + 24;
+    const midDiv = createDividerLine(innerW);
+    midDiv.y = curY;
+    this._contentLayer.addChild(midDiv);
+    curY += 20;
+
+    // ── Section B: 每日观影礼 (3-Column Boutique 9-Slice Cards + Icon-First Rewards) ──
+    const wTitle = new PIXI.Text('每日观影礼', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(), fontSize: 23, fontWeight: 'bold', fill: 0x1A3D6B,
+    }));
+    wTitle.position.set(-innerW / 2 + 4, curY);
+    this._contentLayer.addChild(wTitle);
+
+    const wProg = new PIXI.Text(`今日 ${ToyCollectionManager.adsWatchedToday} / 5`, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(), fontSize: 20, fontWeight: 'bold', fill: 0xB86204,
+    }));
+    wProg.anchor.set(1, 0);
+    wProg.position.set(innerW / 2 - 4, curY + 2);
+    this._contentLayer.addChild(wProg);
+    curY += 38;
+
+    const wGap = 14;
+    const wCardW = Math.floor((innerW - wGap * 2) / 3);
+    const wCardH = 196;
+    DAILY_WATCH_TIERS.forEach((t, idx) => {
+      const cx = -innerW / 2 + wCardW / 2 + idx * (wCardW + wGap);
+      const cy = curY + wCardH / 2;
+      this._contentLayer.addChild(this._buildWatchCard(t, wCardW, wCardH, cx, cy));
+    });
+
+    curY += wCardH + 34;
+
+    // ── Section C: Frameless Shard Pity Indicator (Pure visual pips!) ──
+    const pityRow = new PIXI.Container();
+    pityRow.y = Math.min(PANEL_H / 2 - 48, curY);
+    const shards = ToyCollectionManager.dupShards;
+    const pLbl = new PIXI.Text('重复星尘保底', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(), fontSize: 20, fontWeight: 'bold', fill: 0x4E7299,
+    }));
+    pLbl.anchor.set(1, 0.5);
+    pLbl.x = -56;
+    pityRow.addChild(pLbl);
+
+    for (let i = 0; i < SHARDS_PER_BONUS_PROP; i++) {
+      const filled = i < shards;
+      const pip = new PIXI.Graphics();
+      pip.lineStyle(2, filled ? 0xD9820B : 0xB6D4EE, 1);
+      pip.beginFill(filled ? 0xFFD23F : 0xE5F1FC, 1);
+      pip.drawCircle(-28 + i * 28, 0, 9.5);
+      pip.endFill();
+      pityRow.addChild(pip);
+    }
+
+    const pTail = new PIXI.Text('满 3 送道具', new PIXI.TextStyle({
+      fontFamily: getHeavyFont(), fontSize: 20, fontWeight: 'bold', fill: 0xB86204,
+    }));
+    pTail.anchor.set(0, 0.5);
+    pTail.x = 56;
+    pityRow.addChild(pTail);
+    this._contentLayer.addChild(pityRow);
+  }
+
+  private _buildMilestoneCard(m: CollectionMilestoneDef, w: number, h: number, cx: number, cy: number): PIXI.Container {
+    const claimed = ToyCollectionManager.isMilestoneClaimed(m.count);
+    const claimable = ToyCollectionManager.canClaimMilestone(m.count);
 
     const card = new PIXI.Container();
-    const bg = new PIXI.Graphics();
-    bg.lineStyle(owned ? 2.5 : 1.5, owned ? style.rim : 0xD8E6F5, 1);
-    bg.beginFill(owned ? style.bg : 0xF1F6FC, 1);
-    bg.drawRoundedRect(0, 0, w, h, 22);
-    bg.endFill();
-    card.addChild(bg);
+    card.position.set(cx, cy);
+    card.addChild(createBoutiqueCard(claimable ? 'gold' : 'porcelain', w, h));
+
+    // Top row: concise target + title (bare text hierarchy!)
+    const header = new PIXI.Text(`${m.count}款 · ${m.title}`, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 19,
+      fontWeight: 'bold',
+      fill: claimable ? 0x9A4B04 : 0x1A3D6B,
+    }));
+    header.anchor.set(0.5, 0.5);
+    header.y = -h / 2 + 26;
+    card.addChild(header);
+
+    // Center-left: Real 3D Icon Reward Cluster (ZERO text strings!)
+    const rewardItems: RewardIconItem[] = [];
+    if (m.allProps) rewardItems.push({ kind: 'allProps', count: m.allProps });
+    if (m.prop) rewardItems.push({ kind: m.prop.type, count: m.prop.count });
+    if (m.coins > 0) rewardItems.push({ kind: 'coin', count: m.coins });
+
+    const cluster = createRewardIconCluster(rewardItems, {
+      iconSize: rewardItems.length === 1 ? 56 : 46,
+      gap: 14,
+      fontSize: 18,
+    });
+    cluster.position.set(-44, 14);
+    if (claimed) cluster.alpha = 0.55;
+    card.addChild(cluster);
+
+    // Right side: Claim button / 3D Emerald Checkmark Stamp / bare progress
+    if (claimed) {
+      const stamp = createClaimedStamp(54);
+      stamp.position.set(w / 2 - 52, 16);
+      card.addChild(stamp);
+    } else if (claimable) {
+      const btn = createJellyButton({
+        label: '领取',
+        variant: 'jade',
+        width: 98,
+        height: 48,
+        fontSize: 22,
+        onTap: () => {
+          const reward = ToyCollectionManager.claimMilestone(m.count);
+          if (reward) {
+            AudioManager.play('propSuccess');
+            Platform.showToast(`解锁称号「${reward.title}」`, 'success');
+            this._renderAll();
+          }
+        },
+      });
+      btn.position.set(w / 2 - 62, 16);
+      card.addChild(btn);
+    } else {
+      const prog = new PIXI.Text(`${ToyCollectionManager.ownedCount}/${m.count}`, new PIXI.TextStyle({
+        fontFamily: getHeavyFont(), fontSize: 21, fontWeight: 'bold', fill: 0x6A8DB3,
+      }));
+      prog.anchor.set(0.5);
+      prog.position.set(w / 2 - 52, 16);
+      card.addChild(prog);
+    }
+
+    return card;
+  }
+
+  private _buildWatchCard(t: WatchTierDef, w: number, h: number, cx: number, cy: number): PIXI.Container {
+    const claimed = ToyCollectionManager.isWatchTierClaimed(t.count);
+    const claimable = ToyCollectionManager.canClaimWatchTier(t.count);
+
+    const card = new PIXI.Container();
+    card.position.set(cx, cy);
+    card.addChild(createBoutiqueCard(claimable ? 'gold' : 'porcelain', w, h));
+
+    const top = new PIXI.Text(`看 ${t.count} 次`, new PIXI.TextStyle({
+      fontFamily: getHeavyFont(),
+      fontSize: 20,
+      fontWeight: 'bold',
+      fill: claimable ? 0x9A4B04 : 0x1A3D6B,
+    }));
+    top.anchor.set(0.5);
+    top.y = -h / 2 + 26;
+    card.addChild(top);
+
+    const rewardItems: RewardIconItem[] = [];
+    if (t.prop) rewardItems.push({ kind: t.prop.type, count: t.prop.count });
+    if (t.coins > 0) rewardItems.push({ kind: 'coin', count: t.coins });
+
+    const cluster = createRewardIconCluster(rewardItems, {
+      iconSize: rewardItems.length === 1 ? 56 : 44,
+      gap: 10,
+      fontSize: 18,
+    });
+    cluster.position.set(0, -6);
+    if (claimed) cluster.alpha = 0.55;
+    card.addChild(cluster);
+
+    if (claimed) {
+      const stamp = createClaimedStamp(46);
+      stamp.position.set(0, h / 2 - 36);
+      card.addChild(stamp);
+    } else if (claimable) {
+      const btn = createJellyButton({
+        label: '领取',
+        variant: 'jade',
+        width: 118,
+        height: 44,
+        fontSize: 22,
+        onTap: () => {
+          const got = ToyCollectionManager.claimWatchTier(t.count);
+          if (got) {
+            AudioManager.play('propSuccess');
+            Platform.showToast('观影好礼已到账', 'success');
+            this._renderAll();
+          }
+        },
+      });
+      btn.position.set(0, h / 2 - 36);
+      card.addChild(btn);
+    } else {
+      const prog = new PIXI.Text(`${Math.min(t.count, ToyCollectionManager.adsWatchedToday)} / ${t.count}`, new PIXI.TextStyle({
+        fontFamily: getHeavyFont(), fontSize: 19, fontWeight: 'bold', fill: 0x6A8DB3,
+      }));
+      prog.anchor.set(0.5);
+      prog.position.set(0, h / 2 - 32);
+      card.addChild(prog);
+    }
+
+    return card;
+  }
+
+  private _buildToyCard(toy: ToyDef, w: number, h: number, x: number, y: number, phaseIdx: number): PIXI.Container {
+    const qty = ToyCollectionManager.getOwnedQty(toy.id);
+    const owned = qty > 0;
+    const card = new PIXI.Container();
+    card.position.set(x, y);
+
+    // 4x Supersampled 9-Slice Boutique Card (porcelain / violet / gold / locked niche — ZERO drawRoundedRect!)
+    const shell = createBoutiqueCard(owned ? RARITY_CARD[toy.rarity] : 'locked', w, h);
+    shell.position.set(w / 2, h / 2);
+    card.addChild(shell);
 
     if (owned) {
-      // Rarity tag top-left
-      const tag = new PIXI.Graphics();
-      tag.beginFill(style.labelColor, 0.92);
-      tag.drawRoundedRect(10, 10, 44, 22, 11);
-      tag.endFill();
-      card.addChild(tag);
-
-      const tagTxt = new PIXI.Text(style.label, new PIXI.TextStyle({
-        fontFamily: getHeavyFont(), fontSize: 12, fontWeight: 'bold', fill: 0xFFFFFF,
+      // Bare rarity word top-left (no ugly tiny capsule box!) + bare ×N count top-right
+      const rs = RARITY_LABEL[toy.rarity];
+      const rTxt = new PIXI.Text(rs.text, new PIXI.TextStyle({
+        fontFamily: getHeavyFont(), fontSize: 14, fontWeight: 'bold', fill: rs.color,
       }));
-      tagTxt.anchor.set(0.5);
-      tagTxt.position.set(32, 21);
-      card.addChild(tagTxt);
+      rTxt.position.set(16, 12);
+      card.addChild(rTxt);
 
-      // Quantity badge top-right
       if (qty > 1) {
         const qTxt = new PIXI.Text(`×${qty}`, new PIXI.TextStyle({
-          fontFamily: getHeavyFont(), fontSize: 15, fontWeight: 'bold', fill: style.labelColor,
+          fontFamily: getHeavyFont(), fontSize: 16, fontWeight: 'bold', fill: 0xB86204,
         }));
-        qTxt.anchor.set(1, 0.5);
-        qTxt.position.set(w - 12, 21);
+        qTxt.anchor.set(1, 0);
+        qTxt.position.set(w - 14, 11);
         card.addChild(qTxt);
       }
 
-      const iconWrap = new PIXI.Container();
-      iconWrap.position.set(w / 2, 76);
-      card.addChild(iconWrap);
-      this._mountToyTexture(iconWrap, toy, 92);
-      this._floatNodes.push({ node: iconWrap, baseY: 76, phase: idx * 0.8 });
+      const hero = new PIXI.Container();
+      hero.position.set(w / 2, 86);
+      this._mountToyTexture(hero, toy, 102);
+      card.addChild(hero);
+      this._floatNodes.push({ node: hero, baseY: 86, phase: phaseIdx * 0.65 });
 
       const name = new PIXI.Text(toy.name, new PIXI.TextStyle({
-        fontFamily: getHeavyFont(), fontSize: 16, fontWeight: 'bold', fill: 0x1A3D6B,
+        fontFamily: getHeavyFont(), fontSize: 19, fontWeight: 'bold', fill: 0x1A3D6B,
       }));
       name.anchor.set(0.5);
-      name.position.set(w / 2, h - 28);
+      name.position.set(w / 2, h - 26);
+      name.scale.set(Math.min(1, (w - 22) / Math.max(1, name.width)));
       card.addChild(name);
     } else {
-      const qCircle = new PIXI.Graphics();
-      qCircle.beginFill(0xDCEAF8, 1);
-      qCircle.drawCircle(w / 2, 76, 36);
-      qCircle.endFill();
-      card.addChild(qCircle);
-
+      // Frosted niche mystery silhouette — ZERO flat drawn circle, ZERO '待解锁' noise!
       const qMark = new PIXI.Text('?', new PIXI.TextStyle({
-        fontFamily: getHeavyFont(), fontSize: 44, fontWeight: 'bold', fill: 0x8CB2D8,
+        fontFamily: getHeavyFont(),
+        fontSize: 58,
+        fontWeight: 'bold',
+        fill: 0x9BBCE0,
+        dropShadow: true,
+        dropShadowColor: 0xFFFFFF,
+        dropShadowDistance: 2,
+        dropShadowAngle: Math.PI / 2,
       }));
       qMark.anchor.set(0.5);
-      qMark.position.set(w / 2, 76);
+      qMark.position.set(w / 2, h / 2 - 4);
       card.addChild(qMark);
-
-      const locked = new PIXI.Text('待解锁', new PIXI.TextStyle({
-        fontFamily: getHeavyFont(), fontSize: 15, fontWeight: 'bold', fill: 0x7A9ABB,
-      }));
-      locked.anchor.set(0.5);
-      locked.position.set(w / 2, h - 28);
-      card.addChild(locked);
     }
 
     return card;
@@ -624,115 +809,111 @@ export class ToyCollectionOverlay extends PIXI.Container {
     });
 
     const hero = new PIXI.Container();
-    hero.position.set(cx, cy - 58);
-    hero.scale.set(0.01);
+    hero.position.set(cx, cy - 88);
     hero.visible = false;
-    if (res.toy) this._mountToyTexture(hero, res.toy, 178);
+    hero.scale.set(0.2);
+    if (res.toy) this._mountToyTexture(hero, res.toy, 196);
     this._revealLayer.addChild(hero);
     this._revealHero = hero;
 
     const info = new PIXI.Container();
-    info.position.set(cx, cy + 190);
+    info.position.set(cx, cy + 168);
+    info.visible = false;
     info.alpha = 0;
+
+    const rs = RARITY_LABEL[res.toy!.rarity];
+    const badgeTxt = new PIXI.Text(res.isNew ? `新藏品 · ${rs.text}` : `重复转化 · 星尘 +${res.shardsGained || 1}`, createCandyTextStyle({
+      fontSize: 25,
+      fill: res.isNew ? ['#FFFDF4', '#FFE159'] : '#BAE6FD',
+      stroke: 0x0C3482,
+      strokeThickness: 4.5,
+      shadowDistance: 2,
+    }));
+    badgeTxt.anchor.set(0.5);
+    badgeTxt.y = -24;
+    info.addChild(badgeTxt);
+
+    const toyName = new PIXI.Text(res.toy!.name, createCandyTextStyle({
+      fontSize: 44,
+      fill: ['#FFFFFF', '#FFE87A'],
+      stroke: 0x0D3688,
+      strokeThickness: 7,
+      shadowColor: 0x071C4F,
+      shadowDistance: 3.5,
+    }));
+    toyName.anchor.set(0.5);
+    toyName.y = 26;
+    info.addChild(toyName);
+
+    if (res.shardBonusProp) {
+      const bonus = new PIXI.Text(`星尘满额 · 获赠 ${res.shardBonusProp.name} ×1`, createCandyTextStyle({
+        fontSize: 22,
+        fill: '#A7F3D0',
+        stroke: 0x065F46,
+        strokeThickness: 4,
+        shadowDistance: 1.5,
+      }));
+      bonus.anchor.set(0.5);
+      bonus.y = 74;
+      info.addChild(bonus);
+    }
+
+    const okBtn = createJellyButton({
+      label: '收下啦',
+      variant: 'jade',
+      width: 300,
+      height: 82,
+      fontSize: 32,
+      onTap: () => {
+        this._revealActive = false;
+        this._revealLayer.visible = false;
+        this._renderAll();
+        EventBus.emit('collection:changed');
+      },
+    });
+    okBtn.y = res.shardBonusProp ? 142 : 120;
+    info.addChild(okBtn);
     this._revealLayer.addChild(info);
     this._revealInfo = info;
 
-    if (res.toy) {
-      const st = RARITY_STYLE[res.toy.rarity];
-      const badgeStr = res.isNew ? `✨ 新藏品 · ${st.label}` : `已拥有 · 星尘 +${res.shardsGained ?? 1}`;
-      const badge = new PIXI.Text(badgeStr, createCandyTextStyle({
-        fontSize: 26,
-        fill: res.isNew ? ['#FFFFFF', '#FFE875'] : '#CBE8FF',
-        stroke: res.isNew ? 0x8F4C04 : 0x0B2D70,
-        strokeThickness: 5,
-        shadowDistance: 2,
-      }));
-      badge.anchor.set(0.5);
-      badge.y = -32;
-      info.addChild(badge);
-
-      const tName = new PIXI.Text(res.toy.name, createCandyTextStyle({
-        fontSize: 44,
-        fill: ['#FFFFFF', res.toy.rarity === 'legend' ? '#FFE169' : '#E0F2FE'],
-        stroke: 0x0C3482,
-        strokeThickness: 7,
-        shadowDistance: 3,
-      }));
-      tName.anchor.set(0.5);
-      tName.y = 24;
-      info.addChild(tName);
-
-      if (res.shardBonusProp) {
-        const bonusTxt = new PIXI.Text(`星尘满额！额外送【${res.shardBonusProp.name}×1】`, createCandyTextStyle({
-          fontSize: 22,
-          fill: '#FFE875',
-          stroke: 0x8F4705,
-          strokeThickness: 4,
-          shadowDistance: 1.5,
-        }));
-        bonusTxt.anchor.set(0.5);
-        bonusTxt.y = 76;
-        info.addChild(bonusTxt);
-      }
-
-      const okBtn = createJellyButton({
-        label: '收下啦',
-        variant: 'jade',
-        width: 300,
-        height: 82,
-        fontSize: 30,
-        onTap: () => {
-          this._revealActive = false;
-          this._revealLayer.visible = false;
-          this._renderContent();
-        },
-      });
-      okBtn.y = res.shardBonusProp ? 148 : 118;
-      info.addChild(okBtn);
-    }
-
-    AudioManager.play('gachaRoll');
+    AudioManager.play('gachaRoll', { volumeMul: 0.9 });
   }
 
-  update(dt: number): void {
-    if (!this.visible || this.destroyed) return;
-    this._clock += dt;
+  private _updateReveal(dt: number): void {
+    this._revealClock += dt;
+    const t = this._revealClock;
 
-    for (const f of this._floatNodes) {
-      if (!f.node.destroyed) {
-        f.node.y = f.baseY + Math.sin(this._clock * 2.8 + f.phase) * 3.5;
+    if (!this._revealPopped) {
+      if (this._revealCapsuleClosed && !this._revealCapsuleClosed.destroyed) {
+        const amp = Math.min(1, t / 0.45);
+        this._revealCapsuleClosed.rotation = Math.sin(t * 32) * 0.20 * amp;
+        const s = 1 + Math.sin(t * 16) * 0.06 * amp;
+        this._revealCapsuleClosed.scale.set(
+          (248 / Math.max(1, this._revealCapsuleClosed.texture.width || 248)) * s,
+          (248 / Math.max(1, this._revealCapsuleClosed.texture.height || 248)) * s,
+        );
       }
-    }
-
-    if (this._revealActive) {
-      this._revealClock += dt;
-      if (!this._revealPopped) {
-        if (this._revealCapsuleClosed && !this._revealCapsuleClosed.destroyed) {
-          const shake = Math.sin(this._revealClock * 42) * 0.14 * Math.min(1, this._revealClock / 0.2);
-          this._revealCapsuleClosed.rotation = shake;
-          const sq = 1 + Math.sin(this._revealClock * 28) * 0.05;
-          this._revealCapsuleClosed.scale.set(sq, 2 - sq);
+      if (t >= 0.56) {
+        this._revealPopped = true;
+        if (this._revealCapsuleClosed) this._revealCapsuleClosed.visible = false;
+        if (this._revealCapsuleOpen) this._revealCapsuleOpen.visible = true;
+        if (this._revealHero) {
+          this._revealHero.visible = true;
+          TweenManager.to({ target: this._revealHero.scale, props: { x: 1, y: 1 }, duration: 0.36, ease: Ease.easeOutBack });
         }
-        if (this._revealClock >= 0.56) {
-          this._revealPopped = true;
-          AudioManager.play('propSuccess');
-          Platform.vibrateShort('medium');
-          if (this._revealCapsuleClosed) this._revealCapsuleClosed.visible = false;
-          if (this._revealCapsuleOpen) this._revealCapsuleOpen.visible = true;
-          if (this._revealHero) {
-            this._revealHero.visible = true;
-            TweenManager.to({ target: this._revealHero.scale, props: { x: 1, y: 1 }, duration: 0.36, ease: Ease.easeOutBack });
-          }
-          if (this._revealGlow) {
-            TweenManager.to({ target: this._revealGlow.scale, props: { x: 1.45, y: 1.45 }, duration: 0.38, ease: Ease.easeOutQuad });
-          }
-          if (this._revealInfo) {
-            TweenManager.to({ target: this._revealInfo, props: { alpha: 1 }, duration: 0.24, delay: 0.14 });
-          }
+        if (this._revealInfo) {
+          this._revealInfo.visible = true;
+          TweenManager.to({ target: this._revealInfo, props: { alpha: 1 }, duration: 0.24, delay: 0.10 });
         }
-      } else if (this._revealHero && !this._revealHero.destroyed) {
-        const baseY = Math.round(Game.logicHeight * 0.48) - 58;
-        this._revealHero.y = baseY + Math.sin(this._revealClock * 3.2) * 7;
+        AudioManager.play(this._revealResult?.toy?.rarity === 'legend' ? 'victory' : 'eliminateBig');
+        Platform.vibrateShort('medium');
+      }
+    } else {
+      if (this._revealGlow && !this._revealGlow.destroyed) {
+        this._revealGlow.rotation += dt * 0.45;
+      }
+      if (this._revealHero && !this._revealHero.destroyed) {
+        this._revealHero.y = Math.round(Game.logicHeight * 0.48) - 88 + Math.sin((t - 0.56) * 3.4) * 7;
       }
     }
   }

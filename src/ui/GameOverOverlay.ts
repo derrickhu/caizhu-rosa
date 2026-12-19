@@ -136,27 +136,21 @@ export class GameOverOverlay extends PIXI.Container {
     scoreWrap.addChild(bestTxt);
 
     if (coinsEarned > 0) {
-      const cPill = new PIXI.Container();
-      cPill.y = 104;
-      const cg = new PIXI.Graphics();
-      cg.lineStyle(2, 0xFFE696, 0.95);
-      cg.beginFill(0x0B2B73, 0.88);
-      cg.drawRoundedRect(-90, -18, 180, 36, 18);
-      cg.endFill();
-      cPill.addChild(cg);
+      const cRow = new PIXI.Container();
+      cRow.y = 104;
       const ci = new PIXI.Container();
-      ci.position.set(-54, 0);
-      cPill.addChild(ci);
+      ci.position.set(-34, 0);
+      cRow.addChild(ci);
       addImageSprite(ci, 'subpkg_assets/images/ui/icon_gacha_coin_3d.png', sp => {
-        sp.anchor.set(0.5); sp.width = 28; sp.height = 28;
+        sp.anchor.set(0.5); sp.width = 38; sp.height = 38;
       });
-      const ct = new PIXI.Text(`+${coinsEarned} 扭蛋币`, createCandyTextStyle({
-        fontSize: 18, fill: '#FFE985', stroke: 0x08235C, strokeThickness: 3, shadowDistance: 1,
+      const ct = new PIXI.Text(`+${coinsEarned}`, createCandyTextStyle({
+        fontSize: 28, fill: ['#FFFFFF', '#FFE985'], stroke: 0x08235C, strokeThickness: 5, shadowDistance: 2,
       }));
       ct.anchor.set(0, 0.5);
-      ct.position.set(-34, -1);
-      cPill.addChild(ct);
-      scoreWrap.addChild(cPill);
+      ct.position.set(-6, -1);
+      cRow.addChild(ct);
+      scoreWrap.addChild(cRow);
     }
 
     this._btnLayer.x = cx;

@@ -38,13 +38,22 @@ async function main() {
       await sleep(950);
       await cdp.shot('01_home_16x9.png');
 
-      // 03. Toy Collection Hall
+      // 03. Toy Collection Hall — Tab 1: Gallery Showcase
       await cdp.eval(`(() => {
         const api = window.__CAIZHU_QA_API__;
         api.homeScene._openCollectionOverlay();
+        api.homeScene._collectionOverlay.setTab('gallery');
       })()`);
       await sleep(750);
       await cdp.shot('03_toy_collection_16x9.png');
+
+      // 03b. Toy Collection Hall — Tab 2: Icon-First Milestones & Daily Watch Chests
+      await cdp.eval(`(() => {
+        const api = window.__CAIZHU_QA_API__;
+        api.homeScene._collectionOverlay.setTab('rewards');
+      })()`);
+      await sleep(600);
+      await cdp.shot('03b_toy_rewards_16x9.png');
 
       // 04. Capsule Open Reveal Ceremony
       await cdp.eval(`(async () => {
@@ -105,8 +114,9 @@ async function main() {
         const api = window.__CAIZHU_QA_API__;
         api.levelScene._cancelTargetingProp();
         api.levelScene._pauseOverlay.show({
-          hintText: '退出或重开将失去当前 3 连胜加成',
+          hintText: '退出将失去 3 连胜',
           hintColor: 0xC2410C,
+          showFlame: true,
           onRestart: () => {},
           onHome: () => {},
         });

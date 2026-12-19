@@ -2,14 +2,17 @@ import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { TweenManager, Ease } from '@/core/TweenManager';
 import { getHeavyFont } from '@/utils/fontLoader';
-import { createCreamModalPanel, createJellyButton } from '@/ui/NineSliceUi';
+import { addImageSprite } from '@/utils/imageTexture';
+import { createCreamModalPanel, createDividerLine, createJellyButton } from '@/ui/NineSliceUi';
 
-const PANEL_W = 508;
-const PANEL_H = 516;
+const PANEL_W = 500;
+const PANEL_H = 492;
 
+/** Frameless Pearl-Porcelain Pause Modal (ZERO procedural elliptical text pill!). */
 export class ClassicExitOverlay extends PIXI.Container {
   private _panel: PIXI.Container;
-  private _titleText: PIXI.Text | null = null;
+  private _hintRow: PIXI.Container;
+  private _hintFlame: PIXI.Container;
   private _hintText: PIXI.Text;
   private _onRestart: (() => void) | null = null;
   private _onHome: (() => void) | null = null;
@@ -41,39 +44,47 @@ export class ClassicExitOverlay extends PIXI.Container {
     });
     this._panel.addChild(shell);
 
-    const hintPill = new PIXI.Graphics();
-    hintPill.beginFill(0xEAF4FF, 1);
-    hintPill.drawRoundedRect(-196, -158, 392, 42, 21);
-    hintPill.endFill();
-    this._panel.addChild(hintPill);
+    // Frameless concise status line directly on pearl porcelain + hairline divider
+    this._hintRow = new PIXI.Container();
+    this._hintRow.y = -134;
+    this._panel.addChild(this._hintRow);
 
-    const hint = new PIXI.Text('当前棋盘进度已自动保存在本地', new PIXI.TextStyle({
+    this._hintFlame = new PIXI.Container();
+    this._hintFlame.visible = false;
+    addImageSprite(this._hintFlame, 'subpkg_assets/images/ui/icon_streak_flame_3d.png', (sp) => {
+      sp.anchor.set(0.5); sp.width = 28; sp.height = 28;
+    });
+    this._hintRow.addChild(this._hintFlame);
+
+    this._hintText = new PIXI.Text('进度已自动保存', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
-      fontSize: 20,
+      fontSize: 22,
       fontWeight: 'bold',
       fill: 0x2B578C,
     }));
-    hint.anchor.set(0.5);
-    hint.y = -137;
-    this._panel.addChild(hint);
-    this._hintText = hint;
+    this._hintText.anchor.set(0.5);
+    this._hintRow.addChild(this._hintText);
+
+    const div = createDividerLine(380);
+    div.y = -102;
+    this._panel.addChild(div);
 
     const continueBtn = createJellyButton({
       label: '继续游戏',
       variant: 'jade',
       width: 356,
       height: 82,
-      fontSize: 29,
+      fontSize: 30,
       onTap: () => this.hide(),
     });
-    continueBtn.y = -48;
+    continueBtn.y = -38;
     this._panel.addChild(continueBtn);
 
     const restartBtn = createJellyButton({
       label: '重新开始',
       variant: 'linen',
       width: 356,
-      height: 78,
+      height: 76,
       fontSize: 28,
       onTap: () => {
         const restart = this._onRestart;
@@ -81,14 +92,14 @@ export class ClassicExitOverlay extends PIXI.Container {
         restart?.();
       },
     });
-    restartBtn.y = 54;
+    restartBtn.y = 60;
     this._panel.addChild(restartBtn);
 
     const homeBtn = createJellyButton({
       label: '返回首页',
       variant: 'linen',
       width: 356,
-      height: 78,
+      height: 76,
       fontSize: 28,
       onTap: () => {
         const home = this._onHome;
@@ -100,12 +111,20 @@ export class ClassicExitOverlay extends PIXI.Container {
     this._panel.addChild(homeBtn);
   }
 
-  show(handlers: { onRestart: () => void; onHome: () => void; hintText?: string; hintColor?: number }): void {
+  show(handlers: { onRestart: () => void; onHome: () => void; hintText?: string; hintColor?: number; showFlame?: boolean }): void {
     this._onRestart = handlers.onRestart;
     this._onHome = handlers.onHome;
-    if (this._hintText) {
-      this._hintText.text = handlers.hintText ?? '当前棋盘进度已自动保存在本地';
-      this._hintText.style.fill = handlers.hintColor ?? 0x2B578C;
+    const text = handlers.hintText ?? '进度已自动保存';
+    this._hintText.text = text;
+    this._hintText.style.fill = handlers.hintColor ?? 0x2B578C;
+
+    const showFlame = Boolean(handlers.showFlame || (handlers.hintColor && handlers.hintColor !== 0x2B578C));
+    this._hintFlame.visible = showFlame;
+    if (showFlame) {
+      this._hintText.x = 16;
+      this._hintFlame.x = -this._hintText.width / 2 - 4;
+    } else {
+      this._hintText.x = 0;
     }
 
     if (this.parent) this.parent.addChild(this);

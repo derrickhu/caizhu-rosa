@@ -19,7 +19,8 @@ import { LevelManager } from '@/managers/LevelManager';
 import { getOrbFrameTexture } from '@/utils/orbLoader';
 import { addImageSprite } from '@/utils/imageTexture';
 import { workshopButton, workshopShortcut, counterNav } from '@/ui/WorkshopControls';
-import { createPillSliceBox, attachButtonGlossSheen } from '@/ui/NineSliceUi';
+import { createBoutiquePill, createPillSliceBox, attachButtonGlossSheen } from '@/ui/NineSliceUi';
+import { BallSprite } from '@/gameobjects/BallSprite';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import { TweenManager, Ease } from '@/core/TweenManager';
 
@@ -66,7 +67,7 @@ export class HomeScene implements Scene {
   private _collectionOverlay: ToyCollectionOverlay | null = null;
   private _dailyOverlay: DailyChallengeOverlay | null = null;
   private _coinValText: PIXI.Text | null = null;
-  private _gachaTagBg: PIXI.Graphics | null = null;
+  private _gachaTagBgWrap: PIXI.Container | null = null;
   private _gachaTagTxt: PIXI.Text | null = null;
   private _gachaTagWrap: PIXI.Container | null = null;
   private _gameClubButton: any = null;
@@ -115,7 +116,7 @@ export class HomeScene implements Scene {
     this._startBtnGlow = null;
     this._startBtnSheen = null;
     this._coinValText = null;
-    this._gachaTagBg = null;
+    this._gachaTagBgWrap = null;
     this._gachaTagTxt = null;
     this._gachaTagWrap = null;
     this._collectionOverlay = null;
@@ -255,22 +256,20 @@ export class HomeScene implements Scene {
     this.container.addChild(startBtn);
     this._startBtn = startBtn;
 
-    // Live Win-Streak Flame Pill perched right above "开始闯关" when streak >= 1!
+    // Live Win-Streak Boutique 9-Slice Pill perched right above "开始闯关" (Icon-First: Flame + N连胜 + real 3D boosters!)
     const curStreak = LevelManager.clearStreak;
     if (curStreak >= 1) {
+      const boosters = LevelManager.getStreakBoosters(curStreak);
       const sPill = new PIXI.Container();
-      sPill.position.set(W / 2, ctaBaseY - mainH / 2 - 22);
-      const spW = 326;
-      const spH = 38;
-      const sg = new PIXI.Graphics();
-      sg.lineStyle(2.5, 0xFFFFFF, 0.98);
-      sg.beginFill(0xFF7029, 0.96);
-      sg.drawRoundedRect(-spW / 2, -spH / 2, spW, spH, spH / 2);
-      sg.endFill();
-      sPill.addChild(sg);
+      sPill.position.set(W / 2, ctaBaseY - mainH / 2 - 26);
+
+      const boosterCount = boosters.length;
+      const spW = 132 + boosterCount * 34;
+      const spH = 42;
+      sPill.addChild(createBoutiquePill('flame', spW, spH));
 
       const fWrap = new PIXI.Container();
-      fWrap.position.set(-spW / 2 + 26, 0);
+      fWrap.position.set(-spW / 2 + 24, -1);
       sPill.addChild(fWrap);
       addImageSprite(fWrap, 'subpkg_assets/images/ui/icon_streak_flame_3d.png', (sp) => {
         sp.anchor.set(0.5);
@@ -278,16 +277,23 @@ export class HomeScene implements Scene {
         sp.height = 30;
       });
 
-      const sLabel = new PIXI.Text(`${curStreak}连胜 · 开局送${LevelManager.getStreakLabel(curStreak)}`, createCandyTextStyle({
-        fontSize: 16,
+      const sLabel = new PIXI.Text(`${curStreak}连胜`, createCandyTextStyle({
+        fontSize: 19,
         fill: '#FFFFFF',
-        stroke: 0x9C2F06,
-        strokeThickness: 3,
+        stroke: 0x8F2804,
+        strokeThickness: 3.5,
         shadowDistance: 1,
       }));
-      sLabel.anchor.set(0.5);
-      sLabel.position.set(14, 0);
+      sLabel.anchor.set(0, 0.5);
+      sLabel.position.set(-spW / 2 + 44, -1);
       sPill.addChild(sLabel);
+
+      const bStartX = -spW / 2 + 48 + sLabel.width + 20;
+      boosters.forEach((piece, idx) => {
+        const sp = new BallSprite(piece, 15, false, false);
+        sp.position.set(bStartX + idx * 32, -1);
+        sPill.addChild(sp);
+      });
       this.container.addChild(sPill);
     }
 
@@ -529,22 +535,23 @@ export class HomeScene implements Scene {
       this._openCollectionOverlay();
     });
 
-    // Floating Luxury Collection Status Plaque perched cleanly on the front base of the Gacha Machine!
+    // Sculpted 9-Slice Collection Plaque perched cleanly on the base of the Gacha Machine!
     const tagWrap = new PIXI.Container();
-    tagWrap.position.set(gachaX, gachaBaseY + 12);
+    tagWrap.position.set(gachaX, gachaBaseY + 14);
     tagWrap.eventMode = 'static';
     tagWrap.cursor = 'pointer';
-    tagWrap.hitArea = new PIXI.RoundedRectangle(-96, -24, 192, 48, 24);
-    const tagBg = new PIXI.Graphics();
-    tagWrap.addChild(tagBg);
+    tagWrap.hitArea = new PIXI.RoundedRectangle(-92, -24, 184, 48, 24);
+    const tagBgWrap = new PIXI.Container();
+    tagWrap.addChild(tagBgWrap);
     const tagTxt = new PIXI.Text('', createCandyTextStyle({
-      fontSize: 18,
+      fontSize: 19,
       fill: '#FFFFFF',
       stroke: 0x0E5099,
       strokeThickness: 3.5,
       shadowDistance: 1,
     }));
     tagTxt.anchor.set(0.5);
+    tagTxt.y = -1;
     tagWrap.addChild(tagTxt);
     tagWrap.on('pointertap', () => {
       AudioManager.play('button');
@@ -552,7 +559,7 @@ export class HomeScene implements Scene {
     });
     this.container.addChild(tagWrap);
     this._gachaTagWrap = tagWrap;
-    this._gachaTagBg = tagBg;
+    this._gachaTagBgWrap = tagBgWrap;
     this._gachaTagTxt = tagTxt;
     this._refreshCollectionHud();
   }
@@ -890,44 +897,34 @@ export class HomeScene implements Scene {
     pill.cursor = 'pointer';
     pill.hitArea = new PIXI.RoundedRectangle(-78, -28, 156, 56, 28);
 
-    const bg = new PIXI.Graphics();
-    bg.beginFill(0x0A346E, 0.24);
-    bg.drawRoundedRect(-76, -21, 152, 50, 25);
-    bg.endFill();
-    bg.lineStyle(3, 0xFFFFFF, 0.98);
-    bg.beginFill(0xFAFDFF, 0.96);
-    bg.drawRoundedRect(-76, -25, 152, 50, 25);
-    bg.endFill();
-    pill.addChild(bg);
+    // 4x Supersampled 9-Slice Pearl-Porcelain & Champagne-Gold HUD Coin Pill (ZERO drawRoundedRect!)
+    pill.addChild(createBoutiquePill('coin', 156, 48));
 
     const iconWrap = new PIXI.Container();
-    iconWrap.position.set(-48, 0);
+    iconWrap.position.set(-50, -1);
     pill.addChild(iconWrap);
     addImageSprite(iconWrap, 'subpkg_assets/images/ui/icon_gacha_coin_3d.png', (sp) => {
       sp.anchor.set(0.5);
-      sp.width = 44;
-      sp.height = 44;
+      sp.width = 42;
+      sp.height = 42;
     });
 
     const val = new PIXI.Text(String(ToyCollectionManager.coins), new PIXI.TextStyle({
       fontFamily: getHeavyFont(), fontSize: 24, fontWeight: 'bold', fill: 0x9E5706,
     }));
     val.anchor.set(0.5);
-    val.position.set(4, 0);
+    val.position.set(4, -1);
     pill.addChild(val);
     this._coinValText = val;
 
-    const plus = new PIXI.Graphics();
-    plus.lineStyle(2, 0xFFFFFF, 1);
-    plus.beginFill(0x2ED658, 1);
-    plus.drawCircle(54, 0, 15);
-    plus.endFill();
-    pill.addChild(plus);
-    const pt = new PIXI.Text('+', new PIXI.TextStyle({
-      fontFamily: getHeavyFont(), fontSize: 20, fontWeight: 'bold', fill: 0xFFFFFF,
+    const plusWrap = createBoutiquePill('jade', 32, 32);
+    plusWrap.position.set(55, -1);
+    pill.addChild(plusWrap);
+    const pt = new PIXI.Text('+', createCandyTextStyle({
+      fontSize: 21, fill: '#FFFFFF', stroke: 0x0E6B20, strokeThickness: 3, shadowDistance: 1,
     }));
     pt.anchor.set(0.5);
-    pt.position.set(54, -1);
+    pt.position.set(55, -2);
     pill.addChild(pt);
 
     pill.on('pointerdown', () => pill.scale.set(0.94));
@@ -944,16 +941,13 @@ export class HomeScene implements Scene {
     if (this._coinValText && !this._coinValText.destroyed) {
       this._coinValText.text = String(ToyCollectionManager.coins);
     }
-    if (this._gachaTagBg && !this._gachaTagBg.destroyed && this._gachaTagTxt && !this._gachaTagTxt.destroyed) {
+    if (this._gachaTagBgWrap && !this._gachaTagBgWrap.destroyed && this._gachaTagTxt && !this._gachaTagTxt.destroyed) {
       const actionable = ToyCollectionManager.hasActionableReward();
-      const pw = actionable ? 168 : 178;
-      this._gachaTagBg.clear();
-      this._gachaTagBg.lineStyle(2.8, 0xFFFFFF, 0.98);
-      this._gachaTagBg.beginFill(actionable ? 0xFF9F1C : 0x268CFF, 0.98);
-      this._gachaTagBg.drawRoundedRect(-pw / 2, -21, pw, 42, 21);
-      this._gachaTagBg.endFill();
+      const pw = actionable ? 156 : 168;
+      this._gachaTagBgWrap.removeChildren().forEach((c) => c.destroy({ children: true }));
+      this._gachaTagBgWrap.addChild(createBoutiquePill(actionable ? 'gold' : 'sky', pw, 44));
       this._gachaTagTxt.text = actionable
-        ? '可领盲盒礼!'
+        ? '可抽盲盒'
         : `图鉴 ${ToyCollectionManager.ownedCount}/${ToyCollectionManager.totalCount}`;
       this._gachaTagTxt.style.stroke = actionable ? 0x8F4705 : 0x0E5099;
     }

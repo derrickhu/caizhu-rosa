@@ -230,6 +230,7 @@ class DailyChallengeManagerClass {
 
   isStreakTierClaimed(day: number): boolean {
     this._ensureToday();
+    if (day === 1) return this._state.claimedStreakTiers.includes(1) || this.streakCycleDay >= 1;
     return this._state.claimedStreakTiers.includes(day);
   }
 

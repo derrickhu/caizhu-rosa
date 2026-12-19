@@ -1,6 +1,9 @@
 import * as PIXI from 'pixi.js';
+import { PropType } from '@/config/PropConfig';
 import { createBgSprite } from '@/utils/bgHelper';
 import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
+import { getPropIconTexture } from '@/utils/iconLoader';
+import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import { actionFace, control, type ActionOptions } from './WorkshopControls';
 
 const UI = 'subpkg_assets/images/ui/';
@@ -192,13 +195,176 @@ export function createModernCloseButton(onTap: () => void, size = 64): PIXI.Cont
   return root;
 }
 
-/** Crisp Pearl-White & Soft Ice-Sky Floating Card inside Boutique Modals (ZERO muddy tan/wood!) */
-export function createModernFloatingCard(width: number, height: number): PIXI.Container {
+export type BoutiqueCardVariant = 'porcelain' | 'gold' | 'violet' | 'locked';
+
+const CARD_ASSETS: Record<BoutiqueCardVariant, { file: string; fallback: number }> = {
+  porcelain: { file: 'ui_card_porcelain_9slice.png', fallback: 0xFAFDFF },
+  gold:      { file: 'ui_card_gold_9slice.png',      fallback: 0xFFF4D0 },
+  violet:    { file: 'ui_card_violet_9slice.png',    fallback: 0xF4EEFF },
+  locked:    { file: 'ui_card_locked_9slice.png',    fallback: 0xE6F2FC },
+};
+
+/** 4x Supersampled 9-Slice Bright Toy Boutique Card (centered at 0,0; ZERO procedural flat boxes!). */
+export function createBoutiqueCard(
+  variant: BoutiqueCardVariant,
+  width: number,
+  height: number,
+): PIXI.Container {
   const wrap = new PIXI.Container();
-  const inset = wrap.addChild(new PIXI.Graphics());
-  inset.beginFill(0x1D5EA8, 0.12).drawRoundedRect(-width / 2 + 2, -height / 2 + 6, width - 4, height, 28).endFill();
-  inset.lineStyle(2.5, 0xCFE6FA, 0.98).beginFill(0xFFFFFF, 1).drawRoundedRect(-width / 2, -height / 2, width, height, 28).endFill();
+  const cfg = CARD_ASSETS[variant];
+  const box = createNineSliceBox(`${UI}${cfg.file}`, width, height, 48, 48, cfg.fallback, 24, 0.85);
+  box.position.set(-width / 2, -height / 2);
+  wrap.addChild(box);
   return wrap;
+}
+
+export type BoutiquePillVariant = 'coin' | 'flame' | 'gold' | 'sky' | 'jade' | 'white';
+
+const PILL_ASSETS: Record<BoutiquePillVariant, { file: string; fallback: number }> = {
+  coin:  { file: 'ui_pill_coin_porcelain.png', fallback: 0xFAFDFF },
+  flame: { file: 'ui_pill_flame_amber.png',    fallback: 0xFF6B35 },
+  gold:  { file: 'ui_btn_play_gold.png',       fallback: 0xFF9F1C },
+  sky:   { file: 'ui_pill_row_blue.png',       fallback: 0x268CFF },
+  jade:  { file: 'ui_pill_row_lime.png',       fallback: 0x2ED658 },
+  white: { file: 'ui_pill_row_white.png',      fallback: 0xF8FCFF },
+};
+
+/** 4x Supersampled 3-Slice Glossy Boutique Pill (centered at 0,0; ZERO procedural drawRoundedRect pills!). */
+export function createBoutiquePill(
+  variant: BoutiquePillVariant,
+  width: number,
+  height: number,
+): PIXI.Container {
+  const wrap = new PIXI.Container();
+  const cfg = PILL_ASSETS[variant];
+  const pill = createPillSliceBox(`${UI}${cfg.file}`, width, height, cfg.fallback);
+  pill.position.set(-width / 2, -height / 2);
+  wrap.addChild(pill);
+  return wrap;
+}
+
+/** Sculpted Champagne-Gold & Sapphire Inset Gauge Shell (centered at 0,0). */
+export function createBoutiqueGaugeShell(width: number, height: number): PIXI.Container {
+  const wrap = new PIXI.Container();
+  const shell = createPillSliceBox(`${UI}ui_bar_fever_shell_9slice.png`, width, height, 0x163A6B);
+  shell.position.set(-width / 2, -height / 2);
+  wrap.addChild(shell);
+  return wrap;
+}
+
+/** Glossy 3D Emerald Checkmark Seal Stamp (replaces gray '已领取' text clutter!). */
+export function createClaimedStamp(size = 54): PIXI.Container {
+  const wrap = new PIXI.Container();
+  addImageSprite(wrap, `${UI}ui_stamp_claimed_3d.png`, (sp) => {
+    sp.anchor.set(0.5);
+    sp.width = size;
+    sp.height = size;
+  });
+  return wrap;
+}
+
+/** Delicate Porcelain Hairline Divider with center diamond accent ("裸排即高级" — zero box clutter!). */
+export function createDividerLine(width: number, color = 0xBFDDF7, alpha = 0.72): PIXI.Graphics {
+  const g = new PIXI.Graphics();
+  const half = width / 2;
+  g.lineStyle(1.8, color, alpha);
+  g.moveTo(-half, 0);
+  g.lineTo(-10, 0);
+  g.moveTo(10, 0);
+  g.lineTo(half, 0);
+  g.lineStyle(0);
+  g.beginFill(color, Math.min(1, alpha + 0.18));
+  g.drawPolygon([0, -4.5, 4.5, 0, 0, 4.5, -4.5, 0]);
+  g.endFill();
+  return g;
+}
+
+export interface RewardIconItem {
+  kind: 'coin' | PropType | 'allProps';
+  count: number;
+}
+
+/**
+ * Icon-First Reward Cluster (integrated-panel-design-standard.md Principle 2):
+ * Renders real 3D coin / prop / chest icons + bold `×N` badge — ZERO prose reward strings!
+ */
+export function createRewardIconCluster(
+  items: readonly RewardIconItem[],
+  opts: { iconSize?: number; gap?: number; fontSize?: number; darkBg?: boolean } = {},
+): PIXI.Container {
+  const wrap = new PIXI.Container();
+  if (items.length === 0) return wrap;
+  const iconSize = opts.iconSize ?? (items.length === 1 ? 58 : 48);
+  const gap = opts.gap ?? (items.length === 1 ? 0 : 20);
+  const fontSize = opts.fontSize ?? (items.length === 1 ? 22 : 18);
+  const slotW = iconSize + (items.length === 1 ? 10 : 12);
+  const totalW = items.length * slotW + (items.length - 1) * gap;
+  const startX = -totalW / 2 + slotW / 2;
+
+  items.forEach((item, idx) => {
+    const slot = new PIXI.Container();
+    slot.x = startX + idx * (slotW + gap);
+    wrap.addChild(slot);
+
+    const iconHolder = new PIXI.Container();
+    iconHolder.y = -4;
+    slot.addChild(iconHolder);
+
+    if (item.kind === 'coin') {
+      addImageSprite(iconHolder, `${UI}icon_gacha_coin_3d.png`, (sp) => {
+        sp.anchor.set(0.5);
+        sp.width = iconSize;
+        sp.height = iconSize;
+      });
+    } else if (item.kind === 'allProps') {
+      addImageSprite(iconHolder, `${UI}boutique_chest_closed.png`, (sp) => {
+        sp.anchor.set(0.5);
+        sp.width = iconSize * 1.12;
+        sp.height = iconSize * 1.12;
+      });
+    } else {
+      const tex = getPropIconTexture(item.kind);
+      if (tex) {
+        const sp = new PIXI.Sprite(tex);
+        sp.anchor.set(0.5);
+        const s = iconSize / Math.max(1, Math.max(tex.width, tex.height));
+        sp.scale.set(s);
+        iconHolder.addChild(sp);
+      }
+    }
+
+    const numLabel = item.kind === 'coin' ? `+${item.count}` : `×${item.count}`;
+    const num = new PIXI.Text(
+      numLabel,
+      opts.darkBg
+        ? createCandyTextStyle({
+            fontSize,
+            fill: ['#FFFFFF', '#FFE87A'],
+            stroke: 0x0C3482,
+            strokeThickness: 3.5,
+            shadowDistance: 1.5,
+          })
+        : new PIXI.TextStyle({
+            fontFamily: getHeavyFont(),
+            fontSize,
+            fontWeight: 'bold',
+            fill: item.kind === 'coin' ? 0xB86204 : 0x1A3D6B,
+            stroke: 0xFFFFFF,
+            strokeThickness: 3.5,
+            lineJoin: 'round',
+          }),
+    );
+    num.anchor.set(0.5, 0.5);
+    num.position.set(0, iconSize * 0.50 + 6);
+    slot.addChild(num);
+  });
+
+  return wrap;
+}
+
+/** Crisp Pearl-White 9-Slice Floating Card inside Boutique Modals (ZERO drawn boxes!). */
+export function createModernFloatingCard(width: number, height: number): PIXI.Container {
+  return createBoutiqueCard('porcelain', width, height);
 }
 
 /**

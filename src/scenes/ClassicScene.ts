@@ -1,4 +1,4 @@
-import { counterNav } from '@/ui/WorkshopControls';
+import { counterNav, workshopSurface } from '@/ui/WorkshopControls';
 import * as PIXI from 'pixi.js';
 import { Game } from '@/core/Game';
 import { SceneManager, type Scene } from '@/core/SceneManager';
@@ -24,7 +24,7 @@ import { SkinManager } from '@/managers/SkinManager';
 import { createBgSprite } from '@/utils/bgHelper';
 import { toyshopFrame } from '@/utils/boardPerspective';
 import { BallSprite } from '@/gameobjects/BallSprite';
-import { createJellyButton } from '@/ui/NineSliceUi';
+import { createBoutiquePill, createJellyButton } from '@/ui/NineSliceUi';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import { AudioManager } from '@/core/AudioManager';
 import { AUDIO_ASSETS, AUDIO_VOLUME } from '@/config/AudioConfig';
@@ -58,10 +58,10 @@ export class ClassicScene implements Scene {
   private _undoBtnWrap: PIXI.Container | null = null;
   private _undoText: PIXI.Text | null = null;
   private _undoBadge: PIXI.Text | null = null;
-  private _undoBadgeBg: PIXI.Graphics | null = null;
+  private _undoBadgeBg: PIXI.Container | null = null;
   private _rerollBtn: PIXI.Container | null = null;
   private _rerollBadge: PIXI.Text | null = null;
-  private _rerollBadgeBg: PIXI.Graphics | null = null;
+  private _rerollBadgeBg: PIXI.Container | null = null;
   private _nativeTemplateAd: any = null;
   private _nativeTemplateAdShown = false;
 
@@ -518,25 +518,20 @@ export class ClassicScene implements Scene {
     holder.x = cx;
     holder.y = cy;
 
-    const pillW = 420;
+    const pillW = 368;
     const pillH = 44;
-    const g = new PIXI.Graphics();
-    g.lineStyle(2.5, 0xFFE066, 0.96);
-    g.beginFill(0x1552B8, 0.92);
-    g.drawRoundedRect(-pillW / 2, -pillH / 2, pillW, pillH, 22);
-    g.endFill();
-    holder.addChild(g);
+    const surface = workshopSurface('heading', pillW, pillH);
+    surface.position.set(-pillW / 2, -pillH / 2);
+    holder.addChild(surface);
 
     const status = DailyChallengeManager.completedToday
       ? `已达标 · 连签${DailyChallengeManager.streakDays}天`
-      : `目标 ${DAILY_CHALLENGE_TARGET_SCORE} 分 · 全服同种子`;
-    const label = new PIXI.Text(`每日巅峰赛 · ${status}`, new PIXI.TextStyle({
-      fontSize: 20,
-      fill: 0xFEF08A,
-      fontWeight: 'bold',
-      fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
+      : `全服同盘 · 目标 ${DAILY_CHALLENGE_TARGET_SCORE} 分`;
+    const label = new PIXI.Text(status, createCandyTextStyle({
+      fontSize: 20, fill: '#FFF9D6', stroke: 0x0E4C91, strokeThickness: 3.5, shadowDistance: 1,
     }));
     label.anchor.set(0.5, 0.5);
+    label.y = -1;
     holder.addChild(label);
     this.container.addChild(holder);
   }
@@ -550,18 +545,11 @@ export class ClassicScene implements Scene {
     this.container.addChild(bar);
 
     if (this._isDaily) {
-      const infoBg = new PIXI.Graphics();
-      infoBg.beginFill(0x0B2559, 0.65);
-      infoBg.lineStyle(2, 0x7DD3FC, 0.6);
-      infoBg.drawRoundedRect(-230, -24, 460, 48, 24);
-      infoBg.endFill();
-      bar.addChild(infoBg);
-
-      const infoText = new PIXI.Text('纯粹同种子竞技 · 禁用悔棋与复活 · 公平冲分', new PIXI.TextStyle({
-        fontSize: 20,
-        fill: 0xE0F2FE,
+      const infoText = new PIXI.Text('全服同盘 · 公平冲分', new PIXI.TextStyle({
+        fontSize: 22,
+        fill: 0x1A4276,
         fontWeight: 'bold',
-        fontFamily: 'PingFang SC, Microsoft YaHei, Arial',
+        fontFamily: getHeavyFont(),
       }));
       infoText.anchor.set(0.5, 0.5);
       bar.addChild(infoText);
@@ -590,22 +578,22 @@ export class ClassicScene implements Scene {
     rerollBtn.x = 134;
     rerollBtn.y = 0;
 
-    const rerollBadgeBg = new PIXI.Graphics();
-    rerollBadgeBg.lineStyle(2.5, 0xFFFFFF, 0.98);
-    rerollBadgeBg.beginFill(0x1D65DB, 1);
-    rerollBadgeBg.drawRoundedRect(38, -46, 82, 28, 14);
-    rerollBadgeBg.endFill();
+    const rerollBadgeBg = new PIXI.Container();
+    rerollBadgeBg.position.set(78, -33);
+    rerollBadgeBg.addChild(createBoutiquePill('sky', 84, 30));
     rerollBtn.addChild(rerollBadgeBg);
 
     const rerollBadge = new PIXI.Text('▶广告', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
       fontSize: 15,
       fill: 0xFEF08A,
+      stroke: 0x0E4C91,
+      strokeThickness: 2.5,
       fontWeight: 'bold',
     }));
     rerollBadge.anchor.set(0.5, 0.5);
-    rerollBadge.x = 79;
-    rerollBadge.y = -32;
+    rerollBadge.x = 78;
+    rerollBadge.y = -34;
     rerollBtn.addChild(rerollBadge);
     bar.addChild(rerollBtn);
     this._rerollBtn = rerollBtn;
@@ -627,22 +615,20 @@ export class ClassicScene implements Scene {
       },
     });
 
-    const undoBadgeBg = new PIXI.Graphics();
-    undoBadgeBg.lineStyle(2.5, 0xFFFFFF, 0.98);
-    undoBadgeBg.beginFill(active ? 0xFF4F6D : 0x64748B, 1);
-    undoBadgeBg.drawRoundedRect(44, -46, 76, 28, 14);
-    undoBadgeBg.endFill();
+    const undoBadgeBg = new PIXI.Container();
+    undoBadgeBg.position.set(80, -33);
+    undoBadgeBg.addChild(createBoutiquePill(active ? 'flame' : 'white', 80, 30));
     undoBtn.addChild(undoBadgeBg);
 
     const undoBadge = new PIXI.Text('免费×1', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
       fontSize: 15,
-      fill: 0xFFFFFF,
+      fill: active ? 0xFFFFFF : 0x4E7299,
       fontWeight: 'bold',
     }));
     undoBadge.anchor.set(0.5, 0.5);
-    undoBadge.x = 82;
-    undoBadge.y = -32;
+    undoBadge.x = 80;
+    undoBadge.y = -34;
     undoBtn.addChild(undoBadge);
 
     this._undoBtnWrap.addChild(undoBtn);
@@ -687,12 +673,10 @@ export class ClassicScene implements Scene {
     const used = this._rerollsUsed >= 1;
     this._rerollBtn.alpha = used ? 0.68 : 1;
     this._rerollBadge.text = used ? '已用完' : '▶广告';
-    this._rerollBadge.style.fill = used ? 0xE2E8F0 : 0xFEF08A;
-    this._rerollBadgeBg.clear();
-    this._rerollBadgeBg.lineStyle(2.5, 0xFFFFFF, 0.98);
-    this._rerollBadgeBg.beginFill(used ? 0x64748B : 0x1D65DB, 1);
-    this._rerollBadgeBg.drawRoundedRect(38, -46, 82, 28, 14);
-    this._rerollBadgeBg.endFill();
+    this._rerollBadge.style.fill = used ? 0x4E7299 : 0xFEF08A;
+    this._rerollBadge.style.strokeThickness = used ? 0 : 2.5;
+    this._rerollBadgeBg.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this._rerollBadgeBg.addChild(createBoutiquePill(used ? 'white' : 'sky', 84, 30));
   }
 
   private _createAssistPill(
@@ -742,13 +726,13 @@ export class ClassicScene implements Scene {
     if (!this._undoBadge || !this._undoBadgeBg) return;
     if (this._undosUsed >= 2) {
       this._undoBadge.text = '已用完';
-      this._undoBadge.style.fill = 0xE2E8F0;
+      this._undoBadge.style.fill = 0x4E7299;
     } else if (this._undosUsed === 0) {
       this._undoBadge.text = '免费×1';
-      this._undoBadge.style.fill = 0xFFFAE6;
+      this._undoBadge.style.fill = canUndo ? 0xFFFAE6 : 0x4E7299;
     } else {
       this._undoBadge.text = '▶广告';
-      this._undoBadge.style.fill = 0xFEF08A;
+      this._undoBadge.style.fill = canUndo ? 0xFEF08A : 0x4E7299;
     }
   }
 

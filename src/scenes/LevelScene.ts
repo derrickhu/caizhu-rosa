@@ -973,8 +973,9 @@ export class LevelScene implements Scene {
         const streak = LevelManager.clearStreak;
         this.container.addChild(this._pauseOverlay);
         this._pauseOverlay.show({
-          hintText: streak >= 1 ? `退出或重开将失去当前 ${streak} 连胜加成` : '退出或重开将重新开始本关',
+          hintText: streak >= 1 ? `退出将失去 ${streak} 连胜` : '退出将重新开始本关',
           hintColor: streak >= 1 ? 0xC2410C : 0x2B578C,
+          showFlame: streak >= 1,
           onRestart: () => {
             this._recordFailOnce();
             this._onRetry();

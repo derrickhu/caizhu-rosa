@@ -7,6 +7,8 @@ import { Platform } from '@/core/PlatformService';
 import { addImageSprite, loadImageTexture } from '@/utils/imageTexture';
 import { WorkshopChest, ChestCeremony } from './ChestCeremony';
 import { getMilestoneChestProgress } from '@/config/LevelConfig';
+import { LevelManager } from '@/managers/LevelManager';
+import { BallSprite } from '@/gameobjects/BallSprite';
 import type { PropType } from '@/config/PropConfig';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import {
@@ -228,65 +230,64 @@ export class LevelCompleteOverlay extends PIXI.Container {
     scoreTxt.y = -18;
     info.addChild(scoreTxt);
 
-    // Compact Frameless Gacha Coin & Next-Level Streak Airdrop Strip (ZERO clutter!)
-    const pillRow = new PIXI.Container();
-    pillRow.y = 42;
-    info.addChild(pillRow);
+    // Frameless Icon-First Coin & Next-Level Streak Airdrop Showcase (ZERO procedural pill boxes, ZERO reward prose!)
+    const rewardRow = new PIXI.Container();
+    rewardRow.y = 44;
+    info.addChild(rewardRow);
 
-    const pills: PIXI.Container[] = [];
+    const blocks: { node: PIXI.Container; w: number }[] = [];
     if ((opts.coinsEarned ?? 0) > 0) {
-      const cPill = new PIXI.Container();
-      const cg = new PIXI.Graphics();
-      cg.lineStyle(2, 0xFFE696, 0.95);
-      cg.beginFill(0x0B2B73, 0.88);
-      cg.drawRoundedRect(-76, -18, 152, 36, 18);
-      cg.endFill();
-      cPill.addChild(cg);
+      const cBlock = new PIXI.Container();
       const ci = new PIXI.Container();
-      ci.position.set(-48, 0);
-      cPill.addChild(ci);
+      ci.position.set(-28, 0);
       addImageSprite(ci, 'subpkg_assets/images/ui/icon_gacha_coin_3d.png', sp => {
-        sp.anchor.set(0.5); sp.width = 28; sp.height = 28;
+        sp.anchor.set(0.5); sp.width = 40; sp.height = 40;
       });
-      const ct = new PIXI.Text(`+${opts.coinsEarned} 币`, createCandyTextStyle({
-        fontSize: 18, fill: '#FFE985', stroke: 0x08235C, strokeThickness: 3, shadowDistance: 1,
+      cBlock.addChild(ci);
+      const ct = new PIXI.Text(`+${opts.coinsEarned}`, createCandyTextStyle({
+        fontSize: 28, fill: ['#FFFFFF', '#FFE87A'], stroke: 0x0B2E78, strokeThickness: 5, shadowDistance: 2,
       }));
       ct.anchor.set(0, 0.5);
-      ct.position.set(-28, -1);
-      cPill.addChild(ct);
-      pills.push(cPill);
+      ct.position.set(-2, -1);
+      cBlock.addChild(ct);
+      blocks.push({ node: cBlock, w: 48 + ct.width });
     }
 
-    if (opts.clearStreak >= 1 && opts.streakBoosterLabel) {
-      const sPill = new PIXI.Container();
-      const sw = 248;
-      const sg = new PIXI.Graphics();
-      sg.lineStyle(2, 0xFFB870, 0.95);
-      sg.beginFill(0x9C2E09, 0.88);
-      sg.drawRoundedRect(-sw / 2, -18, sw, 36, 18);
-      sg.endFill();
-      sPill.addChild(sg);
-      const fi = new PIXI.Container();
-      fi.position.set(-sw / 2 + 22, 0);
-      sPill.addChild(fi);
-      addImageSprite(fi, 'subpkg_assets/images/ui/icon_streak_flame_3d.png', sp => {
-        sp.anchor.set(0.5); sp.width = 26; sp.height = 26;
-      });
-      const st = new PIXI.Text(`下关送${opts.streakBoosterLabel}`, createCandyTextStyle({
-        fontSize: 16, fill: '#FFFFFF', stroke: 0x6E1B05, strokeThickness: 3, shadowDistance: 1,
+    const boosters = opts.clearStreak >= 1 ? LevelManager.getStreakBoosters(opts.clearStreak) : [];
+    if (boosters.length > 0) {
+      const bBlock = new PIXI.Container();
+      const lbl = new PIXI.Text('下关送', createCandyTextStyle({
+        fontSize: 22, fill: '#FFE680', stroke: 0x0B2E78, strokeThickness: 4, shadowDistance: 1.5,
       }));
-      st.anchor.set(0.5);
-      st.position.set(14, -1);
-      sPill.addChild(st);
-      pills.push(sPill);
+      lbl.anchor.set(0, 0.5);
+      lbl.x = 0;
+      bBlock.addChild(lbl);
+
+      const iconStart = lbl.width + 24;
+      boosters.forEach((piece, i) => {
+        const sp = new BallSprite(piece, 19, false, false);
+        sp.position.set(iconStart + i * 40, -1);
+        bBlock.addChild(sp);
+      });
+      const totalW = iconStart + (boosters.length - 1) * 40 + 22;
+      // Re-center bBlock around x=0
+      bBlock.children.forEach((ch) => { ch.x -= totalW / 2; });
+      blocks.push({ node: bBlock, w: totalW });
     }
 
-    if (pills.length === 1) {
-      pillRow.addChild(pills[0]);
-    } else if (pills.length === 2) {
-      pills[0].x = -134;
-      pills[1].x = 80;
-      pillRow.addChild(pills[0], pills[1]);
+    if (blocks.length === 1) {
+      rewardRow.addChild(blocks[0].node);
+    } else if (blocks.length === 2) {
+      const gap = 36;
+      const total = blocks[0].w + gap + blocks[1].w;
+      blocks[0].node.x = -total / 2 + blocks[0].w / 2;
+      blocks[1].node.x = total / 2 - blocks[1].w / 2;
+      const sepX = blocks[0].node.x + blocks[0].w / 2 + gap / 2;
+      const sep = new PIXI.Graphics();
+      sep.lineStyle(2, 0xA8D4FF, 0.55);
+      sep.moveTo(sepX, -14);
+      sep.lineTo(sepX, 14);
+      rewardRow.addChild(blocks[0].node, sep, blocks[1].node);
     }
 
     // Royal-Match / Toon-Blast Style Frameless Milestone Progress Bar -> 3D Chest on Right End!

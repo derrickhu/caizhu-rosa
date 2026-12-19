@@ -236,9 +236,9 @@ export class LevelFailOverlay extends PIXI.Container {
     const textX = heartX + 56;
     const streak = opts.clearStreak ?? 0;
     const t1 = new PIXI.Text(
-      streak >= 1 ? `保住 ${streak} 连胜开局大礼！` : '保留分数，继续挑战',
+      streak >= 1 ? `保住 ${streak} 连胜！` : '保留分数，继续挑战',
       createCandyTextStyle({
-        fontSize: 26,
+        fontSize: 27,
         fill: streak >= 1 ? ['#FFFFFF', '#FFE680'] : '#FFFFFF',
         stroke: streak >= 1 ? 0x8F2D04 : 0x0D2963,
         strokeThickness: 4.5,
@@ -249,7 +249,7 @@ export class LevelFailOverlay extends PIXI.Container {
     t1.position.set(textX, -15);
     this._reviveWrap.addChild(t1);
 
-    const t2 = new PIXI.Text('清除约四成棋子 + 赠送1颗万能球', new PIXI.TextStyle({
+    const t2 = new PIXI.Text('清除约四成棋子 · 送万能球', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
       fontSize: 20,
       fontWeight: 'bold',

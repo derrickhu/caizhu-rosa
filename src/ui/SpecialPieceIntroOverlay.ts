@@ -6,7 +6,7 @@ import { BallSprite } from '@/gameobjects/BallSprite';
 import type { SpecialPieceIntroDef } from '@/config/SpecialPieceIntroConfig';
 import { getHeavyFont } from '@/utils/fontLoader';
 import { workshopSurface } from './WorkshopControls';
-import { createCreamModalPanel, createJellyButton } from '@/ui/NineSliceUi';
+import { createCreamModalPanel, createDividerLine, createJellyButton } from '@/ui/NineSliceUi';
 
 const PANEL_W = 540;
 const PANEL_H = 588;
@@ -78,24 +78,22 @@ export class SpecialPieceIntroOverlay extends PIXI.Container {
     this._nameText.y = -24;
     this._panel.addChild(this._nameText);
 
-    const descCard = new PIXI.Graphics();
-    descCard.beginFill(0xEAF4FF, 1);
-    descCard.drawRoundedRect(-218, 6, 436, 146, 24);
-    descCard.endFill();
-    this._panel.addChild(descCard);
+    const div = createDividerLine(400);
+    div.y = 8;
+    this._panel.addChild(div);
 
     this._descText = new PIXI.Text('', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
-      fontSize: 24,
+      fontSize: 25,
       fontWeight: 'bold',
       fill: 0x1E467A,
       wordWrap: true,
-      wordWrapWidth: 392,
+      wordWrapWidth: 400,
       align: 'center',
-      lineHeight: 30,
+      lineHeight: 33,
     }));
     this._descText.anchor.set(0.5);
-    this._descText.y = 52;
+    this._descText.y = 62;
     this._panel.addChild(this._descText);
 
     this._tipText = new PIXI.Text('', new PIXI.TextStyle({
@@ -104,12 +102,12 @@ export class SpecialPieceIntroOverlay extends PIXI.Container {
       fontWeight: 'bold',
       fontFamily: getHeavyFont(),
       wordWrap: true,
-      wordWrapWidth: 392,
+      wordWrapWidth: 400,
       align: 'center',
-      lineHeight: 26,
+      lineHeight: 28,
     }));
     this._tipText.anchor.set(0.5);
-    this._tipText.y = 118;
+    this._tipText.y = 128;
     this._panel.addChild(this._tipText);
 
     const okBtn = createJellyButton({

@@ -9,12 +9,13 @@ import { TweenManager, Ease } from '@/core/TweenManager';
 import { createCandyTextStyle, getHeavyFont } from '@/utils/fontLoader';
 import {
   createCreamModalPanel,
+  createDividerLine,
   createJellyButton,
 } from '@/ui/NineSliceUi';
 
-const PANEL_W = 596;
-const PANEL_H = 656;
-const CARD_W = 498;
+const PANEL_W = 548;
+const PANEL_H = 528;
+const ROW_W = 446;
 
 interface ToggleParts {
   bgOn: PIXI.Container;
@@ -23,10 +24,13 @@ interface ToggleParts {
   text: PIXI.Text;
 }
 
+/**
+ * Bright Toy Boutique Settings Modal (v2.2.0 — Frameless Porcelain Standard):
+ * ZERO nested procedural card boxes and ZERO explanatory prose clutter.
+ */
 export class SettingsOverlay extends PIXI.Container {
   private _panel: PIXI.Container;
   private _userIdText!: PIXI.Text;
-  private _hintText!: PIXI.Text;
   private _musicToggle: ToggleParts;
   private _sfxToggle: ToggleParts;
   private _onClose: (() => void) | null = null;
@@ -58,31 +62,39 @@ export class SettingsOverlay extends PIXI.Container {
     });
     this._panel.addChild(shell);
 
-    this._musicToggle = this._createSettingRow(-162, '背景音乐', '轻快阳光场景配乐', !AudioManager.musicMuted, (enabled) => {
+    // 3 Clean Frameless Rows directly on Pearl Porcelain separated by delicate hairlines
+    this._musicToggle = this._createSettingRow(-142, '背景音乐', !AudioManager.musicMuted, (enabled) => {
       AudioManager.musicMuted = !enabled;
     });
-    this._sfxToggle = this._createSettingRow(-48, '互动音效', '点击、落珠和消除的声音', !AudioManager.sfxMuted, (enabled) => {
+    const d1 = createDividerLine(ROW_W);
+    d1.y = -94;
+    this._panel.addChild(d1);
+
+    this._sfxToggle = this._createSettingRow(-46, '互动音效', !AudioManager.sfxMuted, (enabled) => {
       AudioManager.sfxMuted = !enabled;
       if (enabled) AudioManager.play('select');
     });
-    this._createUserIdBlock(116);
+    const d2 = createDividerLine(ROW_W);
+    d2.y = 4;
+    this._panel.addChild(d2);
+
+    this._createUserIdBlock(66);
 
     const closeBtn = createJellyButton({
       label: '完 成',
       variant: 'jade',
-      width: 264,
-      height: 74,
-      fontSize: 28,
+      width: 286,
+      height: 76,
+      fontSize: 30,
       onTap: () => this.hide(),
     });
-    closeBtn.y = 258;
+    closeBtn.y = 186;
     this._panel.addChild(closeBtn);
   }
 
   show(): void {
     this._refreshToggles();
     this._refreshUserId();
-    this._hintText.text = '联系客服或反馈问题时，可一键复制玩家 ID';
     this._panel.x = Game.logicWidth / 2;
     this._panel.y = Game.logicHeight / 2;
     this._panel.scale.set(0.62);
@@ -111,7 +123,6 @@ export class SettingsOverlay extends PIXI.Container {
   private _createSettingRow(
     y: number,
     title: string,
-    subtitle: string,
     enabled: boolean,
     onToggle: (enabled: boolean) => void,
   ): ToggleParts {
@@ -119,37 +130,18 @@ export class SettingsOverlay extends PIXI.Container {
     row.y = y;
     this._panel.addChild(row);
 
-    // Crisp pale-ice ceramic card inside Bright Toy Boutique modal
-    const bg = new PIXI.Graphics();
-    bg.lineStyle(2, 0xCFE6FA, 0.96);
-    bg.beginFill(0xEAF4FF, 1);
-    bg.drawRoundedRect(-CARD_W / 2, -48, CARD_W, 96, 26);
-    bg.endFill();
-    row.addChild(bg);
-
     const titleText = new PIXI.Text(title, new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
-      fontSize: 27,
+      fontSize: 28,
       fontWeight: 'bold',
       fill: 0x1A3D6B,
     }));
-    titleText.x = -CARD_W / 2 + 28;
-    titleText.y = -32;
+    titleText.anchor.set(0, 0.5);
+    titleText.x = -ROW_W / 2 + 8;
     row.addChild(titleText);
 
-    const subText = new PIXI.Text(subtitle, new PIXI.TextStyle({
-      fontFamily: getHeavyFont(),
-      fontSize: 17,
-      fontWeight: 'bold',
-      fill: 0x4E7299,
-    }));
-    subText.x = -CARD_W / 2 + 28;
-    subText.y = 6;
-    row.addChild(subText);
-
-    // Glossy 3D Pill Toggle Switch with elastic sliding pearl knob!
     const toggle = new PIXI.Container();
-    toggle.x = CARD_W / 2 - 74;
+    toggle.x = ROW_W / 2 - 58;
     toggle.eventMode = 'static';
     toggle.cursor = 'pointer';
     toggle.hitArea = new PIXI.RoundedRectangle(-56, -28, 112, 56, 28);
@@ -204,43 +196,34 @@ export class SettingsOverlay extends PIXI.Container {
     block.y = y;
     this._panel.addChild(block);
 
-    const bg = new PIXI.Graphics();
-    bg.lineStyle(2, 0xCFE6FA, 0.96);
-    bg.beginFill(0xEAF4FF, 1);
-    bg.drawRoundedRect(-CARD_W / 2, -92, CARD_W, 184, 26);
-    bg.endFill();
-    block.addChild(bg);
-
     const title = new PIXI.Text('玩家 ID', new PIXI.TextStyle({
       fontFamily: getHeavyFont(),
-      fontSize: 24,
+      fontSize: 25,
       fontWeight: 'bold',
       fill: 0x1A3D6B,
     }));
-    title.x = -CARD_W / 2 + 28;
-    title.y = -68;
+    title.anchor.set(0, 0.5);
+    title.x = -ROW_W / 2 + 8;
+    title.y = -18;
     block.addChild(title);
 
     this._userIdText = new PIXI.Text('', new PIXI.TextStyle({
-      fontSize: 18,
-      fill: 0x1E65A8,
+      fontSize: 19,
+      fill: 0x35699E,
       fontWeight: 'bold',
       fontFamily: getHeavyFont(),
-      wordWrap: true,
-      wordWrapWidth: 440,
-      breakWords: true,
-      lineHeight: 24,
     }));
-    this._userIdText.x = -CARD_W / 2 + 28;
-    this._userIdText.y = -12;
+    this._userIdText.anchor.set(0, 0.5);
+    this._userIdText.x = -ROW_W / 2 + 8;
+    this._userIdText.y = 18;
     block.addChild(this._userIdText);
 
     const copy = createJellyButton({
       label: '复制',
       variant: 'blue',
       width: 108,
-      height: 46,
-      fontSize: 20,
+      height: 48,
+      fontSize: 21,
       onTap: () => {
         const userId = this._getUserId();
         if (!userId) {
@@ -248,23 +231,13 @@ export class SettingsOverlay extends PIXI.Container {
           return;
         }
         void Platform.setClipboardData(userId).then((ok) => {
-          Platform.showToast(ok ? '玩家 ID 已复制' : '复制失败，请重试', ok ? 'success' : 'none');
+          Platform.showToast(ok ? '已复制' : '复制失败', ok ? 'success' : 'none');
         });
       },
     });
-    copy.x = CARD_W / 2 - 76;
-    copy.y = -52;
+    copy.x = ROW_W / 2 - 58;
+    copy.y = 0;
     block.addChild(copy);
-
-    this._hintText = new PIXI.Text('', new PIXI.TextStyle({
-      fontFamily: getHeavyFont(),
-      fontSize: 16,
-      fontWeight: 'bold',
-      fill: 0x56789E,
-    }));
-    this._hintText.x = -CARD_W / 2 + 28;
-    this._hintText.y = 48;
-    block.addChild(this._hintText);
   }
 
   private _syncToggle(parts: ToggleParts, enabled: boolean, animate: boolean): void {
@@ -299,12 +272,11 @@ export class SettingsOverlay extends PIXI.Container {
       this._userIdText.text = '获取中...';
       return;
     }
-    if (uid.startsWith('anon:anon_')) {
-      this._userIdText.text = `访客 · ${uid.slice('anon:anon_'.length)}`;
-    } else if (uid.startsWith('anon:')) {
-      this._userIdText.text = `访客 · ${uid.slice('anon:'.length)}`;
-    } else {
-      this._userIdText.text = uid;
-    }
+    const clean = uid.startsWith('anon:anon_')
+      ? `访客 · ${uid.slice('anon:anon_'.length)}`
+      : uid.startsWith('anon:')
+        ? `访客 · ${uid.slice('anon:'.length)}`
+        : uid;
+    this._userIdText.text = clean.length > 22 ? clean.slice(0, 22) + '…' : clean;
   }
 }
